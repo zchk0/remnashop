@@ -19,13 +19,13 @@ class TransactionDao(Protocol):
 
     async def get_all(self, limit: int = 100, offset: int = 0) -> list[TransactionDto]: ...
 
-    async def list_valutix_order_ids(
+    async def list_valutix_order_refs(
         self,
         created_from: datetime,
         created_until: datetime,
         after_id: int,
         limit: int,
-    ) -> list[tuple[int, UUID]]: ...
+    ) -> list[tuple[int, UUID, datetime]]: ...
 
     async def get_by_status(self, status: TransactionStatus) -> list[TransactionDto]: ...
 

@@ -106,15 +106,15 @@ class TransactionDaoImpl(TransactionDao):
         )
         return self._convert_to_dto_list(db_transactions)
 
-    async def list_valutix_order_ids(
+    async def list_valutix_order_refs(
         self,
         created_from: datetime,
         created_until: datetime,
         after_id: int,
         limit: int,
-    ) -> list[tuple[int, UUID]]:
+    ) -> list[tuple[int, UUID, datetime]]:
         stmt = (
-            select(Transaction.id, Transaction.payment_id)
+            select(Transaction.id, Transaction.payment_id, Transaction.updated_at)
             .where(
                 Transaction.gateway_type == PaymentGatewayType.VALUTIX,
                 Transaction.created_at >= created_from,

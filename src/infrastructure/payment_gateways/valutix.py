@@ -26,6 +26,9 @@ class ValutixOrder(BaseModel):
     currency: str
     is_test: StrictBool = Field(alias="isTest")
     created_at: AwareDatetime = Field(alias="createdAt")
+    payment_type: str | None = Field(default=None, alias="paymentType")
+    amount: Decimal | None = None
+    commission: Decimal | None = None
     settlement_currency: str | None = Field(default=None, alias="settlementCurrency")
     received: Decimal | None = None
 
