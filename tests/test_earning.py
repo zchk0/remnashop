@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import DEFAULT, AsyncMock, Mock, call
 from uuid import uuid4
 
 import pytest
@@ -212,6 +212,7 @@ class RewardHarness:
 
 @pytest.fixture(autouse=True)
 def fixed_time(monkeypatch):
+    monkeypatch.setattr("src.application.dto.subscription.datetime_now", lambda: NOW)
     monkeypatch.setattr("src.application.use_cases.earning.rewards.datetime_now", lambda: NOW)
     monkeypatch.setattr("src.core.utils.time.datetime_now", lambda: NOW)
 
@@ -425,9 +426,19 @@ async def test_legacy_pending_reward_handles_panel_millisecond_precision(extra_m
     h.remnawave.reset_traffic.assert_awaited_once()
 
 
-async def test_remote_timeout_retries_absolute_expiration_without_rechecking_membership():
+@pytest.mark.parametrize(
+    ("days_until_expiry", "expected_days_until_expiry"),
+    [(10, 11), (-1, 1)],
+    ids=["active", "expired"],
+)
+async def test_remote_timeout_retries_absolute_expiration_without_rechecking_membership(
+    days_until_expiry, expected_days_until_expiry
+):
     h = RewardHarness()
-    h.remnawave.update_user_expire_at.side_effect = [TimeoutError("lost reply"), None]
+    original_expiry = NOW + timedelta(days=days_until_expiry)
+    expected_expiry = NOW + timedelta(days=expected_days_until_expiry)
+    h.state["subscription"] = subscription(expire_at=original_expiry)
+    h.remnawave.update_user_expire_at.side_effect = [TimeoutError("lost reply"), DEFAULT]
     with pytest.raises(TimeoutError):
         await h.service(h.actor, 1)
     h.event_publisher.publish.assert_not_awaited()
@@ -436,14 +447,18 @@ async def test_remote_timeout_retries_absolute_expiration_without_rechecking_mem
     assert not claim.subscription_applied
     assert (await h.query()(h.actor)).tasks
     await h.service(h.actor, 1)
-    calls = h.remnawave.update_user_expire_at.await_args_list
-    assert calls[0] == calls[1]
-    assert h.state["subscription"].expire_at == NOW + timedelta(days=11)
+    assert h.remnawave.update_user_expire_at.await_args_list == [
+        call(42, expected_expiry),
+        call(42, expected_expiry),
+    ]
+    assert h.state["subscription"].expire_at == expected_expiry
+    assert h.state["claims"][(1, 1)].status == "completed"
     h.bot_service.get_chat_member.assert_awaited_once()
+    h.remnawave.enable_user.assert_not_awaited()
     h.event_publisher.publish.assert_awaited_once()
     event = h.event_publisher.publish.await_args.args[0]
-    assert event.subscription_before.expire_at == NOW + timedelta(days=10)
-    assert event.subscription_after.expire_at == NOW + timedelta(days=11)
+    assert event.subscription_before.expire_at == original_expiry
+    assert event.subscription_after.expire_at == expected_expiry
 
 
 async def test_reset_lost_reply_requires_review_instead_of_repeating_reset(monkeypatch):

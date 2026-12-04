@@ -26,6 +26,7 @@ from src.application.events import (
 )
 from src.application.events.system import SubscriptionRevokedEvent, TorrentBlockerReportEvent
 from src.application.events.user import SubscriptionExpiredAgoEvent
+from src.application.services.traffic import get_panel_traffic_reset_at
 from src.application.use_cases.remnawave.commands.synchronization import (
     SyncRemnaUser,
     SyncRemnaUserDto,
@@ -43,7 +44,7 @@ from src.core.utils.i18n_helpers import (
 )
 from src.core.utils.i18n_keys import ByteUnitKey
 from src.core.utils.panel_identity import remote_user_ref
-from src.core.utils.time import datetime_now, get_traffic_reset_delta
+from src.core.utils.time import datetime_now
 from src.infrastructure.remnawave_v3.models import HwidDevice
 from src.infrastructure.remnawave_v3.webhook import V3TorrentReport
 
@@ -494,14 +495,8 @@ class RemnaWebhookService:
                 SubscriptionLimitedEvent(
                     user=user,
                     is_trial=current_subscription.is_trial,
-                    traffic_strategy=current_subscription.traffic_limit_strategy,
-                    reset_time=i18n_format_expire_time(
-                        get_traffic_reset_delta(
-                            TrafficLimitStrategy(remna_user.traffic_limit_strategy),
-                            remna_user.created_at,
-                            last_traffic_reset_at=remna_user.last_traffic_reset_at,
-                        )
-                    ),
+                    traffic_strategy=TrafficLimitStrategy(remna_user.traffic_limit_strategy),
+                    reset_at=get_panel_traffic_reset_at(remna_user),
                 )
             )
         elif event == RemnaUserEvent.EXPIRED:

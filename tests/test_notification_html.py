@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -9,6 +10,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.formatting import Bold, Text
 from fluent_compiler.bundle import FluentBundle
 from fluentogram.translator import FluentTranslator
+from remnapy.enums import TrafficLimitStrategy
 
 from src.application.dto import MediaDescriptorDto, SystemNotificationRouteDto, TempUserDto, UserDto
 from src.application.events import ErrorEvent
@@ -22,7 +24,7 @@ from src.application.events.system import (
     UserRegisteredEvent,
     WebhookErrorEvent,
 )
-from src.application.events.user import ReferralAttachedEvent
+from src.application.events.user import ReferralAttachedEvent, SubscriptionLimitedEvent
 from src.core.constants import RAW_BUTTON_TEXT_PREFIX, USER_KEY
 from src.core.enums import Locale, MediaType, PlanType
 from src.core.utils.i18n_helpers import i18n_format_days, i18n_format_traffic_limit
@@ -35,22 +37,93 @@ NAME = '<🐈 Alice & "Bob">'
 REASON = 'Bad Request: Unsupported start tag "<invalid>" & connection failed'
 
 
-@pytest.fixture(scope="module")
-def translator():
+def _translator(locale: str) -> TranslatorRunnerImpl:
     bundle = FluentBundle.from_string(
-        locale="ru",
+        locale=locale,
         text="\n".join(
-            path.read_text("utf-8") for path in sorted(Path("assets/translations/ru").glob("*.ftl"))
+            path.read_text("utf-8")
+            for path in sorted(Path(f"assets/translations/{locale}").glob("*.ftl"))
         ),
         use_isolating=False,
     )
     return TranslatorRunnerImpl(
-        [FluentTranslator(locale="ru", translator=bundle)], RetortProvider().get_retort()
+        [FluentTranslator(locale=locale, translator=bundle)], RetortProvider().get_retort()
     )
+
+
+@pytest.fixture(scope="module")
+def translator():
+    return _translator("ru")
 
 
 def plain_text(html):
     return "".join(fromstring(f"<root>{html}</root>").itertext())
+
+
+@pytest.mark.parametrize(
+    ("locale", "is_trial", "expected_duration", "expected_action"),
+    [
+        ("ru", False, "(через 1 час 10 минут)", "Вы также можете продлить подписку"),
+        ("en", True, "(in 1 hour 10 minutes)", "You can also get a subscription"),
+    ],
+)
+def test_traffic_limit_notification_shows_date_and_remaining_time(
+    monkeypatch: pytest.MonkeyPatch,
+    locale: str,
+    is_trial: bool,
+    expected_duration: str,
+    expected_action: str,
+) -> None:
+    monkeypatch.setattr(
+        "src.application.events.user.datetime_now", lambda: datetime(2026, 10, 14, 23, tzinfo=UTC)
+    )
+    event = SubscriptionLimitedEvent(
+        user=UserDto(name="User"),
+        is_trial=is_trial,
+        traffic_strategy=TrafficLimitStrategy.MONTH_ROLLING,
+        reset_at=datetime(2026, 10, 15, 0, 10, tzinfo=UTC),
+    )
+
+    payload = event.as_payload()
+    rendered = plain_text(_translator(locale).get(payload.i18n_key, **payload.i18n_kwargs))
+
+    assert f"15.10.2026 00:10 UTC {expected_duration}. {expected_action}" in rendered
+
+
+@pytest.mark.parametrize(
+    ("strategy", "remaining", "expected", "shows_date"),
+    [
+        (TrafficLimitStrategy.NO_RESET, None, "Оформите подписку, чтобы продолжить", False),
+        (TrafficLimitStrategy.MONTH, None, "Точное время восстановления", False),
+        (TrafficLimitStrategy.MONTH, timedelta(0), "Точное время восстановления", False),
+        (TrafficLimitStrategy.MONTH, timedelta(seconds=30), "менее чем через минуту", True),
+    ],
+)
+def test_traffic_limit_notification_handles_missing_elapsed_or_imminent_reset(
+    monkeypatch: pytest.MonkeyPatch,
+    translator: TranslatorRunnerImpl,
+    strategy: TrafficLimitStrategy,
+    remaining: timedelta | None,
+    expected: str,
+    shows_date: bool,
+) -> None:
+    now = datetime(2026, 10, 15, 0, 9, 30, tzinfo=UTC)
+    monkeypatch.setattr("src.application.events.user.datetime_now", lambda: now)
+    event = SubscriptionLimitedEvent(
+        user=UserDto(name="User"),
+        is_trial=True,
+        traffic_strategy=strategy,
+        reset_at=now + remaining if remaining is not None else None,
+    )
+
+    payload = event.as_payload()
+    rendered = plain_text(translator.get(payload.i18n_key, **payload.i18n_kwargs))
+
+    assert expected in rendered
+    assert ("UTC" in rendered) == shows_date
+    assert "через неизвестно" not in rendered
+    if strategy is TrafficLimitStrategy.NO_RESET:
+        assert "Точное время восстановления" not in rendered
 
 
 @pytest.mark.parametrize(

@@ -336,14 +336,20 @@ event-subscription =
     .limited =
     <b>⛔ Attention! Access suspended — VPN is not working.</b>
 
-    You have used all your traffic. { $is_trial ->
-    [0] { $traffic_strategy ->
-        [NO_RESET] Renew your subscription to reset traffic and continue using the service!
-        *[RESET] Traffic will be restored in { $reset_time }. You can also renew your subscription to reset traffic.
+    You have used all your traffic. { $traffic_strategy ->
+    [NO_RESET] { $is_trial ->
+        [0] Renew your subscription to reset traffic and continue using the service!
+        *[1] Get a subscription to continue using the service!
         }
-    *[1] { $traffic_strategy ->
-        [NO_RESET] Get a subscription to continue using the service!
-        *[RESET] Traffic will be restored in { $reset_time }. You can also get a subscription to use the service without restrictions.
+    *[RESET] { $reset_at ->
+        [0] The exact traffic reset time is currently unknown.
+        *[DATE] Traffic will be restored on { $reset_at } ({ $has_reset_time ->
+            [1] in { $reset_time }
+            *[0] in less than a minute
+            }).
+        } { $is_trial ->
+        [0] You can also renew your subscription to reset traffic.
+        *[1] You can also get a subscription to use the service without restrictions.
         }
     }
 

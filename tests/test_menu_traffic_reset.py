@@ -141,15 +141,15 @@ def test_menu_displays_next_reset_date_when_available(
         next_reset_at=next_reset_at,
     )
 
+    reset_label = "Сброс трафика"
     if next_reset_at:
-        assert "Следующий сброс трафика" in rendered
         assert next_reset_at in rendered
-        reset_index = rendered.index("Следующий сброс трафика")
+        reset_index = rendered.index(reset_label)
         block_start = rendered.rfind("<blockquote>", 0, reset_index)
         block_end = rendered.index("</blockquote>", block_start)
         assert block_start < reset_index < block_end
         if status == "ACTIVE":
             assert rendered.index("Лимит трафика") < reset_index < rendered.index("Лимит устройств")
-        assert rendered.count("Следующий сброс трафика") == 1
+        assert rendered.count(reset_label) == 1
     else:
-        assert "Следующий сброс трафика" not in rendered
+        assert reset_label not in rendered

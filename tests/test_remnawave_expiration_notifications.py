@@ -4,8 +4,13 @@ from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
+from remnapy.enums import TrafficLimitStrategy
 
-from src.application.events.user import SubscriptionExpiredAgoEvent, SubscriptionExpiresEvent
+from src.application.events.user import (
+    SubscriptionExpiredAgoEvent,
+    SubscriptionExpiresEvent,
+    SubscriptionLimitedEvent,
+)
 from src.application.services.remnawave import RemnaWebhookService
 from src.core.enums import UserNotificationType
 from src.core.utils.remnawave import extract_expiration_hours
@@ -23,6 +28,32 @@ def _service() -> tuple[RemnaWebhookService, AsyncMock]:
     service.event_bus = event_bus
 
     return service, event_bus.publish
+
+
+async def test_remnawave_limit_event_uses_panel_reset_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "src.core.utils.time.datetime_now", lambda: datetime(2026, 10, 7, 12, tzinfo=UTC)
+    )
+    service, publish = _service()
+    service.sync_user = SimpleNamespace(system=AsyncMock())
+    service.subscription_dao.get_current.return_value.traffic_limit_strategy = (
+        TrafficLimitStrategy.NO_RESET
+    )
+    remna_user = SimpleNamespace(
+        uuid=UUID("00000000-0000-0000-0000-000000000042"),
+        traffic_limit_bytes=100,
+        traffic_limit_strategy=TrafficLimitStrategy.MONTH_ROLLING,
+        created_at=datetime(2026, 1, 15, tzinfo=UTC),
+        last_traffic_reset_at=datetime(2026, 10, 3, 12, tzinfo=UTC),
+    )
+
+    await service.handle_user_event("user.limited", remna_user)
+
+    publish.assert_awaited_once()
+    event = publish.await_args.args[0]
+    assert isinstance(event, SubscriptionLimitedEvent)
+    assert event.traffic_strategy == TrafficLimitStrategy.MONTH_ROLLING
+    assert event.reset_at == datetime(2026, 10, 15, 0, 10, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(

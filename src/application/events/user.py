@@ -1,11 +1,15 @@
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 from remnapy.enums.users import TrafficLimitStrategy
 
 from src.application.dto import MessagePayloadDto
+from src.core.constants import TIMEZONE
 from src.core.enums import MessageEffectId, ReferralRewardType, UserNotificationType
 from src.core.types import NotificationType
+from src.core.utils.i18n_helpers import i18n_format_expire_time
+from src.core.utils.time import datetime_now
 
 from .base import UserEvent
 
@@ -19,16 +23,25 @@ class SubscriptionLimitedEvent(UserEvent):
 
     is_trial: bool
     traffic_strategy: TrafficLimitStrategy
-    reset_time: Any
+    reset_at: datetime | None
 
     @property
     def event_key(self) -> str:
         return "event-subscription.limited"
 
     def as_payload(self) -> "MessagePayloadDto":
+        reset_at = self.reset_at
+        remaining = reset_at - datetime_now() if reset_at is not None else timedelta()
         return MessagePayloadDto(
             i18n_key=self.event_key,
-            i18n_kwargs=self._get_i18n_kwargs(),
+            i18n_kwargs={
+                **self._get_i18n_kwargs(),
+                "reset_at": reset_at.astimezone(TIMEZONE).strftime("%d.%m.%Y %H:%M %Z")
+                if reset_at is not None and remaining > timedelta()
+                else 0,
+                "reset_time": i18n_format_expire_time(remaining),
+                "has_reset_time": int(remaining >= timedelta(minutes=1)),
+            },
             disable_default_markup=False,
             delete_after=None,
         )
