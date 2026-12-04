@@ -9,7 +9,7 @@ import hashlib
 import html
 import secrets
 from collections.abc import Awaitable
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Annotated, NoReturn, Optional, cast
@@ -41,6 +41,7 @@ from src.application.common.dao import (
     TvPairingDao,
     UserDao,
 )
+from src.application.common.dao.user_statistics import UserStatisticsDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import (
     MessagePayloadDto,
@@ -90,6 +91,10 @@ from src.web.schemas import (
     ToBeVpnReferralListItemResponse,
     ToBeVpnReferralsResponse,
     ToBeVpnReferralUserResponse,
+)
+from src.web.schemas.user_statistics import (
+    ToBeVpnUserYearlyStatsData,
+    ToBeVpnUserYearlyStatsResponse,
 )
 
 
@@ -1334,6 +1339,48 @@ async def get_user_referrals(
         bot_service=bot_service,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/user/stats/yearly", response_model=ToBeVpnUserYearlyStatsResponse)
+@inject
+async def get_user_yearly_stats(
+    auth: Annotated[DeviceAuthContext, Depends(get_device_auth_context)],
+    user_dao: FromDishka[UserDao],
+    statistics_dao: FromDishka[UserStatisticsDao],
+    remnawave: FromDishka[Remnawave],
+) -> ToBeVpnUserYearlyStatsResponse:
+    """Return this user's calendar-year statistics and lifetime VPN traffic."""
+    telegram_id = _resolve_telegram_id(auth, None)
+    user = await user_dao.get_by_telegram_id(telegram_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Current Remnashop user not found",
+        )
+
+    now = _utcnow()
+    year_start = datetime(now.year, 1, 1, tzinfo=timezone.utc)
+    yearly = await statistics_dao.get_yearly_stats(user.id, year_start, now)
+    try:
+        panel_users = await remnawave.get_users_by_telegram_id(telegram_id)
+    except Exception as error:
+        logger.warning("Could not read lifetime traffic from Remnawave: {}", error)
+        panel_users = []
+
+    return ToBeVpnUserYearlyStatsResponse(
+        data=ToBeVpnUserYearlyStatsData(
+            **asdict(yearly),
+            period_start=year_start,
+            period_end=now,
+            registered_at=user.created_at,
+            days_since_registration=user.age_days,
+            traffic_lifetime_bytes=(
+                sum(panel_user.lifetime_used_traffic_bytes for panel_user in panel_users)
+                if panel_users
+                else None
+            ),
+        ),
     )
 
 

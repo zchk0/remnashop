@@ -3,7 +3,21 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Optional
 
-from src.core.enums import PaymentGatewayType, PromocodeRewardType
+from src.core.enums import Currency, PaymentGatewayType, PromocodeRewardType
+
+
+@dataclass(frozen=True)
+class UserYearlyStatsDto:
+    invited_count: int
+    referral_rank: int | None
+    invited_with_purchase_count: int
+    referral_bonus_days: int
+    referral_bonus_points: int
+    applied_promocode_count: int
+    completed_task_count: int
+    purchase_count: int
+    renewal_count: int
+    spent_by_currency: dict[Currency, Decimal]
 
 
 @dataclass(frozen=True)

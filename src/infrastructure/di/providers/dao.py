@@ -22,6 +22,7 @@ from src.application.common.dao import (
     WebhookDao,
 )
 from src.application.common.dao.earning import EarningDao
+from src.application.common.dao.user_statistics import UserStatisticsDao
 from src.infrastructure.database.dao import (
     AdLinkDaoImpl,
     AuthTokenDaoImpl,
@@ -43,6 +44,7 @@ from src.infrastructure.database.dao import (
 )
 from src.infrastructure.database.dao.earning import EarningDaoImpl
 from src.infrastructure.database.dao.tobevpn_notification import ToBeVpnNotificationDao
+from src.infrastructure.database.dao.user_statistics import UserStatisticsDaoImpl
 from src.infrastructure.redis.activity import RedisActivityRepository
 from src.infrastructure.redis.auth import RedisAuthRepository
 
@@ -66,6 +68,7 @@ class DaoProvider(Provider):
     transaction = provide(source=TransactionDaoImpl, provides=TransactionDao)
     tv_pairing = provide(source=TvPairingDaoImpl, provides=TvPairingDao)
     user = provide(source=UserDaoImpl, provides=UserDao)
+    user_statistics = provide(source=UserStatisticsDaoImpl, provides=UserStatisticsDao)
     oauth_provider = provide(source=UserOAuthProviderDaoImpl, provides=UserOAuthProviderDao)
 
     webhook = provide(source=WebhookDaoImpl, provides=WebhookDao, scope=Scope.APP)
