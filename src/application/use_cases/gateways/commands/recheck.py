@@ -1,6 +1,4 @@
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
-from typing import Any
 from uuid import UUID
 
 from loguru import logger
@@ -18,31 +16,14 @@ from src.infrastructure.payment_gateways import FlippayGateway, PlategaGateway, 
 
 def can_recheck_payment(transaction: TransactionDto) -> bool:
     return (
-        transaction.gateway_type
-        in {PaymentGatewayType.PLATEGA, PaymentGatewayType.FLIPPAY, PaymentGatewayType.RIVARAPAY}
-        and not transaction.is_test
+        not transaction.is_test
         and not transaction.pricing.is_free
-        and not (
-            transaction.gateway_type == PaymentGatewayType.PLATEGA
-            and transaction.payment_method == "6"
+        and (
+            transaction.is_platega_one_time_payment
+            or transaction.gateway_type
+            in {PaymentGatewayType.FLIPPAY, PaymentGatewayType.RIVARAPAY}
         )
     )
-
-
-def _validate_confirmed_payment(payment: dict[str, Any], transaction: TransactionDto) -> None:
-    details = payment.get("paymentDetails")
-    if not isinstance(details, dict) or payment.get("subscriptionId"):
-        raise ValueError("Invalid Platega payment details for an ordinary transaction")
-    try:
-        amount = Decimal(str(details.get("amount")))
-    except InvalidOperation as error:
-        raise ValueError("Invalid Platega transaction amount") from error
-    if (
-        not amount.is_finite()
-        or amount != transaction.pricing.final_amount
-        or details.get("currency") != transaction.currency.value
-    ):
-        raise ValueError("Platega transaction amount/currency mismatch")
 
 
 @dataclass(frozen=True)
@@ -55,6 +36,9 @@ class RecheckPaymentResultDto:
 async def _get_payment_status(
     gateway: PlategaGateway | FlippayGateway | RivaraGateway, transaction: TransactionDto
 ) -> tuple[str, bool]:
+    if isinstance(gateway, PlategaGateway):
+        status = await gateway.get_payment_status(transaction)
+        return status, status == "CONFIRMED"
     if isinstance(gateway, RivaraGateway):
         if transaction.provider_payment_id is None:
             raise ValueError("Rivara Pay provider payment ID is missing")
@@ -65,20 +49,15 @@ async def _get_payment_status(
             raise ValueError("Rivara Pay payment status is missing")
         return status, status == "SUCCEEDED"
     payment = await gateway.get_payment(transaction.payment_id)
-    is_flippay = isinstance(gateway, FlippayGateway)
-    id_field = "order_id" if is_flippay else "id"
-    if UUID(str(payment.get(id_field))) != transaction.payment_id:
+    if UUID(str(payment.get("order_id"))) != transaction.payment_id:
         raise ValueError("Payment recheck transaction ID mismatch")
     status = payment.get("status")
     if not isinstance(status, str) or not status.strip():
         raise ValueError("Payment recheck transaction status is missing")
     status = status.strip().upper()
-    is_paid = status == ("SUCCESS" if is_flippay else "CONFIRMED")
+    is_paid = status == "SUCCESS"
     if is_paid:
-        if is_flippay:
-            FlippayGateway.validate_payment_data(payment, transaction)
-        else:
-            _validate_confirmed_payment(payment, transaction)
+        FlippayGateway.validate_payment_data(payment, transaction)
     return status, is_paid
 
 

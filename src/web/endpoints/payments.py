@@ -96,7 +96,10 @@ async def _sync_platega_payment_method(
     transaction_dao: TransactionDao,
     uow: UnitOfWork,
 ) -> None:
-    if not isinstance(gateway, PlategaGateway) or gateway.selected_payment_method is None:
+    if not isinstance(gateway, PlategaGateway):
+        return
+    payment_method = gateway.selected_payment_method
+    if payment_method in {None, "6"}:
         return
 
     async with uow:
@@ -104,8 +107,13 @@ async def _sync_platega_payment_method(
         if transaction is None:
             logger.warning(f"Transaction '{payment_id}' not found for Platega payment method sync")
             return
+        if (
+            transaction.gateway_type != PaymentGatewayType.PLATEGA
+            or transaction.payment_method == "6"
+        ):
+            return
 
-        transaction.payment_method = gateway.selected_payment_method
+        transaction.payment_method = payment_method
         await transaction_dao.update(transaction)
         await uow.commit()
 

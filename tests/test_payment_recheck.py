@@ -1,29 +1,46 @@
 import asyncio
+import json
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from fastapi import Request
 from fluent_compiler.bundle import FluentBundle
 from fluentogram.translator import FluentTranslator
 from httpx import AsyncClient, HTTPStatusError, MockTransport, ReadTimeout, Response
+from taskiq import TaskiqMessage
 
 from src.application.common import Notifier, TranslatorRunner
 from src.application.common.dao import TransactionDao
-from src.application.dto import PlanSnapshotDto, PriceDetailsDto, TransactionDto, UserDto
+from src.application.dto import (
+    PaymentGatewayDto,
+    PlanSnapshotDto,
+    PriceDetailsDto,
+    TransactionDto,
+    UserDto,
+)
 from src.application.events import UserPurchaseEvent
 from src.application.use_cases.gateways.commands.payment import ProcessPayment, ProcessPaymentDto
 from src.application.use_cases.gateways.commands.recheck import RecheckPayment
+from src.application.use_cases.misc.commands.maintenance import CancelOldTransactions
 from src.core.constants import CONTAINER_KEY, TARGET_USER_ID, USER_KEY
 from src.core.enums import Currency, PaymentGatewayType, PurchaseType, Role, TransactionStatus
-from src.core.exceptions import PermissionDeniedError, PurchaseError
+from src.core.exceptions import (
+    PermissionDeniedError,
+    PlategaPaymentCheckUnavailableError,
+    PurchaseError,
+)
 from src.core.utils.time import datetime_now
 from src.infrastructure.payment_gateways import PlategaGateway
+from src.infrastructure.taskiq.broker import broker, platega_payment_retry_source
 from src.telegram.routers.dashboard.users.user.dialog import transaction as transaction_window
 from src.telegram.routers.dashboard.users.user.getters import transaction_getter
 from src.telegram.routers.dashboard.users.user.handlers import on_payment_recheck
+from src.web.endpoints import payments
 
 
 class PaymentHarness:
@@ -53,10 +70,20 @@ class PaymentHarness:
             get_by_payment_id=AsyncMock(side_effect=lambda _: replace(self.transaction)),
             transition_status=AsyncMock(side_effect=self.transition),
             update_status=AsyncMock(side_effect=self.update_status),
+            update=AsyncMock(side_effect=self.update),
+            cancel_old=AsyncMock(return_value=0),
+            list_expired_pending=AsyncMock(side_effect=self.list_expired_pending),
         )
         self.notifier = SimpleNamespace(
             notify_user=AsyncMock(), notify_admins=AsyncMock(), notify_system=AsyncMock()
         )
+        self.gateway = PlategaGateway.__new__(PlategaGateway)
+        self.gateway.data = PaymentGatewayDto(
+            type=PaymentGatewayType.PLATEGA, currency=Currency.RUB
+        )
+        self.gateway.merchant_id = "test-merchant"
+        self.gateway.api_key = "test-secret"
+        self.provider = SimpleNamespace(for_webhook=AsyncMock(return_value=self.gateway))
         self.process = ProcessPayment(
             uow=AsyncMock(),
             user_dao=SimpleNamespace(get_by_id=AsyncMock(return_value=self.buyer)),
@@ -69,10 +96,16 @@ class PaymentHarness:
             assign_referral_rewards=SimpleNamespace(system=AsyncMock()),
             purchase_subscription=SimpleNamespace(system=AsyncMock()),
             autopay=SimpleNamespace(cancel_for_user=AsyncMock()),
+            get_payment_gateway_instance=self.provider,
         )
-        self.gateway = PlategaGateway.__new__(PlategaGateway)
-        self.provider = SimpleNamespace(for_webhook=AsyncMock(return_value=self.gateway))
         self.recheck = RecheckPayment(self.dao, self.provider, self.process)
+        self.sweep = CancelOldTransactions(
+            self.process.uow,
+            self.dao,
+            SimpleNamespace(get_by_type=AsyncMock(return_value=None)),
+            self.provider,
+            self.process,
+        )
 
     async def transition(self, payment_id, status, allowed):
         # Model the DAO's atomic conditional UPDATE, shared by concurrent callbacks.
@@ -85,6 +118,18 @@ class PaymentHarness:
     async def update_status(self, payment_id, status):
         self.transaction.status = status
         return replace(self.transaction)
+
+    async def update(self, transaction):
+        self.transaction = replace(self.transaction, **transaction.changed_data)
+        return replace(self.transaction)
+
+    async def list_expired_pending(self, gateway_type):
+        if (
+            self.transaction.gateway_type == gateway_type
+            and self.transaction.status == TransactionStatus.PENDING
+        ):
+            return [replace(self.transaction)]
+        return []
 
     def respond(self, request):
         self.requests.append(request)
@@ -250,7 +295,8 @@ async def test_unsupported_transactions_cannot_be_recovered(payment, patch):
     assert not payment.requests
 
 
-async def test_callback_does_not_implicitly_enable_manual_recovery(payment):
+async def test_callback_cannot_recover_canceled_order_when_provider_disagrees(payment):
+    payment.response["status"] = "CANCELED"
     assert not await payment.process.system(
         ProcessPaymentDto(
             payment.transaction.payment_id,
@@ -259,7 +305,159 @@ async def test_callback_does_not_implicitly_enable_manual_recovery(payment):
         )
     )
     assert payment.transaction.status == TransactionStatus.CANCELED
+    payment.dao.transition_status.assert_not_awaited()
     payment.process.purchase_subscription.system.assert_not_awaited()
+
+
+async def test_late_and_duplicate_webhook_confirms_and_grants_only_once(payment, monkeypatch):
+    worker = payments.handle_payment_transaction_task.original_func.__dishka_orig_func__
+
+    async def enqueue(*args):
+        await worker(*args, process_payment=payment.process)
+
+    monkeypatch.setattr(
+        payments.handle_payment_transaction_task, "kiq", AsyncMock(side_effect=enqueue)
+    )
+    body = json.dumps(
+        {"id": str(payment.transaction.payment_id), "status": "CONFIRMED", "paymentMethod": 2}
+    ).encode()
+
+    async def receive():
+        return {"type": "http.request", "body": body}
+
+    for _ in range(2):
+        request = Request(
+            {
+                "type": "http",
+                "headers": [(b"x-merchantid", b"test-merchant"), (b"x-secret", b"test-secret")],
+            },
+            receive,
+        )
+        response = await payments._process_payment_webhook(
+            gateway_type="platega",
+            request=request,
+            config=SimpleNamespace(),
+            event_publisher=payment.process.event_publisher,
+            get_payment_gateway_instance=payment.provider,
+            transaction_dao=payment.dao,
+            uow=payment.process.uow,
+            autopay=SimpleNamespace(receive=AsyncMock()),
+        )
+        assert response.status_code == 200
+    assert payment.transaction.status == TransactionStatus.COMPLETED
+    assert payment.transaction.payment_method == "2"
+    assert len(payment.requests) == 1
+    payment.process.purchase_subscription.system.assert_awaited_once()
+    payment.process.event_publisher.publish.assert_awaited_once()
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+async def test_worker_retries_a_failed_status_check_but_not_failed_fulfillment(
+    payment, timeout, monkeypatch
+):
+    task = payments.handle_payment_transaction_task
+    worker = task.original_func.__dishka_orig_func__
+    args = (payment.transaction.payment_id, TransactionStatus.COMPLETED, PaymentGatewayType.PLATEGA)
+    message = TaskiqMessage(
+        task_id="payment-test",
+        task_name=task.task_name,
+        labels={},
+        args=list(args),
+        kwargs={},
+    )
+    retry = next(
+        middleware
+        for middleware in broker.middlewares
+        if getattr(middleware, "schedule_source", None) is platega_payment_retry_source
+    )
+    add_schedule = AsyncMock()
+    monkeypatch.setattr(platega_payment_retry_source, "add_schedule", add_schedule)
+    payment.response["status"] = "PENDING"
+    if timeout:
+        payment.http_error = ReadTimeout("Platega unavailable")
+    with pytest.raises(PlategaPaymentCheckUnavailableError) as error:
+        await worker(*args, process_payment=payment.process)
+    await retry.on_error(message, SimpleNamespace(), error.value)
+    add_schedule.assert_awaited_once()
+    scheduled = add_schedule.await_args.args[0]
+    assert scheduled.task_name == task.task_name
+    assert scheduled.time > datetime_now()
+    assert int(scheduled.labels["_retries"]) == 1
+    assert payment.transaction.status == TransactionStatus.CANCELED
+    payment.process.purchase_subscription.system.assert_not_awaited()
+
+    payment.response["status"] = "CONFIRMED"
+    payment.http_error = None
+    payment.process.purchase_subscription.system.side_effect = RuntimeError("Panel unavailable")
+    with pytest.raises(PurchaseError) as error:
+        await worker(*args, process_payment=payment.process)
+    retry_message = message.model_copy(update={"labels": scheduled.labels})
+    await retry.on_error(retry_message, SimpleNamespace(), error.value)
+    add_schedule.assert_awaited_once()
+    assert payment.transaction.status == TransactionStatus.FAILED
+
+
+async def test_callback_rejects_mismatched_confirmed_amount(payment):
+    payment.response["paymentDetails"]["amount"] = 1
+    with pytest.raises(ValueError, match="amount/currency mismatch"):
+        await payment.process.system(
+            ProcessPaymentDto(
+                payment.transaction.payment_id,
+                TransactionStatus.COMPLETED,
+                PaymentGatewayType.PLATEGA,
+            )
+        )
+    assert payment.transaction.status == TransactionStatus.CANCELED
+    payment.dao.transition_status.assert_not_awaited()
+    payment.process.purchase_subscription.system.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("provider_status", "expected"),
+    [
+        ("CONFIRMED", TransactionStatus.COMPLETED),
+        ("PENDING", TransactionStatus.CANCELED),
+        ("CANCELED", TransactionStatus.CANCELED),
+        ("DISPUTED", TransactionStatus.PENDING),
+        ("PARTIALLY_REFUNDED", TransactionStatus.PENDING),
+    ],
+)
+async def test_expiry_sweep_checks_provider_before_changing_status(
+    payment, provider_status, expected
+):
+    payment.transaction.status = TransactionStatus.PENDING
+    payment.response["status"] = provider_status
+    await payment.sweep.system()
+    assert payment.transaction.status == expected
+    assert len(payment.requests) == 1
+    assert payment.process.purchase_subscription.system.await_count == int(
+        expected == TransactionStatus.COMPLETED
+    )
+
+
+async def test_expiry_sweep_keeps_order_pending_on_timeout_and_recovers_it_on_next_run(payment):
+    payment.transaction.status = TransactionStatus.PENDING
+    payment.http_error = ReadTimeout("Platega unavailable")
+    await payment.sweep.system()
+    assert payment.transaction.status == TransactionStatus.PENDING
+    payment.dao.transition_status.assert_not_awaited()
+
+    payment.http_error = None
+    await payment.sweep.system()
+    assert payment.transaction.status == TransactionStatus.COMPLETED
+    payment.process.purchase_subscription.system.assert_awaited_once()
+
+
+@pytest.mark.parametrize("kind", ["free", "recurring"])
+async def test_expiry_sweep_cancels_non_one_time_platega_without_status_check(payment, kind):
+    payment.transaction.status = TransactionStatus.PENDING
+    if kind == "recurring":
+        payment.transaction.payment_method = "6"
+    else:
+        payment.transaction.pricing.final_amount = Decimal(0)
+    await payment.sweep.system()
+    assert payment.transaction.status == TransactionStatus.CANCELED
+    assert not payment.requests
 
 
 def translator():

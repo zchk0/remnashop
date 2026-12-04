@@ -21,6 +21,7 @@ from src.application.use_cases.misc.commands.maintenance import CancelOldTransac
 from src.core.constants import CONTAINER_KEY
 from src.core.enums import Currency, PaymentGatewayType
 from src.infrastructure.database.dao.transaction import TransactionDaoImpl
+from src.infrastructure.database.models import Transaction
 from src.infrastructure.di.providers.retort import RetortProvider
 from src.telegram.routers.dashboard.remnashop.gateways.dialog import gateway_settings
 from src.telegram.routers.dashboard.remnashop.gateways.getters import field_getter
@@ -71,42 +72,57 @@ async def test_invalid_timeout_does_not_change_settings(value):
 @pytest.mark.parametrize("active", [True, False])
 async def test_cleanup_reads_current_timeout_even_for_disabled_gateway(active):
     dto = gateway(minutes=90, active=active)
-    dao = SimpleNamespace(cancel_old=AsyncMock(return_value=0))
+    dao = SimpleNamespace(
+        cancel_old=AsyncMock(return_value=0), list_expired_pending=AsyncMock(return_value=[])
+    )
     gateway_dao = SimpleNamespace(get_by_type=AsyncMock(return_value=dto))
-    cleanup = CancelOldTransactions(AsyncMock(), dao, gateway_dao)
+    cleanup = CancelOldTransactions(AsyncMock(), dao, gateway_dao, AsyncMock(), AsyncMock())
     await cleanup.system()
-    dao.cancel_old.assert_awaited_once_with(gateway_timeouts={PaymentGatewayType.FLIPPAY: 90})
+    dao.cancel_old.assert_awaited_once_with(
+        gateway_timeouts={PaymentGatewayType.FLIPPAY: 90},
+        excluded_gateway=PaymentGatewayType.PLATEGA,
+    )
     # The next run applies an edited setting to payments that are still pending.
     dto.settings.payment_timeout_minutes = 5
     await cleanup.system()
-    dao.cancel_old.assert_awaited_with(gateway_timeouts={PaymentGatewayType.FLIPPAY: 5})
+    dao.cancel_old.assert_awaited_with(
+        gateway_timeouts={PaymentGatewayType.FLIPPAY: 5},
+        excluded_gateway=PaymentGatewayType.PLATEGA,
+    )
 
 
 @pytest.mark.parametrize("missing_settings", [True, False])
 async def test_missing_gateway_or_settings_uses_standard_timeout(missing_settings):
     dto = gateway()
     dto.settings = None
-    dao = SimpleNamespace(cancel_old=AsyncMock(return_value=0))
+    dao = SimpleNamespace(
+        cancel_old=AsyncMock(return_value=0), list_expired_pending=AsyncMock(return_value=[])
+    )
     cleanup = CancelOldTransactions(
         AsyncMock(),
         dao,
         SimpleNamespace(get_by_type=AsyncMock(return_value=dto if missing_settings else None)),
+        AsyncMock(),
+        AsyncMock(),
     )
     await cleanup.system()
-    dao.cancel_old.assert_awaited_once_with(gateway_timeouts={})
+    dao.cancel_old.assert_awaited_once_with(
+        gateway_timeouts={}, excluded_gateway=PaymentGatewayType.PLATEGA
+    )
 
 
 @pytest.mark.parametrize(
-    "timeouts,canceled_ids",
+    "timeouts,excluded_gateway,canceled_ids",
     [
-        (None, {2, 3, 4, 6, 7}),
-        ({PaymentGatewayType.FLIPPAY: 30}, {2, 3, 4, 6, 7}),
-        ({PaymentGatewayType.FLIPPAY: 60}, {4, 6, 7}),
-        ({PaymentGatewayType.FLIPPAY: 5}, {1, 2, 3, 4, 6, 7}),
+        (None, None, {2, 3, 4, 6, 7}),
+        ({PaymentGatewayType.FLIPPAY: 30}, None, {2, 3, 4, 6, 7}),
+        ({PaymentGatewayType.FLIPPAY: 60}, None, {4, 6, 7}),
+        ({PaymentGatewayType.FLIPPAY: 5}, None, {1, 2, 3, 4, 6, 7}),
+        ({PaymentGatewayType.FLIPPAY: 60}, PaymentGatewayType.PLATEGA, {4, 7}),
     ],
 )
 async def test_cleanup_executes_gateway_specific_deadlines_without_touching_terminal_statuses(
-    monkeypatch, timeouts, canceled_ids
+    monkeypatch, timeouts, excluded_gateway, canceled_ids
 ):
     now = datetime(2026, 11, 2, 12, tzinfo=UTC)
     monkeypatch.setattr("src.infrastructure.database.dao.transaction.datetime_now", lambda: now)
@@ -149,8 +165,19 @@ async def test_cleanup_executes_gateway_specific_deadlines_without_touching_term
             )
         dao = TransactionDaoImpl.__new__(TransactionDaoImpl)
         # Execute the actual DAO UPDATE, using SQLite for the portable SQL predicates.
-        dao.session = SimpleNamespace(execute=AsyncMock(side_effect=connection.execute))
-        assert await dao.cancel_old(gateway_timeouts=timeouts) == len(canceled_ids)
+        dao.session = SimpleNamespace(
+            execute=AsyncMock(side_effect=connection.execute),
+            scalars=AsyncMock(
+                side_effect=lambda stmt: connection.execute(
+                    stmt.with_only_columns(Transaction.id)
+                ).scalars()
+            ),
+        )
+        dao._convert_to_dto_list = lambda ids: ids
+        assert await dao.list_expired_pending(PaymentGatewayType.PLATEGA) == [6]
+        assert await dao.cancel_old(
+            gateway_timeouts=timeouts, excluded_gateway=excluded_gateway
+        ) == len(canceled_ids)
         actual = dict(connection.execute(text("SELECT id, status FROM transactions")).all())
         for row_id, _, status, _ in rows:
             assert actual[row_id] == ("CANCELED" if row_id in canceled_ids else status)

@@ -51,5 +51,13 @@ class TransactionDto(BaseDto, TrackableMixin, TimestampMixin):
         return self.status == TransactionStatus.COMPLETED
 
     @property
+    def is_platega_one_time_payment(self) -> bool:
+        return (
+            self.gateway_type == PaymentGatewayType.PLATEGA
+            and self.payment_method != "6"
+            and not self.pricing.is_free
+        )
+
+    @property
     def is_terminal(self) -> bool:
         return self.status in (TransactionStatus.COMPLETED, TransactionStatus.CANCELED)

@@ -2,6 +2,7 @@ import uuid
 from dataclasses import dataclass
 from uuid import UUID
 
+from httpx import HTTPError
 from loguru import logger
 
 from src.application.common import (
@@ -65,13 +66,17 @@ from src.core.enums import (
     SystemNotificationType,
     TransactionStatus,
 )
-from src.core.exceptions import PurchaseError
+from src.core.exceptions import (
+    GatewayNotConfiguredError,
+    PlategaPaymentCheckUnavailableError,
+    PurchaseError,
+)
 from src.core.utils.i18n_helpers import (
     i18n_format_days,
     i18n_format_device_limit,
     i18n_format_traffic_limit,
 )
-from src.infrastructure.payment_gateways import FlippayGateway, RivaraGateway
+from src.infrastructure.payment_gateways import FlippayGateway, PlategaGateway, RivaraGateway
 from src.infrastructure.services.platega_autopay import PlategaAutopayService
 
 
@@ -394,6 +399,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
         assign_referral_rewards: AssignReferralRewards,
         purchase_subscription: PurchaseSubscription,
         autopay: PlategaAutopayService,
+        get_payment_gateway_instance: GetPaymentGatewayInstance,
     ) -> None:
         self.uow = uow
         self.user_dao = user_dao
@@ -406,6 +412,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
         self.assign_referral_rewards = assign_referral_rewards
         self.purchase_subscription = purchase_subscription
         self.autopay = autopay
+        self.get_payment_gateway_instance = get_payment_gateway_instance
 
     async def _execute(self, actor: UserDto, data: ProcessPaymentDto) -> bool:  # noqa: C901
         """Return whether this call handled a successful purchase."""
@@ -469,11 +476,25 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                     TransactionStatus.PENDING,
                     TransactionStatus.FAILED,
                 )
-                # Rivara can confirm a late payment after local timeout cancellation.
-                if data.gateway_type == PaymentGatewayType.RIVARAPAY or (
-                    data.recover_canceled
-                    and data.gateway_type
-                    in {PaymentGatewayType.PLATEGA, PaymentGatewayType.FLIPPAY}
+                if transaction.is_platega_one_time_payment:
+                    if transaction.status in {
+                        TransactionStatus.COMPLETED,
+                        TransactionStatus.REFUNDED,
+                    }:
+                        return False
+                    # The manual recheck and expiry sweep already verified this order.
+                    if not data.recover_canceled and not await self._confirm_platega_payment(
+                        transaction
+                    ):
+                        return False
+                    allowed_current += (TransactionStatus.CANCELED,)
+                elif transaction.gateway_type == PaymentGatewayType.PLATEGA and (
+                    transaction.payment_method == "6"
+                ):
+                    logger.warning(f"Recurring Platega charge '{payment_id}' requires its own flow")
+                    return False
+                elif data.gateway_type == PaymentGatewayType.RIVARAPAY or (
+                    data.recover_canceled and data.gateway_type == PaymentGatewayType.FLIPPAY
                 ):
                     allowed_current += (TransactionStatus.CANCELED,)
                 updated = await self.transaction_dao.transition_status(
@@ -534,6 +555,29 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
         await self._handle_success(user, transaction)
         logger.info(f"Payment succeeded '{payment_id}' for user {user.log}")
         return True
+
+    async def _confirm_platega_payment(self, transaction: TransactionDto) -> bool:
+        try:
+            gateway = await self.get_payment_gateway_instance.for_webhook(
+                PaymentGatewayType.PLATEGA
+            )
+            if not isinstance(gateway, PlategaGateway):
+                raise GatewayNotConfiguredError("Platega is not configured")
+            await self.uow.commit()
+            status = await gateway.get_payment_status(transaction)
+        except (HTTPError, GatewayNotConfiguredError) as error:
+            raise PlategaPaymentCheckUnavailableError(
+                f"Could not check Platega payment '{transaction.payment_id}'"
+            ) from error
+        if status == "PENDING":
+            raise PlategaPaymentCheckUnavailableError(
+                f"Platega payment '{transaction.payment_id}' is still pending"
+            )
+        if status != "CONFIRMED":
+            logger.info(
+                f"Platega payment '{transaction.payment_id}' has provider status '{status}'"
+            )
+        return status == "CONFIRMED"
 
     async def _handle_success(self, user: UserDto, transaction: TransactionDto) -> None:
         if transaction.is_test:

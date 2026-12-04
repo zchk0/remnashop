@@ -44,11 +44,18 @@ class TransactionDao(Protocol):
 
     async def exists(self, payment_id: UUID) -> bool: ...
 
+    async def list_expired_pending(
+        self,
+        gateway_type: PaymentGatewayType,
+        minutes: int = DEFAULT_PAYMENT_TIMEOUT_MINUTES,
+    ) -> list[TransactionDto]: ...
+
     async def cancel_old(
         self,
         minutes: int = DEFAULT_PAYMENT_TIMEOUT_MINUTES,
         *,
         gateway_timeouts: Optional[Mapping[PaymentGatewayType, int]] = None,
+        excluded_gateway: PaymentGatewayType | None = None,
     ) -> int: ...
 
     async def count(self) -> int: ...

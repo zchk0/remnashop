@@ -1,9 +1,11 @@
 from typing import Any
 
 from taskiq import AsyncResultBackend, SmartRetryMiddleware
-from taskiq_redis import RedisAsyncResultBackend, RedisStreamBroker
+from taskiq.serializers import ORJSONSerializer
+from taskiq_redis import ListRedisScheduleSource, RedisAsyncResultBackend, RedisStreamBroker
 
 from src.core.config import AppConfig
+from src.core.exceptions import PlategaPaymentCheckUnavailableError
 from src.infrastructure.taskiq.middlewares import ErrorMiddleware
 
 
@@ -23,6 +25,11 @@ def create_broker(config: AppConfig) -> RedisStreamBroker:
 
 
 broker = create_broker(config=AppConfig.get())
+platega_payment_retry_source = ListRedisScheduleSource(
+    AppConfig.get().redis.dsn,
+    prefix="remnashop-platega-payment-retry",
+    serializer=ORJSONSerializer(),
+)
 
 broker.with_middlewares(
     *(
@@ -33,6 +40,16 @@ broker.with_middlewares(
             use_jitter=True,
             use_delay_exponent=True,
             max_delay_exponent=120,
+        ),
+        SmartRetryMiddleware(
+            default_retry_count=5,
+            default_retry_label=True,
+            default_delay=15,
+            use_jitter=True,
+            use_delay_exponent=True,
+            max_delay_exponent=120,
+            schedule_source=platega_payment_retry_source,
+            types_of_exceptions=(PlategaPaymentCheckUnavailableError,),
         ),
     )
 )

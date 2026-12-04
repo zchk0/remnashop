@@ -1,5 +1,5 @@
 import hmac
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any, Final, Optional, Union, cast
 from uuid import UUID
 
@@ -9,7 +9,7 @@ from fastapi import Request
 from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import PlategaGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
@@ -103,6 +103,35 @@ class PlategaGateway(BasePaymentGateway):
         if not isinstance(data, dict):
             raise ValueError("Invalid Platega transaction response")
         return data
+
+    async def get_payment_status(self, transaction: TransactionDto) -> str:
+        payment = await self.get_payment(transaction.payment_id)
+        if UUID(str(payment.get("id"))) != transaction.payment_id:
+            raise ValueError("Platega transaction ID mismatch")
+        if (
+            payment.get("subscriptionId")
+            or self._normalize_payment_method(payment.get("paymentMethod")) == "6"
+        ):
+            raise ValueError("Recurring Platega charge cannot confirm a one-time transaction")
+        status = payment.get("status")
+        if not isinstance(status, str) or not status.strip():
+            raise ValueError("Platega transaction status is missing")
+        status = status.strip().upper()
+        if status == "CONFIRMED":
+            details = payment.get("paymentDetails")
+            if not isinstance(details, dict):
+                raise ValueError("Invalid Platega payment details")
+            try:
+                amount = Decimal(str(details.get("amount")))
+            except InvalidOperation as error:
+                raise ValueError("Invalid Platega transaction amount") from error
+            if (
+                not amount.is_finite()
+                or amount != transaction.pricing.final_amount
+                or details.get("currency") != transaction.currency.value
+            ):
+                raise ValueError("Platega transaction amount/currency mismatch")
+        return status
 
     async def handle_create_payment(self, amount: Decimal, details: str) -> PaymentResultDto:
         payload = await self._create_payment_payload(amount, details)

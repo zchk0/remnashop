@@ -186,11 +186,29 @@ class TransactionDaoImpl(TransactionDao):
         logger.debug(f"Transaction '{payment_id}' existence status is '{is_exists}'")
         return is_exists
 
+    async def list_expired_pending(
+        self,
+        gateway_type: PaymentGatewayType,
+        minutes: int = DEFAULT_PAYMENT_TIMEOUT_MINUTES,
+    ) -> list[TransactionDto]:
+        stmt = (
+            select(Transaction)
+            .where(
+                Transaction.gateway_type == gateway_type,
+                Transaction.status == TransactionStatus.PENDING,
+                Transaction.created_at < datetime_now() - timedelta(minutes=minutes),
+            )
+            .order_by(Transaction.created_at, Transaction.id)
+        )
+        result = await self.session.scalars(stmt)
+        return self._convert_to_dto_list(list(result.all()))
+
     async def cancel_old(
         self,
         minutes: int = DEFAULT_PAYMENT_TIMEOUT_MINUTES,
         *,
         gateway_timeouts: Optional[Mapping[PaymentGatewayType, int]] = None,
+        excluded_gateway: PaymentGatewayType | None = None,
     ) -> int:
         now = datetime_now()
         overrides = gateway_timeouts or {}
@@ -213,6 +231,8 @@ class TransactionDaoImpl(TransactionDao):
             .where(or_(*conditions))
             .values(status=TransactionStatus.CANCELED)
         )
+        if excluded_gateway is not None:
+            stmt = stmt.where(Transaction.gateway_type != excluded_gateway)
         result = await self.session.execute(stmt)
         count = result.rowcount  # type: ignore[attr-defined]
 
