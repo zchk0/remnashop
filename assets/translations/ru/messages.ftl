@@ -1225,6 +1225,33 @@ msg-menu-editor-button-color =
 
 
 # Gateways
+yookassa-method = { $method ->
+    [sbp] СБП
+    [bank_card] Банковская карта
+    [sberbank] SberPay
+    [tinkoff_bank] T-Pay
+    [alfa_pay] Alfa Pay
+    [yoo_money] ЮMoney
+   *[other] ЮKassa
+}
+
+msg-yookassa-autopay-consent =
+    После первой оплаты ЮKassa сохранит способ оплаты. При окончании подписки будем списывать { $price } { $currency } за каждый следующий период в { $days } дн.
+
+    Отключить списания можно в меню подписки в разделе «Автопродление ЮKassa».
+
+msg-yookassa-autopay-status =
+    Продление на { $yookassa_autopay_days } дн. стоит { $yookassa_autopay_price } { $yookassa_autopay_currency }.
+
+    { $yookassa_autopay_card_saved ->
+        [1] Карта привязана. Следующая оплата пройдёт при окончании подписки.
+       *[0] Завершите первую оплату на странице ЮKassa, чтобы привязать карту.
+    }
+
+msg-user-issue-order = Отправьте причину ручной выдачи подписки по заказу <code>{ $payment_id }</code>. Сообщение сохранится в истории заказа.
+msg-user-order-issued = Подписку выдал оператор <code>{ $issued_by }</code> вручную { $issued_at }. Причина — { $issue_reason }.
+msg-user-refund-order = Подтвердите полный возврат { $final_amount } { $currency } по заказу <code>{ $payment_id }</code>.
+
 msg-gateways-main = <b>🌐 Платежные системы</b>
 msg-gateways-settings = <b>🌐 Конфигурация { gateway-type }</b>
 msg-gateways-default-currency = <b>💸 Валюта по умолчанию</b>
@@ -1236,6 +1263,12 @@ msg-gateways-field =
     Введите новое значение для { $field ->
         [display_name] отображаемого названия
         [autopay_display_name] названия способа оплаты с автоплатежом
+        [channel] канала оплаты (<code>all</code>, <code>telegram</code> или <code>web</code>)
+        [method_order] списка методов ЮKassa в нужном порядке (<code>sbp,bank_card,sberbank,tinkoff_bank,alfa_pay,yoo_money</code>)
+        [api_url] HTTPS-адреса API Heleket
+        [access_token] токена API ЮMoney для сверки операций
+        [web_shop_id] ID магазина ЮKassa для веб-оплаты
+        [web_api_key] ключа магазина ЮKassa для веб-оплаты
         [payment_timeout_minutes] времени ожидания оплаты в минутах (целое число больше нуля)
        *[other] { $field }
     }.

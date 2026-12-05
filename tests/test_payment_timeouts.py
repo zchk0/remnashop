@@ -23,6 +23,7 @@ from src.core.enums import Currency, PaymentGatewayType
 from src.infrastructure.database.dao.transaction import TransactionDaoImpl
 from src.infrastructure.database.models import Transaction
 from src.infrastructure.di.providers.retort import RetortProvider
+from src.infrastructure.payment_gateways.base import STATUS_CHECK_GATEWAYS
 from src.telegram.routers.dashboard.remnashop.gateways.dialog import gateway_settings
 from src.telegram.routers.dashboard.remnashop.gateways.getters import field_getter
 
@@ -81,6 +82,7 @@ async def test_cleanup_reads_current_timeout_even_for_disabled_gateway(active):
     dao.cancel_old.assert_awaited_once_with(
         gateway_timeouts={PaymentGatewayType.FLIPPAY: 90},
         excluded_gateway=PaymentGatewayType.PLATEGA,
+        excluded_gateways=STATUS_CHECK_GATEWAYS,
     )
     # The next run applies an edited setting to payments that are still pending.
     dto.settings.payment_timeout_minutes = 5
@@ -88,6 +90,7 @@ async def test_cleanup_reads_current_timeout_even_for_disabled_gateway(active):
     dao.cancel_old.assert_awaited_with(
         gateway_timeouts={PaymentGatewayType.FLIPPAY: 5},
         excluded_gateway=PaymentGatewayType.PLATEGA,
+        excluded_gateways=STATUS_CHECK_GATEWAYS,
     )
 
 
@@ -107,7 +110,9 @@ async def test_missing_gateway_or_settings_uses_standard_timeout(missing_setting
     )
     await cleanup.system()
     dao.cancel_old.assert_awaited_once_with(
-        gateway_timeouts={}, excluded_gateway=PaymentGatewayType.PLATEGA
+        gateway_timeouts={},
+        excluded_gateway=PaymentGatewayType.PLATEGA,
+        excluded_gateways=STATUS_CHECK_GATEWAYS,
     )
 
 

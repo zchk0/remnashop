@@ -183,7 +183,9 @@ async def test_charge_pascal_case_is_preserved_for_durable_processing():
 def _service():
     service = PlategaAutopayService.__new__(PlategaAutopayService)
     service.retort = RetortProvider().get_retort()
-    service.session = SimpleNamespace(commit=AsyncMock(), execute=AsyncMock())
+    service.session = SimpleNamespace(
+        commit=AsyncMock(), execute=AsyncMock(), scalar=AsyncMock(return_value=False)
+    )
     service.remnawave = SimpleNamespace(
         get_user_by_uuid=AsyncMock(),
         update_user_email=AsyncMock(),
@@ -714,9 +716,7 @@ async def test_subscription_autopay_settings_visibility(active, enabled, status,
     translator = SimpleNamespace(get=Mock(return_value="🔄 Настройки автоплатежа"))
     manager = SimpleNamespace(
         is_preview=lambda: False,
-        middleware_data={
-            CONTAINER_KEY: SimpleNamespace(get=AsyncMock(return_value=translator))
-        },
+        middleware_data={CONTAINER_KEY: SimpleNamespace(get=AsyncMock(return_value=translator))},
     )
     data = await subscription_getter.__dishka_orig_func__(
         dialog_manager=manager,
@@ -724,6 +724,7 @@ async def test_subscription_autopay_settings_visibility(active, enabled, status,
         subscription_dao=SimpleNamespace(get_current=AsyncMock(return_value=None)),
         gateway_dao=SimpleNamespace(get_by_type=AsyncMock(return_value=gateway)),
         autopay=autopay,
+        yookassa_autopay=SimpleNamespace(current=AsyncMock(return_value=None)),
     )
     row = next(
         row for row in subscription.keyboard.buttons if row.find("autopay_settings") is not None

@@ -12,12 +12,12 @@ from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 from pydantic import AwareDatetime, BaseModel, Field, StrictBool
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import ValutixGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus, validate_payment_amount
 
 
 class ValutixOrder(BaseModel):
@@ -91,6 +91,25 @@ class ValutixGateway(BasePaymentGateway):
         if order.id != order_id:
             raise ValueError("Valutix returned an unexpected order ID")
         return order
+
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        order = await self.get_order(transaction.payment_id)
+        if order.is_test and not transaction.is_test:
+            raise ValueError("Valutix payment mode does not match the order")
+        status = {
+            "COMPLETED": TransactionStatus.COMPLETED,
+            "CREATED": TransactionStatus.PENDING,
+            "PENDING": TransactionStatus.PENDING,
+            "CANCELED": TransactionStatus.CANCELED,
+            "FAILED": TransactionStatus.CANCELED,
+            "EXPIRED": TransactionStatus.CANCELED,
+            "CHARGEBACK": TransactionStatus.REFUNDED,
+        }.get(order.status)
+        if status == TransactionStatus.COMPLETED:
+            validate_payment_amount(transaction, order.amount, order.currency)
+        return PaymentStatus(order.status, status)
 
     async def handle_webhook(self, request: Request) -> Union[tuple[UUID, TransactionStatus], None]:
         logger.debug("Received ValutixGateway webhook request")

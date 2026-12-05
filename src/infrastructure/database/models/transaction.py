@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Optional
 from uuid import UUID
 
@@ -30,6 +31,12 @@ class Transaction(BaseSql, TimestampMixin):
     gateway_display_name: Mapped[Optional[str]]
     payment_method: Mapped[Optional[str]]
     provider_payment_id: Mapped[Optional[str]]
+    gateway_account: Mapped[str | None]
+    issued_by: Mapped[int | None]
+    issue_reason: Mapped[str | None]
+    issued_at: Mapped[datetime | None]
+    paid_after_issue_at: Mapped[datetime | None]
+    fulfilled_at: Mapped[datetime | None]
 
     pricing: Mapped[dict[str, Any]]
     currency: Mapped[Currency]

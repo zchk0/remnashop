@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from aiogram.enums import ContentType
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.text import Format
@@ -62,6 +63,7 @@ from .handlers import (
     on_give_subscription,
     on_go_to_user,
     on_internal_squad_select,
+    on_issue_order,
     on_payment_recheck,
     on_personal_discount_input,
     on_personal_discount_select,
@@ -71,6 +73,7 @@ from .handlers import (
     on_purchase_discount_input,
     on_purchase_discount_select,
     on_referral_reset,
+    on_refund_order,
     on_reissue_subscription,
     on_reset_traffic,
     on_role_select,
@@ -660,12 +663,27 @@ transactions_list = Window(
 transaction = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-user-transaction-info"),
+    I18nFormat("msg-user-order-issued", when=F["issued_by"]),
     Row(
         Button(
             text=I18nFormat("btn-user.payment-recheck"),
             id="payment_recheck",
             on_click=on_payment_recheck,
             when=F["can_recheck_payment"],
+        ),
+    ),
+    Row(
+        SwitchTo(
+            I18nFormat("btn-user.issue-order"),
+            id="issue_order",
+            state=DashboardUser.TRANSACTION_ISSUE,
+            when=F["can_issue_order"],
+        ),
+        SwitchTo(
+            I18nFormat("btn-user.refund-order"),
+            id="refund_order",
+            state=DashboardUser.TRANSACTION_REFUND,
+            when=F["can_refund_order"],
         ),
     ),
     Row(
@@ -693,6 +711,29 @@ transaction = Window(
     ),
     IgnoreUpdate(),
     state=DashboardUser.TRANSACTION,
+    getter=transaction_getter,
+)
+
+issue_order = Window(
+    I18nFormat("msg-user-issue-order"),
+    MessageInput(on_issue_order, content_types=[ContentType.TEXT]),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardUser.TRANSACTION),
+    IgnoreUpdate(),
+    state=DashboardUser.TRANSACTION_ISSUE,
+    getter=transaction_getter,
+)
+
+refund_order = Window(
+    I18nFormat("msg-user-refund-order"),
+    Button(
+        I18nFormat("btn-user.refund-order"),
+        id="confirm_refund",
+        on_click=on_refund_order,
+        when=F["can_refund_order"],
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardUser.TRANSACTION),
+    IgnoreUpdate(),
+    state=DashboardUser.TRANSACTION_REFUND,
     getter=transaction_getter,
 )
 
@@ -906,6 +947,8 @@ router = Dialog(
     referrals,
     transactions_list,
     transaction,
+    issue_order,
+    refund_order,
     message,
     discount,
     personal_discount,

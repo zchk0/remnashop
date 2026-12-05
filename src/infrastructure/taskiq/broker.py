@@ -5,7 +5,7 @@ from taskiq.serializers import ORJSONSerializer
 from taskiq_redis import ListRedisScheduleSource, RedisAsyncResultBackend, RedisStreamBroker
 
 from src.core.config import AppConfig
-from src.core.exceptions import PlategaPaymentCheckUnavailableError
+from src.core.exceptions import PaymentCheckUnavailableError
 from src.infrastructure.taskiq.middlewares import ErrorMiddleware
 
 
@@ -49,7 +49,7 @@ broker.with_middlewares(
             use_delay_exponent=True,
             max_delay_exponent=120,
             schedule_source=platega_payment_retry_source,
-            types_of_exceptions=(PlategaPaymentCheckUnavailableError,),
+            types_of_exceptions=(PaymentCheckUnavailableError,),
         ),
     )
 )

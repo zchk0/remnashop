@@ -145,6 +145,10 @@ btn-users =
 
     .blacklist-source = 🔗 { $source }
 
+btn-yookassa-autopay-settings = YooKassa automatic renewal
+btn-yookassa-autopay-consent = Enable automatic renewal
+btn-yookassa-autopay-cancel = Disable automatic renewal
+
 btn-user =
     .discount = 💸 Discount
     .discount-personal = 👤 Personal discount
@@ -174,6 +178,8 @@ btn-user =
     .sync-remnashop = 🛍 Use Remnashop data
     .give-subscription = 🎁 Grant subscription
     .payment-recheck = 🔄 Recheck payment
+    .issue-order = Grant without payment
+    .refund-order = Refund payment
     .subscription-internal-squads = ⏺️ Internal squads
     .subscription-external-squads = ⏹️ External squad
 

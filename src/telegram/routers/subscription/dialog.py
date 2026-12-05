@@ -40,6 +40,11 @@ from .handlers import (
     on_subscription_start,
 )
 from .promocode_handlers import getter_promocode, on_promocode_confirm, on_promocode_input
+from .yookassa_autopay import (
+    on_yookassa_autopay_cancel,
+    on_yookassa_autopay_consent,
+    yookassa_autopay_getter,
+)
 
 subscription = Window(
     Banner(BannerName.SUBSCRIPTION),
@@ -71,6 +76,12 @@ subscription = Window(
             state=Subscription.AUTOPAY,
             when=F["show_autopay_settings"],
         ),
+    ),
+    SwitchTo(
+        I18nFormat("btn-yookassa-autopay-settings"),
+        id="yookassa_autopay",
+        state=Subscription.YOOKASSA_AUTOPAY,
+        when=F["show_yookassa_autopay"],
     ),
     Row(
         Button(
@@ -194,6 +205,12 @@ payment_method = Window(
             on_click=on_autopay_checkout,
             when=F["autopay_method"],
         ),
+    ),
+    SwitchTo(
+        I18nFormat("btn-yookassa-autopay-settings"),
+        id="yookassa_autopay",
+        state=Subscription.YOOKASSA_CONSENT,
+        when=F["yookassa_autopay"],
     ),
     Row(
         SwitchTo(
@@ -367,11 +384,54 @@ autopay_email_window = Window(
     state=Subscription.AUTOPAY_EMAIL,
 )
 
+yookassa_consent_window = Window(
+    I18nFormat(
+        "msg-yookassa-autopay-consent",
+        when=F["yookassa_autopay"],
+        price=F["yookassa_autopay"]["price"],
+        currency=F["yookassa_autopay"]["currency"],
+        days=F["yookassa_autopay"]["days"],
+    ),
+    I18nFormat("ntf-yookassa-autopay-unavailable", when=~F["yookassa_autopay"]),
+    Button(
+        I18nFormat("btn-yookassa-autopay-consent"),
+        id="confirm_yookassa_autopay",
+        on_click=on_yookassa_autopay_consent,
+        when=F["yookassa_autopay"],
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=Subscription.PAYMENT_METHOD),
+    IgnoreUpdate(),
+    state=Subscription.YOOKASSA_CONSENT,
+    getter=payment_method_getter,
+)
+
+yookassa_autopay_window = Window(
+    I18nFormat("msg-yookassa-autopay-status", when=F["yookassa_autopay_active"]),
+    I18nFormat("ntf-yookassa-autopay-disabled", when=~F["yookassa_autopay_active"]),
+    Url(
+        I18nFormat("btn-subscription.pay"),
+        url=Format("{yookassa_autopay_checkout}"),
+        when=F["yookassa_autopay_checkout"],
+    ),
+    Button(
+        I18nFormat("btn-yookassa-autopay-cancel"),
+        id="cancel_yookassa_autopay",
+        on_click=on_yookassa_autopay_cancel,
+        when=F["yookassa_autopay_active"],
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=Subscription.MAIN),
+    IgnoreUpdate(),
+    state=Subscription.YOOKASSA_AUTOPAY,
+    getter=yookassa_autopay_getter,
+)
+
 router = Dialog(
     subscription,
     autopay_window,
     autopay_confirm_window,
     autopay_email_window,
+    yookassa_consent_window,
+    yookassa_autopay_window,
     promocode_window,
     plan,
     plans,

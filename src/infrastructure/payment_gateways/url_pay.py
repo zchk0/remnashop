@@ -16,11 +16,11 @@ from src.application.dto.payment_gateway import UrlPayGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .mulen_pay import MulenPayStatusGateway
 
 
 # https://urlpay.io/docs/
-class UrlPayGateway(BasePaymentGateway):
+class UrlPayGateway(MulenPayStatusGateway):
     _client: AsyncClient
 
     API_BASE: Final[str] = "https://urlpay.io/api"
@@ -77,8 +77,11 @@ class UrlPayGateway(BasePaymentGateway):
 
         webhook_data = await self._get_webhook_data(request)
 
-        if not self._verify_webhook(webhook_data):
+        if webhook_data.get("sign") and not self._verify_webhook(webhook_data):
             raise PermissionError("Webhook verification failed")
+
+        if webhook_data.get("id") is not None:
+            request.state.payment_provider_id = str(webhook_data["id"])
 
         order_uuid = webhook_data.get("uuid")
         if not order_uuid:
@@ -131,7 +134,12 @@ class UrlPayGateway(BasePaymentGateway):
         if not payment_url:
             raise KeyError("Invalid response from UrlPay API: missing 'paymentUrl'")
 
-        return PaymentResultDto(id=UUID(order_uuid), url=str(payment_url))
+        provider_id = data.get("id")
+        return PaymentResultDto(
+            id=UUID(order_uuid),
+            url=str(payment_url),
+            provider_payment_id=str(provider_id) if provider_id is not None else None,
+        )
 
     def _verify_webhook(self, data: dict) -> bool:
         sign = data.get("sign")

@@ -11,6 +11,10 @@ from src.application.use_cases.gateways.queries.providers import GetPaymentGatew
 from src.core.enums import PaymentGatewayType, TransactionStatus
 from src.core.exceptions import GatewayNotConfiguredError
 from src.infrastructure.payment_gateways import PlategaGateway
+from src.infrastructure.payment_gateways.base import (
+    STATUS_CHECK_GATEWAYS,
+    has_payment_status_lookup,
+)
 
 
 class CancelOldTransactions(Interactor[None, None]):
@@ -37,10 +41,15 @@ class CancelOldTransactions(Interactor[None, None]):
             if gateway and isinstance(gateway.settings, FlippayGatewaySettingsDto):
                 gateway_timeouts[gateway.type] = gateway.settings.payment_timeout_minutes
             await self.transaction_dao.cancel_old(
-                gateway_timeouts=gateway_timeouts, excluded_gateway=PaymentGatewayType.PLATEGA
+                gateway_timeouts=gateway_timeouts,
+                excluded_gateway=PaymentGatewayType.PLATEGA,
+                excluded_gateways=STATUS_CHECK_GATEWAYS,
             )
             expired_platega = await self.transaction_dao.list_expired_pending(
                 PaymentGatewayType.PLATEGA
+            )
+            expired_provider_orders = await self.transaction_dao.list_expired_pending(
+                STATUS_CHECK_GATEWAYS
             )
             platega = None
             if any(transaction.is_platega_one_time_payment for transaction in expired_platega):
@@ -63,7 +72,41 @@ class CancelOldTransactions(Interactor[None, None]):
                     f"Could not reconcile expired Platega order '{transaction.payment_id}'"
                 )
 
+        for transaction in expired_provider_orders:
+            try:
+                await self._reconcile_provider_order(transaction)
+            except Exception:
+                logger.exception(f"Could not reconcile expired order '{transaction.payment_id}'")
+
         logger.info("Processed expired payment transactions")
+
+    async def _reconcile_provider_order(self, transaction: TransactionDto) -> None:
+        status = TransactionStatus.CANCELED
+        method = None
+        if not transaction.pricing.is_free:
+            if not has_payment_status_lookup(transaction):
+                return
+            async with self.uow:
+                gateway = await self.get_payment_gateway_instance.for_webhook(
+                    transaction.gateway_type
+                )
+                await self.uow.commit()
+            check = await gateway.check_payment(transaction)
+            if check.status == TransactionStatus.COMPLETED:
+                status = TransactionStatus.COMPLETED
+                method = check.method
+            elif check.status not in {TransactionStatus.PENDING, TransactionStatus.CANCELED}:
+                return
+        await self.process_payment.system(
+            ProcessPaymentDto(
+                payment_id=transaction.payment_id,
+                new_transaction_status=status,
+                gateway_type=transaction.gateway_type,
+                recover_canceled=status == TransactionStatus.COMPLETED,
+                confirmed_method=method,
+                status_checked=True,
+            )
+        )
 
     async def _reconcile_platega(
         self, transaction: TransactionDto, gateway: PlategaGateway | None

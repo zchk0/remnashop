@@ -1,3 +1,4 @@
+from html import escape
 from typing import Any, Optional, Union
 from uuid import UUID
 
@@ -22,6 +23,7 @@ from src.application.dto import (
     SubscriptionDto,
     TelegramUserDto,
 )
+from src.application.use_cases.gateways.commands.operations import can_issue_order, can_refund_order
 from src.application.use_cases.gateways.commands.recheck import can_recheck_payment
 from src.application.use_cases.remnawave.queries.squads import (
     GetExternalSquads,
@@ -518,6 +520,19 @@ async def transaction_getter(
         "can_recheck_payment": can_recheck_payment(transaction)
         and PermissionPolicy.has_permission(
             dialog_manager.middleware_data[USER_KEY], Permission.USER_SUBSCRIPTION_EDITOR
+        ),
+        "can_issue_order": can_issue_order(transaction)
+        and PermissionPolicy.has_permission(
+            dialog_manager.middleware_data[USER_KEY], Permission.USER_SUBSCRIPTION_EDITOR
+        ),
+        "can_refund_order": can_refund_order(transaction)
+        and PermissionPolicy.has_permission(
+            dialog_manager.middleware_data[USER_KEY], Permission.REMNASHOP_GATEWAYS
+        ),
+        "issued_by": transaction.issued_by or 0,
+        "issue_reason": escape(transaction.issue_reason or ""),
+        "issued_at": (
+            transaction.issued_at.strftime(DATETIME_VIEW_FORMAT) if transaction.issued_at else "—"
         ),
         "user_name": initiator.name if initiator else "—",
         "user_telegram_id": (initiator.telegram_id if initiator else None) or 0,

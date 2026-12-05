@@ -1,6 +1,7 @@
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from decimal import Decimal
-from typing import Any, Literal, Optional, Union
+from typing import Any, ClassVar, Literal, Optional, Union
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import SecretStr
@@ -27,6 +28,9 @@ class PaymentGatewayDto(BaseDto, TrackableMixin):
     is_active: bool = False
     settings: Optional["AnyGatewaySettingsDto"] = None
 
+    def available_in(self, channel: str) -> bool:
+        return not self.settings or self.settings.channel in {None, "all", channel}
+
     @property
     def requires_webhook(self) -> bool:
         return self.type not in {
@@ -41,11 +45,14 @@ class PaymentGatewayDto(BaseDto, TrackableMixin):
 @dataclass(kw_only=True)
 class GatewaySettingsDto(TrackableMixin):
     display_name: Optional[str] = None
+    channel: str | None = field(default=None, metadata={"optional_setting": True})
 
     @property
     def is_configured(self) -> bool:
         for f in fields(self):
-            if f.name in {"created_at", "updated_at", "type", "display_name"}:
+            if f.name in {"created_at", "updated_at", "type", "display_name"} or f.metadata.get(
+                "optional_setting"
+            ):
                 continue
             if getattr(self, f.name) is None:
                 return False
@@ -67,11 +74,39 @@ class TelegramStarsGatewaySettingsDto(GatewaySettingsDto):
 
 @dataclass(kw_only=True)
 class YooKassaGatewaySettingsDto(GatewaySettingsDto):
+    METHODS: ClassVar[tuple[str, ...]] = (
+        "sbp",
+        "bank_card",
+        "sberbank",
+        "tinkoff_bank",
+        "alfa_pay",
+        "yoo_money",
+    )
     type: Literal[PaymentGatewayType.YOOKASSA] = PaymentGatewayType.YOOKASSA
     shop_id: Optional[str] = None
     api_key: Optional[SecretStr] = None
     customer: Optional[str] = None
     vat_code: Optional[int] = None
+    method_order: str | None = field(default=None, metadata={"optional_setting": True})
+    web_shop_id: str | None = field(default=None, metadata={"optional_setting": True})
+    web_api_key: SecretStr | None = field(default=None, metadata={"optional_setting": True})
+    autopay_enabled: bool = False
+
+    @property
+    def enabled_methods(self) -> tuple[str, ...]:
+        if not self.method_order:
+            return ()
+        codes = (value.strip() for value in self.method_order.split(","))
+        return tuple(dict.fromkeys(code for code in codes if code in self.METHODS))
+
+    def shop_for(self, channel: str) -> str:
+        if channel == "web" and (self.web_shop_id or self.web_api_key):
+            if not self.web_shop_id or not self.web_api_key:
+                raise ValueError("Both YooKassa web shop ID and key are required")
+            return self.web_shop_id
+        if not self.shop_id:
+            raise ValueError("YooKassa main shop ID is missing")
+        return self.shop_id
 
 
 @dataclass(kw_only=True)
@@ -79,6 +114,7 @@ class YooMoneyGatewaySettingsDto(GatewaySettingsDto):
     type: Literal[PaymentGatewayType.YOOMONEY] = PaymentGatewayType.YOOMONEY
     wallet_id: Optional[str] = None
     secret_key: Optional[SecretStr] = None
+    access_token: Optional[SecretStr] = field(default=None, metadata={"optional_setting": True})
 
 
 @dataclass(kw_only=True)
@@ -93,6 +129,22 @@ class HeleketGatewaySettingsDto(GatewaySettingsDto):
     type: Literal[PaymentGatewayType.HELEKET] = PaymentGatewayType.HELEKET
     merchant_id: Optional[str] = None
     api_key: Optional[SecretStr] = None
+    api_url: Optional[str] = field(default=None, metadata={"optional_setting": True})
+
+    @staticmethod
+    def normalize_api_url(value: str) -> str:
+        value = value.strip().rstrip("/")
+        url = urlsplit(value)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username
+            or url.password
+            or url.query
+            or url.fragment
+        ):
+            raise ValueError("Invalid Heleket API base URL")
+        return value
 
 
 @dataclass(kw_only=True)

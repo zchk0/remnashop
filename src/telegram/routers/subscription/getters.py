@@ -15,6 +15,7 @@ from src.application.dto.payment_gateway import (
     FlippayGatewaySettingsDto,
     PlategaGatewaySettingsDto,
     RivaraGatewaySettingsDto,
+    YooKassaGatewaySettingsDto,
 )
 from src.application.services import PricingService
 from src.application.use_cases.plan.queries.match import MatchPlan, MatchPlanDto
@@ -30,12 +31,15 @@ from src.core.utils.i18n_helpers import (
 from src.core.utils.i18n_keys import TimeUnitKey
 from src.infrastructure.payment_gateways import PlategaGateway
 from src.infrastructure.services.platega_autopay import OPEN_STATUSES, PlategaAutopayService
+from src.infrastructure.services.yookassa_autopay import YooKassaAutopayService
 from src.telegram.states import Subscription
 
 
 def _get_gateway_title(
     i18n: TranslatorRunner, gateway: PaymentGatewayDto, method_id: int | str | None = None
 ) -> str:
+    if isinstance(gateway.settings, YooKassaGatewaySettingsDto) and method_id:
+        return i18n.get("yookassa-method", method=str(method_id))
     if (
         isinstance(gateway.settings, (FlippayGatewaySettingsDto, RivaraGatewaySettingsDto))
         and method_id is not None
@@ -65,7 +69,33 @@ def _get_payment_options(
             (f"{gateway.type.value}:{method.callback_id}", method.title)
             for method in gateway.settings.enabled_methods
         ]
-    return [(gateway.type.value, _get_gateway_title(i18n, gateway))]
+    options = [(gateway.type.value, _get_gateway_title(i18n, gateway))]
+    if isinstance(gateway.settings, YooKassaGatewaySettingsDto):
+        options.extend(
+            (f"{gateway.type.value}:{method}", _get_gateway_title(i18n, gateway, method))
+            for method in gateway.settings.enabled_methods
+        )
+    return options
+
+
+def _yookassa_autopay_option(
+    gateway: PaymentGatewayDto, plan: PlanDto, days: int, price: PriceDetailsDto
+) -> dict[str, Any] | None:
+    settings = gateway.settings
+    if (
+        isinstance(settings, YooKassaGatewaySettingsDto)
+        and settings.autopay_enabled
+        and not plan.is_trial
+        and days > 0
+        and not price.is_free
+    ):
+        return {
+            "price": str(price.final_amount),
+            "days": days,
+            "currency": gateway.currency.symbol,
+            "currency_code": gateway.currency.value,
+        }
+    return None
 
 
 @inject
@@ -75,6 +105,7 @@ async def subscription_getter(
     subscription_dao: FromDishka[SubscriptionDao],
     gateway_dao: FromDishka[PaymentGatewayDao],
     autopay: FromDishka[PlategaAutopayService],
+    yookassa_autopay: FromDishka[YooKassaAutopayService],
     **kwargs: Any,
 ) -> dict[str, Any]:
     current_subscription = await subscription_dao.get_current(user.id)
@@ -93,6 +124,7 @@ async def subscription_getter(
         "has_active_subscription": has_active,
         "is_not_unlimited": not is_unlimited,
         "show_autopay_settings": show_autopay_settings,
+        "show_yookassa_autopay": bool(await yookassa_autopay.current(user.id)),
     }
 
 
@@ -344,7 +376,11 @@ async def payment_method_getter(
     else:
         plan = retort.load(raw_plan, PlanDto)
 
-    gateways = await payment_gateway_dao.get_active()
+    gateways = [
+        gateway
+        for gateway in await payment_gateway_dao.get_active()
+        if gateway.available_in("telegram")
+    ]
     selected_duration = dialog_manager.dialog_data["selected_duration"]
     only_single_duration = dialog_manager.dialog_data.get("only_single_duration", False)
     duration = plan.get_duration(selected_duration)
@@ -354,6 +390,7 @@ async def payment_method_getter(
 
     payment_methods: list[dict[str, Any]] = []
     autopay_method = None
+    yookassa_autopay = None
     for gateway in gateways:
         try:
             raw_price = duration.get_price(gateway.currency)
@@ -379,6 +416,9 @@ async def payment_method_getter(
             }
             for option_id, title in _get_payment_options(i18n, gateway, price)
         )
+        yookassa_autopay = yookassa_autopay or _yookassa_autopay_option(
+            gateway, plan, duration.days, price
+        )
         if (
             gateway.type == PaymentGatewayType.PLATEGA
             and isinstance(gateway.settings, PlategaGatewaySettingsDto)
@@ -398,6 +438,9 @@ async def payment_method_getter(
                     "amount": recurring_price.final_amount,
                 }
 
+    dialog_manager.dialog_data["yookassa_autopay_quote"] = [
+        (yookassa_autopay or {}).get(key) for key in ("price", "days", "currency_code")
+    ]
     if not payment_methods:
         logger.warning(
             f"{user.log} No payment methods available for plan '{plan.id}' "
@@ -419,6 +462,7 @@ async def payment_method_getter(
         "period": i18n.get(key, **kw),
         "payment_methods": payment_methods,
         "autopay_method": autopay_method,
+        "yookassa_autopay": yookassa_autopay,
         "final_amount": 0,
         "currency": "",
         "only_single_duration": only_single_duration,
@@ -466,7 +510,11 @@ async def confirm_getter(
     pricing = retort.load(pricing_data, PriceDetailsDto)
 
     key, kw = i18n_format_days(duration.days)
-    gateways = await payment_gateway_dao.get_active()
+    gateways = [
+        gateway
+        for gateway in await payment_gateway_dao.get_active()
+        if gateway.available_in("telegram")
+    ]
 
     plan_is_modified = 1 if dialog_manager.dialog_data.get("plan_is_modified", False) else 0
 
@@ -485,7 +533,11 @@ async def confirm_getter(
             dialog_manager.dialog_data.get(
                 "rivara_payment_method"
                 if payment_gateway.type == PaymentGatewayType.RIVARAPAY
-                else "flippay_payment_method"
+                else (
+                    "yookassa_payment_method"
+                    if payment_gateway.type == PaymentGatewayType.YOOKASSA
+                    else "flippay_payment_method"
+                )
             ),
         ),
         "final_amount": pricing.final_amount,

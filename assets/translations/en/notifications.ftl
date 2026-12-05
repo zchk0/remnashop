@@ -56,7 +56,17 @@ ntf-requirement =
     .trial-paused = ⚠️ Your trial has been paused because you left the channel. Join again to restore access.
     .trial-restored = ✅ Your trial has resumed.
 
+ntf-yookassa-autopay-unavailable = Automatic renewal is unavailable. Check the price and your existing automatic payments.
+ntf-yookassa-autopay-disabled = YooKassa automatic renewal is disabled.
+
 ntf-user =
+    .issue-done = Subscription granted manually. The reason is saved with the order.
+    .issue-error = Could not grant the subscription. Check the reason and the order status.
+    .issue-unavailable = This order is no longer available for manual issuance.
+    .refund-succeeded = Refund confirmed.
+    .refund-pending = The provider is processing the refund.
+    .refund-canceled = The provider canceled the refund.
+    .refund-error = Could not refund the payment. Check the payment status.
     .not-found = <i>❌ User not found.</i>
     .transaction-not-found = ❌ <i>Transaction not found.</i>
     .transactions-empty = ❌ <i>The transaction list is empty.</i>

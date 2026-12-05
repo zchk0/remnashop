@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from decimal import Decimal
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from ipaddress import ip_address, ip_network
 from typing import Optional, Protocol
 from uuid import UUID
@@ -12,16 +13,77 @@ from httpx import Request as HttpRequest
 from loguru import logger
 from starlette.datastructures import Headers
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.core.config import AppConfig
 from src.core.constants import T_ME
-from src.core.enums import TransactionStatus
+from src.core.enums import PaymentGatewayType, TransactionStatus
 
 from .diagnostics import PAYMENT_GATEWAY_EXTENSION
 
 
 class PaymentGatewayFactory(Protocol):
     def __call__(self, gateway: "PaymentGatewayDto") -> "BasePaymentGateway": ...
+
+
+@dataclass(frozen=True)
+class PaymentStatus:
+    provider_status: str
+    status: TransactionStatus | None
+    method: str | None = None
+
+
+STATUS_CHECK_GATEWAYS = frozenset(
+    {
+        PaymentGatewayType.VALUTIX,
+        PaymentGatewayType.YOOKASSA,
+        PaymentGatewayType.CRYPTOMUS,
+        PaymentGatewayType.HELEKET,
+        PaymentGatewayType.CRYPTOPAY,
+        PaymentGatewayType.FREEKASSA,
+        PaymentGatewayType.MULENPAY,
+        PaymentGatewayType.PAYMASTER,
+        PaymentGatewayType.ROBOKASSA,
+        PaymentGatewayType.URLPAY,
+        PaymentGatewayType.WATA,
+    }
+)
+GATEWAYS_REQUIRING_PROVIDER_ID = frozenset(
+    {
+        PaymentGatewayType.CRYPTOPAY,
+        PaymentGatewayType.MULENPAY,
+        PaymentGatewayType.ROBOKASSA,
+        PaymentGatewayType.URLPAY,
+    }
+)
+
+
+def has_payment_status_lookup(transaction: TransactionDto, callback_id: str | None = None) -> bool:
+    return (
+        transaction.gateway_type in STATUS_CHECK_GATEWAYS
+        and not transaction.pricing.is_free
+        and (
+            transaction.gateway_type not in GATEWAYS_REQUIRING_PROVIDER_ID
+            or bool(transaction.provider_payment_id or callback_id)
+        )
+    )
+
+
+def validate_payment_amount(
+    transaction: TransactionDto,
+    amount: object,
+    currency: object,
+    *,
+    allow_overpayment: bool = False,
+) -> None:
+    try:
+        value = Decimal(str(amount))
+    except InvalidOperation as error:
+        raise ValueError("Invalid provider payment amount") from error
+    expected = transaction.pricing.final_amount
+    if not value.is_finite() or value < expected or (value > expected and not allow_overpayment):
+        raise ValueError("Provider payment amount does not match the order")
+    if str(currency).upper() != transaction.currency.value:
+        raise ValueError("Provider payment currency does not match the order")
 
 
 class BasePaymentGateway(ABC):
@@ -48,6 +110,11 @@ class BasePaymentGateway(ABC):
 
     async def build_webhook_response(self, request: Request) -> Response:
         return Response(status_code=200)
+
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        raise ValueError(f"{self.data.type} does not support a payment status lookup")
 
     async def _get_bot_redirect_url(self) -> str:
         if self._bot_username is None:

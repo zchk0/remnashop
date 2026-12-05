@@ -11,12 +11,12 @@ from fastapi import Request
 from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import CryptoPayGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus, validate_payment_amount
 
 
 # https://help.send.tg/articles/10279948-crypto-pay-api/
@@ -67,6 +67,35 @@ class CryptoPayGateway(BasePaymentGateway):
             logger.exception(f"An unexpected error occurred while creating payment: {e}")
             raise
 
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        invoice_id = transaction.provider_payment_id or callback_id
+        if not invoice_id or not invoice_id.isdecimal():
+            raise ValueError("CryptoPay invoice ID is missing")
+        response = await self._client.get("getInvoices", params={"invoice_ids": invoice_id})
+        response.raise_for_status()
+        data = response.json()
+        if data.get("ok") is not True:
+            raise ValueError("CryptoPay did not return invoice data")
+        result = data.get("result") or {}
+        invoices = result.get("items") if isinstance(result, dict) else result
+        invoice = next(
+            (item for item in invoices or [] if str(item.get("invoice_id")) == invoice_id),
+            None,
+        )
+        if invoice is None or invoice.get("payload") != str(transaction.payment_id):
+            raise ValueError("CryptoPay invoice does not match the order")
+        provider_status = str(invoice.get("status", ""))
+        status = {
+            "active": TransactionStatus.PENDING,
+            "expired": TransactionStatus.CANCELED,
+            "paid": TransactionStatus.COMPLETED,
+        }.get(provider_status)
+        if status == TransactionStatus.COMPLETED:
+            validate_payment_amount(transaction, invoice.get("amount"), invoice.get("fiat"))
+        return PaymentStatus(provider_status, status)
+
     async def handle_webhook(self, request: Request) -> Union[tuple[UUID, TransactionStatus], None]:
         logger.debug(f"Received {self.__class__.__name__} webhook request")
 
@@ -80,6 +109,8 @@ class CryptoPayGateway(BasePaymentGateway):
             raise ValueError(f"Unsupported update_type: {webhook_data.get('update_type')}")
 
         invoice: dict = webhook_data.get("payload", {})
+        if invoice.get("invoice_id") is not None:
+            request.state.payment_provider_id = str(invoice["invoice_id"])
         payload_str = invoice.get("payload")
 
         if not payload_str:
@@ -120,7 +151,12 @@ class CryptoPayGateway(BasePaymentGateway):
         if not payment_url:
             raise KeyError("Invalid response from CryptoPay API: missing 'bot_invoice_url'")
 
-        return PaymentResultDto(id=UUID(payload_str), url=str(payment_url))
+        invoice_id = data.get("invoice_id")
+        return PaymentResultDto(
+            id=UUID(payload_str),
+            url=str(payment_url),
+            provider_payment_id=str(invoice_id) if invoice_id is not None else None,
+        )
 
     def _verify_webhook(self, request: Request, raw_body: bytes) -> bool:
         signature = request.headers.get("crypto-pay-api-signature")

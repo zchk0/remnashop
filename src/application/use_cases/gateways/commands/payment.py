@@ -33,6 +33,7 @@ from src.application.dto.payment_gateway import (
     CryptomusGatewaySettingsDto,
     CryptoPayGatewaySettingsDto,
     FlippayGatewaySettingsDto,
+    FlippayPaymentMethodDto,
     FreeKassaGatewaySettingsDto,
     HeleketGatewaySettingsDto,
     MulenPayGatewaySettingsDto,
@@ -40,6 +41,7 @@ from src.application.dto.payment_gateway import (
     PaymentGatewayDto,
     PlategaGatewaySettingsDto,
     RivaraGatewaySettingsDto,
+    RivaraPaymentMethodDto,
     RoboKassaGatewaySettingsDto,
     TelegramStarsGatewaySettingsDto,
     UrlPayGatewaySettingsDto,
@@ -68,6 +70,7 @@ from src.core.enums import (
 )
 from src.core.exceptions import (
     GatewayNotConfiguredError,
+    PaymentCheckUnavailableError,
     PlategaPaymentCheckUnavailableError,
     PurchaseError,
 )
@@ -76,7 +79,17 @@ from src.core.utils.i18n_helpers import (
     i18n_format_device_limit,
     i18n_format_traffic_limit,
 )
+from src.core.utils.time import datetime_now
 from src.infrastructure.payment_gateways import FlippayGateway, PlategaGateway, RivaraGateway
+from src.infrastructure.payment_gateways.base import (
+    STATUS_CHECK_GATEWAYS,
+    BasePaymentGateway,
+    has_payment_status_lookup,
+    validate_payment_amount,
+)
+from src.infrastructure.payment_gateways.robokassa import RobokassaGateway
+from src.infrastructure.payment_gateways.yookassa import YookassaGateway
+from src.infrastructure.payment_gateways.yoomoney import YoomoneyGateway
 from src.infrastructure.services.platega_autopay import PlategaAutopayService
 
 
@@ -161,6 +174,8 @@ class CreatePaymentDto:
     purchase_type: PurchaseType
     gateway_type: PaymentGatewayType
     payment_method: int | str | None = None
+    channel: str = "telegram"
+    save_payment_method: bool = False
 
 
 class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
@@ -182,6 +197,15 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
 
     async def _execute(self, actor: UserDto, data: CreatePaymentDto) -> PaymentResultDto:
         gateway_instance = await self.get_payment_gateway_instance.system(data.gateway_type)
+        if not gateway_instance.data.available_in(data.channel):
+            raise ValueError("Payment gateway is unavailable in this channel")
+        if data.save_payment_method and (
+            not isinstance(gateway_instance, YookassaGateway)
+            or data.pricing.is_free
+            or data.plan_snapshot.is_trial
+            or data.plan_snapshot.duration <= 0
+        ):
+            raise ValueError("This purchase does not support a saved card")
         if isinstance(gateway_instance, RivaraGateway) and gateway_instance.is_test_mode:
             raise ValueError("A test Rivara Pay API key cannot be used for subscription purchases")
         i18n = self.translator_hub.get_translator_by_locale(actor.language)
@@ -195,48 +219,11 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
         )
 
         if data.pricing.is_free:
-            async with self.uow:
-                existing = await self.transaction_dao.get_recent_pending(
-                    user_id=actor.id,
-                    plan_id=data.plan_snapshot.id,
-                    duration_days=data.plan_snapshot.duration,
-                    gateway_type=gateway_instance.data.type,
-                )
-                if existing is not None:
-                    logger.info(
-                        f"Reusing pending transaction '{existing.payment_id}' "
-                        f"for user '{actor.remna_name}'"
-                    )
-                    return PaymentResultDto(id=existing.payment_id, url=None)
+            return await self._create_free_order(actor, data, gateway_instance.data)
 
-                transaction = TransactionDto(
-                    payment_id=uuid.uuid4(),
-                    user_id=actor.id,
-                    status=TransactionStatus.PENDING,
-                    purchase_type=data.purchase_type,
-                    gateway_type=gateway_instance.data.type,
-                    pricing=data.pricing,
-                    currency=gateway_instance.data.currency,
-                    plan_snapshot=data.plan_snapshot,
-                )
-                await self.transaction_dao.create(transaction)
-                await self.uow.commit()
-
-            logger.info(
-                f"Payment for user '{actor.remna_name}' not created because pricing is free"
-            )
-            return PaymentResultDto(id=transaction.payment_id, url=None)
-
-        flippay_method = None
-        if isinstance(gateway_instance, FlippayGateway):
-            if data.payment_method is not None and type(data.payment_method) is not int:
-                raise ValueError("Invalid FlipPay payment method")
-            flippay_method = gateway_instance.settings.get_payment_method(data.payment_method)
-        rivara_method = None
-        if isinstance(gateway_instance, RivaraGateway):
-            if data.payment_method is not None and not isinstance(data.payment_method, str):
-                raise ValueError("Invalid Rivara Pay payment method")
-            rivara_method = gateway_instance.settings.get_payment_method(data.payment_method)
+        flippay_method, rivara_method, yookassa_method = self._get_checkout_methods(
+            gateway_instance, data.payment_method
+        )
         selected_method = flippay_method or rivara_method
 
         transaction = TransactionDto(
@@ -254,14 +241,38 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
                     else None
                 )
             ),
-            payment_method=str(selected_method.id) if selected_method else None,
+            payment_method=str(selected_method.id) if selected_method else yookassa_method,
             pricing=data.pricing,
             currency=gateway_instance.data.currency,
             plan_snapshot=data.plan_snapshot,
         )
 
         async with self.uow:
-            if isinstance(gateway_instance, RivaraGateway) and rivara_method:
+            if isinstance(gateway_instance, RobokassaGateway):
+                transaction = await self.transaction_dao.create(transaction)
+                if transaction.id <= 0:
+                    raise ValueError("Robokassa requires a saved invoice ID")
+                payment = await gateway_instance.handle_create_payment(
+                    amount=data.pricing.final_amount,
+                    details=details,
+                    invoice_id=transaction.id,
+                    order_id=transaction.payment_id,
+                )
+                transaction.provider_payment_id = payment.provider_payment_id
+                await self.transaction_dao.update(transaction)
+                await self.uow.commit()
+                return payment
+            if isinstance(gateway_instance, YookassaGateway):
+                account = gateway_instance.settings.shop_for(data.channel)
+                transaction.gateway_account = account
+                payment = await gateway_instance.handle_create_payment(
+                    amount=data.pricing.final_amount,
+                    details=details,
+                    account=account,
+                    payment_method=yookassa_method,
+                    save_payment_method=data.save_payment_method,
+                )
+            elif isinstance(gateway_instance, RivaraGateway) and rivara_method:
                 payment = await gateway_instance.handle_create_payment(
                     amount=data.pricing.final_amount,
                     details=details,
@@ -287,6 +298,60 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
 
         logger.info(f"Created transaction '{payment.id}' for user {actor.log}")
         return payment
+
+    @staticmethod
+    def _get_checkout_methods(
+        gateway_instance: BasePaymentGateway, method_id: int | str | None
+    ) -> tuple[FlippayPaymentMethodDto | None, RivaraPaymentMethodDto | None, str | None]:
+        flippay_method = None
+        if isinstance(gateway_instance, FlippayGateway):
+            if method_id is not None and type(method_id) is not int:
+                raise ValueError("Invalid FlipPay payment method")
+            flippay_method = gateway_instance.settings.get_payment_method(method_id)
+        rivara_method = None
+        if isinstance(gateway_instance, RivaraGateway):
+            if method_id is not None and not isinstance(method_id, str):
+                raise ValueError("Invalid Rivara Pay payment method")
+            rivara_method = gateway_instance.settings.get_payment_method(method_id)
+        yookassa_method = None
+        if isinstance(gateway_instance, YookassaGateway) and method_id is not None:
+            if method_id not in gateway_instance.settings.enabled_methods:
+                raise ValueError("Select an enabled YooKassa payment method")
+            yookassa_method = str(method_id)
+        return flippay_method, rivara_method, yookassa_method
+
+    async def _create_free_order(
+        self, actor: UserDto, data: CreatePaymentDto, gateway: PaymentGatewayDto
+    ) -> PaymentResultDto:
+        async with self.uow:
+            existing = await self.transaction_dao.get_recent_pending(
+                user_id=actor.id,
+                plan_id=data.plan_snapshot.id,
+                duration_days=data.plan_snapshot.duration,
+                gateway_type=gateway.type,
+            )
+            if existing is not None:
+                logger.info(
+                    f"Reusing pending transaction '{existing.payment_id}' "
+                    f"for user '{actor.remna_name}'"
+                )
+                return PaymentResultDto(id=existing.payment_id, url=None)
+
+            transaction = TransactionDto(
+                payment_id=uuid.uuid4(),
+                user_id=actor.id,
+                status=TransactionStatus.PENDING,
+                purchase_type=data.purchase_type,
+                gateway_type=gateway.type,
+                pricing=data.pricing,
+                currency=gateway.currency,
+                plan_snapshot=data.plan_snapshot,
+            )
+            await self.transaction_dao.create(transaction)
+            await self.uow.commit()
+
+        logger.info(f"Payment for user '{actor.remna_name}' not created because pricing is free")
+        return PaymentResultDto(id=transaction.payment_id, url=None)
 
 
 class CreateTestPayment(Interactor[PaymentGatewayType, PaymentResultDto]):
@@ -381,6 +446,12 @@ class ProcessPaymentDto:
     new_transaction_status: TransactionStatus
     gateway_type: PaymentGatewayType
     recover_canceled: bool = False
+    callback_payment_id: str | None = None
+    callback_amount: str | None = None
+    confirmed_method: str | None = None
+    status_checked: bool = False
+    issued_by: int | None = None
+    issue_reason: str | None = None
 
 
 class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
@@ -439,6 +510,46 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 logger.critical(f"User not found for transaction '{payment_id}'")
                 return False
 
+            verified_method = data.confirmed_method
+            supports_lookup = (
+                transaction.gateway_type in STATUS_CHECK_GATEWAYS
+                and not transaction.pricing.is_free
+            )
+            needs_provider_check = supports_lookup and (
+                new_status == TransactionStatus.COMPLETED
+                or (
+                    new_status in {TransactionStatus.CANCELED, TransactionStatus.FAILED}
+                    and transaction.status == TransactionStatus.PENDING
+                )
+            )
+            was_manually_issued = (
+                transaction.status == TransactionStatus.COMPLETED
+                and transaction.issued_by is not None
+                and transaction.paid_after_issue_at is None
+                and data.issued_by is None
+            )
+            if (
+                new_status == TransactionStatus.COMPLETED
+                and not was_manually_issued
+                and transaction.status
+                in {
+                    TransactionStatus.COMPLETED,
+                    TransactionStatus.REFUNDED,
+                }
+            ):
+                return False
+            if needs_provider_check and not data.status_checked and data.issued_by is None:
+                verified_method, confirmed = await self._confirm_provider_payment(transaction, data)
+                if not confirmed:
+                    return False
+            if (
+                new_status == TransactionStatus.COMPLETED
+                and transaction.gateway_type == PaymentGatewayType.YOOMONEY
+                and not transaction.pricing.is_free
+                and data.issued_by is None
+            ):
+                await self._verify_yoomoney_payment(transaction, data)
+
             if new_status == TransactionStatus.CANCELED:
                 updated = await self.transaction_dao.transition_status(
                     payment_id,
@@ -477,14 +588,11 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                     TransactionStatus.FAILED,
                 )
                 if transaction.is_platega_one_time_payment:
-                    if transaction.status in {
-                        TransactionStatus.COMPLETED,
-                        TransactionStatus.REFUNDED,
-                    }:
-                        return False
                     # The manual recheck and expiry sweep already verified this order.
-                    if not data.recover_canceled and not await self._confirm_platega_payment(
-                        transaction
+                    if (
+                        data.issued_by is None
+                        and not data.recover_canceled
+                        and not await self._confirm_platega_payment(transaction)
                     ):
                         return False
                     allowed_current += (TransactionStatus.CANCELED,)
@@ -493,24 +601,72 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 ):
                     logger.warning(f"Recurring Platega charge '{payment_id}' requires its own flow")
                     return False
-                elif data.gateway_type == PaymentGatewayType.RIVARAPAY or (
-                    data.recover_canceled and data.gateway_type == PaymentGatewayType.FLIPPAY
+                elif (
+                    supports_lookup
+                    or data.gateway_type
+                    in {
+                        PaymentGatewayType.RIVARAPAY,
+                        PaymentGatewayType.YOOMONEY,
+                        PaymentGatewayType.TELEGRAM_STARS,
+                    }
+                    or (data.recover_canceled and data.gateway_type == PaymentGatewayType.FLIPPAY)
                 ):
                     allowed_current += (TransactionStatus.CANCELED,)
+                if data.issued_by is not None:
+                    allowed_current = (TransactionStatus.PENDING, TransactionStatus.CANCELED)
+                if was_manually_issued:
+                    await self.transaction_dao.record_payment_after_issue(
+                        payment_id, data.callback_payment_id
+                    )
+                    await self.uow.commit()
+                    return False
                 updated = await self.transaction_dao.transition_status(
                     payment_id,
                     TransactionStatus.COMPLETED,
                     allowed_current,
                 )
                 if not updated:
+                    if data.issued_by is None:
+                        current = await self.transaction_dao.get_by_payment_id(payment_id)
+                        if current and current.issued_by is not None:
+                            await self.transaction_dao.record_payment_after_issue(
+                                payment_id, data.callback_payment_id
+                            )
+                            await self.uow.commit()
                     logger.warning(
                         f"Completed transition did not match for '{payment_id}', "
                         f"user '{user.remna_name}' — already transitioned"
                     )
                     return False
+                if verified_method is not None:
+                    transaction.payment_method = verified_method
+                if data.issued_by is not None:
+                    transaction.issued_by = data.issued_by
+                    transaction.issue_reason = data.issue_reason
+                    transaction.issued_at = datetime_now()
+                callback_ref = (
+                    (
+                        supports_lookup
+                        or transaction.gateway_type == PaymentGatewayType.TELEGRAM_STARS
+                    )
+                    and data.callback_payment_id
+                    and not transaction.provider_payment_id
+                )
+                if callback_ref:
+                    transaction.provider_payment_id = data.callback_payment_id
+                if verified_method is not None or data.issued_by is not None or callback_ref:
+                    await self.transaction_dao.update(transaction)
                 await self.uow.commit()
 
             elif new_status == TransactionStatus.REFUNDED:
+                if (
+                    transaction.gateway_type == PaymentGatewayType.YOOKASSA
+                    and not data.status_checked
+                    and transaction.status == TransactionStatus.COMPLETED
+                ):
+                    if not data.callback_payment_id:
+                        return False
+                    await self._verify_yookassa_refund(transaction, data.callback_payment_id)
                 updated = await self.transaction_dao.transition_status(
                     payment_id,
                     TransactionStatus.REFUNDED,
@@ -524,6 +680,8 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                     return False
                 await self.uow.commit()
                 logger.warning(f"Payment refunded '{payment_id}' for user {user.log}")
+                if transaction.is_test:
+                    return False
                 await self.notifier.notify_admins(
                     MessagePayloadDto(
                         i18n_key="event-payment.refunded",
@@ -555,6 +713,61 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
         await self._handle_success(user, transaction)
         logger.info(f"Payment succeeded '{payment_id}' for user {user.log}")
         return True
+
+    async def _confirm_provider_payment(
+        self, transaction: TransactionDto, data: ProcessPaymentDto
+    ) -> tuple[str | None, bool]:
+        if not has_payment_status_lookup(transaction, data.callback_payment_id):
+            logger.warning(f"Cannot check provider order '{transaction.payment_id}' without its ID")
+            return None, False
+        if transaction.gateway_type == PaymentGatewayType.ROBOKASSA and data.callback_amount:
+            validate_payment_amount(transaction, data.callback_amount, "RUB")
+        try:
+            gateway = await self.get_payment_gateway_instance.for_webhook(transaction.gateway_type)
+            await self.uow.commit()
+            check = await gateway.check_payment(transaction, data.callback_payment_id)
+        except (HTTPError, GatewayNotConfiguredError) as error:
+            raise PaymentCheckUnavailableError(
+                f"Could not check {transaction.gateway_type} order '{transaction.payment_id}'"
+            ) from error
+        if data.new_transaction_status == TransactionStatus.COMPLETED and check.status in {
+            None,
+            TransactionStatus.PENDING,
+        }:
+            raise PaymentCheckUnavailableError(
+                f"Payment '{transaction.payment_id}' is awaiting provider confirmation"
+            )
+        return check.method, check.status == data.new_transaction_status
+
+    async def _verify_yoomoney_payment(
+        self, transaction: TransactionDto, data: ProcessPaymentDto
+    ) -> None:
+        try:
+            gateway = await self.get_payment_gateway_instance.for_webhook(
+                PaymentGatewayType.YOOMONEY
+            )
+            if not isinstance(gateway, YoomoneyGateway):
+                raise GatewayNotConfiguredError("YooMoney is not configured")
+            await self.uow.commit()
+            await gateway.verify_payment(
+                transaction, data.callback_payment_id, data.callback_amount
+            )
+        except (HTTPError, GatewayNotConfiguredError) as error:
+            raise PaymentCheckUnavailableError("Could not check the YooMoney operation") from error
+
+    async def _verify_yookassa_refund(self, transaction: TransactionDto, refund_id: str) -> None:
+        try:
+            gateway = await self.get_payment_gateway_instance.for_webhook(
+                PaymentGatewayType.YOOKASSA
+            )
+            if not isinstance(gateway, YookassaGateway):
+                raise GatewayNotConfiguredError("YooKassa is not configured")
+            await self.uow.commit()
+            status = await gateway.verify_refund(transaction, refund_id)
+        except (HTTPError, GatewayNotConfiguredError) as error:
+            raise PaymentCheckUnavailableError("Could not check the YooKassa refund") from error
+        if status != "succeeded":
+            raise PaymentCheckUnavailableError("YooKassa has not confirmed the refund")
 
     async def _confirm_platega_payment(self, transaction: TransactionDto) -> bool:
         try:
@@ -662,9 +875,13 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 await self.redirect.to_failed_payment(user.telegram_id)
             raise PurchaseError(e)
 
-        await self.event_publisher.publish(event)
+        if transaction.gateway_type == PaymentGatewayType.YOOKASSA:
+            await self._record_fulfillment(transaction.payment_id)
 
-        if not transaction.pricing.is_free:
+        if transaction.issued_by is None:
+            await self.event_publisher.publish(event)
+
+        if not transaction.pricing.is_free and transaction.issued_by is None:
             # The purchase is already COMPLETED and committed. Referral rewards are
             # best-effort: their failure must not break the successful purchase nor
             # leave the transaction in a non-terminal state for retry. Isolate it.
@@ -697,3 +914,12 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
 
         if user.telegram_id is not None:
             await self.redirect.to_success_payment(user.telegram_id, transaction.purchase_type)
+
+    async def _record_fulfillment(self, payment_id: UUID) -> None:
+        async with self.uow:
+            # Reload to avoid applying changes staged by another payment transition.
+            fulfilled = await self.transaction_dao.get_by_payment_id(payment_id)
+            if fulfilled:
+                fulfilled.fulfilled_at = datetime_now()
+                await self.transaction_dao.update(fulfilled)
+            await self.uow.commit()

@@ -22,10 +22,12 @@ from .tobevpn_notification import (
 from .transaction import Transaction
 from .tv_pairing import TvPairingCode
 from .user import User
+from .yookassa_mandate import YooKassaMandate
 
 __all__ = [
     "RecurringPayment",
     "RecurringPaymentEvent",
+    "YooKassaMandate",
     "ChannelClaim",
     "ChannelTask",
     "AuthToken",

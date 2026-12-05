@@ -15,6 +15,7 @@ from src.application.dto.payment_gateway import (
     FlippayGatewaySettingsDto,
     PlategaGatewaySettingsDto,
     RivaraGatewaySettingsDto,
+    YooKassaGatewaySettingsDto,
 )
 from src.application.services import PricingService
 from src.application.use_cases.gateways.commands.payment import (
@@ -52,6 +53,10 @@ CURRENT_METHOD_KEY = "selected_payment_method"
 def _only_one_payment_method(gateways: list) -> bool:
     return len(gateways) == 1 and not any(
         g.type in {PaymentGatewayType.FLIPPAY, PaymentGatewayType.RIVARAPAY}
+        or (
+            isinstance(g.settings, YooKassaGatewaySettingsDto)
+            and bool(g.settings.enabled_methods or g.settings.autopay_enabled)
+        )
         or (isinstance(g.settings, PlategaGatewaySettingsDto) and g.settings.autopay_enabled)
         for g in gateways
     )
@@ -110,6 +115,11 @@ async def _create_payment_and_get_data(
         user, duration, payment_gateway.currency, apply_discount=not plan.is_trial
     )
 
+    method_key = {
+        PaymentGatewayType.RIVARAPAY: "rivara_payment_method",
+        PaymentGatewayType.FLIPPAY: "flippay_payment_method",
+        PaymentGatewayType.YOOKASSA: "yookassa_payment_method",
+    }.get(gateway_type)
     try:
         result = await create_payment(
             user,
@@ -118,15 +128,7 @@ async def _create_payment_and_get_data(
                 pricing=pricing,
                 purchase_type=purchase_type,
                 gateway_type=gateway_type,
-                payment_method=(
-                    dialog_manager.dialog_data.get("rivara_payment_method")
-                    if gateway_type == PaymentGatewayType.RIVARAPAY
-                    else (
-                        dialog_manager.dialog_data.get("flippay_payment_method")
-                        if gateway_type == PaymentGatewayType.FLIPPAY
-                        else None
-                    )
-                ),
+                payment_method=dialog_manager.dialog_data.get(method_key) if method_key else None,
             ),
         )
 
@@ -194,7 +196,11 @@ async def on_purchase_type_select(
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     plans: list[PlanDto] = await get_available_plans.system(user)
-    gateways = await payment_gateway_dao.get_active()
+    gateways = [
+        gateway
+        for gateway in await payment_gateway_dao.get_active()
+        if gateway.available_in("telegram")
+    ]
     dialog_manager.dialog_data["purchase_type"] = purchase_type
     dialog_manager.dialog_data.pop(CURRENT_DURATION_KEY, None)
     dialog_manager.dialog_data.pop(PAYMENT_CACHE_KEY, None)
@@ -246,7 +252,11 @@ async def on_subscription_plans(  # noqa: C901
     logger.info(f"{user.log} Opened subscription plans menu")
 
     plans: list[PlanDto] = await get_available_plans.system(user)
-    gateways = await payment_gateway_dao.get_active()
+    gateways = [
+        gateway
+        for gateway in await payment_gateway_dao.get_active()
+        if gateway.available_in("telegram")
+    ]
 
     if not callback.data:
         raise ValueError("Callback data is empty")
@@ -384,7 +394,11 @@ async def on_duration_select(
         await dialog_manager.start(state=Subscription.MAIN)
         return
     settings = await settings_dao.get()
-    gateways = await payment_gateway_dao.get_active()
+    gateways = [
+        gateway
+        for gateway in await payment_gateway_dao.get_active()
+        if gateway.available_in("telegram")
+    ]
     currency = settings.default_currency
     price = pricing_service.calculate(
         user,
@@ -431,6 +445,28 @@ async def on_duration_select(
     await dialog_manager.switch_to(state=Subscription.PAYMENT_METHOD)
 
 
+async def _resolve_gateway_method(
+    dao: PaymentGatewayDao, gateway_type: PaymentGatewayType, method_id: str
+) -> int | str | None:
+    if gateway_type not in {
+        PaymentGatewayType.FLIPPAY,
+        PaymentGatewayType.RIVARAPAY,
+        PaymentGatewayType.YOOKASSA,
+    } or (gateway_type == PaymentGatewayType.YOOKASSA and not method_id):
+        return None
+    gateway = await dao.get_by_type(gateway_type)
+    if not gateway or not gateway.is_active or not gateway.available_in("telegram"):
+        raise ValueError("Payment gateway is unavailable")
+    if isinstance(gateway.settings, FlippayGatewaySettingsDto):
+        return gateway.settings.get_payment_method(int(method_id) if method_id else None).id
+    if isinstance(gateway.settings, RivaraGatewaySettingsDto):
+        return gateway.settings.get_payment_method(method_id or None).id
+    if isinstance(gateway.settings, YooKassaGatewaySettingsDto):
+        if method_id in gateway.settings.enabled_methods:
+            return method_id
+    raise ValueError("Payment method is unavailable")
+
+
 @inject
 async def on_payment_method_select(
     callback: CallbackQuery,
@@ -448,48 +484,31 @@ async def on_payment_method_select(
 
     gateway_name, _, method_id = selected_payment_method.partition(":")
     selected_gateway = PaymentGatewayType(gateway_name)
-    flippay_method_id = None
-    if selected_gateway == PaymentGatewayType.FLIPPAY:
-        gateway = await payment_gateway_dao.get_by_type(selected_gateway)
-        try:
-            if (
-                not gateway
-                or not gateway.is_active
-                or not isinstance(gateway.settings, FlippayGatewaySettingsDto)
-            ):
-                raise ValueError("FlipPay is unavailable")
-            method = gateway.settings.get_payment_method(int(method_id) if method_id else None)
-            flippay_method_id = method.id
-        except ValueError:
-            await notifier.notify_user(user, i18n_key="ntf-flippay-method-unavailable")
-            await dialog_manager.switch_to(state=Subscription.PAYMENT_METHOD)
-            return
-
-    rivara_method_id = None
-    if selected_gateway == PaymentGatewayType.RIVARAPAY:
-        gateway = await payment_gateway_dao.get_by_type(selected_gateway)
-        try:
-            if (
-                not gateway
-                or not gateway.is_active
-                or not isinstance(gateway.settings, RivaraGatewaySettingsDto)
-            ):
-                raise ValueError("Rivara Pay is unavailable")
-            rivara_method_id = gateway.settings.get_payment_method(method_id or None).id
-        except ValueError:
-            await notifier.notify_user(user, i18n_key="ntf-rivara-method-unavailable")
-            await dialog_manager.switch_to(state=Subscription.PAYMENT_METHOD)
-            return
+    try:
+        method = await _resolve_gateway_method(payment_gateway_dao, selected_gateway, method_id)
+    except ValueError:
+        key = {
+            PaymentGatewayType.FLIPPAY: "ntf-flippay-method-unavailable",
+            PaymentGatewayType.RIVARAPAY: "ntf-rivara-method-unavailable",
+        }.get(selected_gateway, "ntf-subscription.payment-creation-failed")
+        await notifier.notify_user(user, i18n_key=key)
+        await dialog_manager.switch_to(state=Subscription.PAYMENT_METHOD)
+        return
 
     selected_duration = dialog_manager.dialog_data[CURRENT_DURATION_KEY]
     dialog_manager.dialog_data[CURRENT_METHOD_KEY] = selected_gateway
-    dialog_manager.dialog_data["flippay_payment_method"] = flippay_method_id
-    dialog_manager.dialog_data["rivara_payment_method"] = rivara_method_id
+    dialog_manager.dialog_data["flippay_payment_method"] = (
+        method if selected_gateway == PaymentGatewayType.FLIPPAY else None
+    )
+    dialog_manager.dialog_data["rivara_payment_method"] = (
+        method if selected_gateway == PaymentGatewayType.RIVARAPAY else None
+    )
+    dialog_manager.dialog_data["yookassa_payment_method"] = (
+        method if selected_gateway == PaymentGatewayType.YOOKASSA else None
+    )
     purchase_type: PurchaseType = dialog_manager.dialog_data["purchase_type"]
     cache = _load_payment_data(dialog_manager)
-    cache_key = _get_cache_key(
-        selected_duration, selected_gateway, purchase_type, flippay_method_id or rivara_method_id
-    )
+    cache_key = _get_cache_key(selected_duration, selected_gateway, purchase_type, method)
 
     if cache_key in cache:
         logger.info(f"{user.log} Re-selected same method and duration")

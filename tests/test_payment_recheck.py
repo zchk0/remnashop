@@ -24,18 +24,21 @@ from src.application.dto import (
     UserDto,
 )
 from src.application.events import UserPurchaseEvent
+from src.application.use_cases.gateways.commands.operations import IssueOrder, IssueOrderDto
 from src.application.use_cases.gateways.commands.payment import ProcessPayment, ProcessPaymentDto
 from src.application.use_cases.gateways.commands.recheck import RecheckPayment
 from src.application.use_cases.misc.commands.maintenance import CancelOldTransactions
 from src.core.constants import CONTAINER_KEY, TARGET_USER_ID, USER_KEY
 from src.core.enums import Currency, PaymentGatewayType, PurchaseType, Role, TransactionStatus
 from src.core.exceptions import (
+    PaymentCheckUnavailableError,
     PermissionDeniedError,
     PlategaPaymentCheckUnavailableError,
     PurchaseError,
 )
 from src.core.utils.time import datetime_now
 from src.infrastructure.payment_gateways import PlategaGateway
+from src.infrastructure.payment_gateways.base import PaymentStatus
 from src.infrastructure.taskiq.broker import broker, platega_payment_retry_source
 from src.telegram.routers.dashboard.users.user.dialog import transaction as transaction_window
 from src.telegram.routers.dashboard.users.user.getters import transaction_getter
@@ -71,6 +74,7 @@ class PaymentHarness:
             transition_status=AsyncMock(side_effect=self.transition),
             update_status=AsyncMock(side_effect=self.update_status),
             update=AsyncMock(side_effect=self.update),
+            record_payment_after_issue=AsyncMock(side_effect=self.record_payment_after_issue),
             cancel_old=AsyncMock(return_value=0),
             list_expired_pending=AsyncMock(side_effect=self.list_expired_pending),
         )
@@ -124,18 +128,73 @@ class PaymentHarness:
         return replace(self.transaction)
 
     async def list_expired_pending(self, gateway_type):
+        types = {gateway_type} if isinstance(gateway_type, PaymentGatewayType) else gateway_type
         if (
-            self.transaction.gateway_type == gateway_type
+            self.transaction.gateway_type in types
             and self.transaction.status == TransactionStatus.PENDING
         ):
             return [replace(self.transaction)]
         return []
+
+    async def record_payment_after_issue(self, payment_id, provider_id):
+        self.transaction.paid_after_issue_at = datetime_now()
 
     def respond(self, request):
         self.requests.append(request)
         if self.http_error:
             raise self.http_error
         return Response(self.http_status, json=self.response)
+
+
+async def test_manual_issuance_then_payment_records_payment_without_reissuing():
+    payment = PaymentHarness()
+    payment.transaction.gateway_type = PaymentGatewayType.VALUTIX
+    gateway = SimpleNamespace(
+        check_payment=AsyncMock(
+            return_value=PaymentStatus("COMPLETED", TransactionStatus.COMPLETED)
+        )
+    )
+    payment.provider.for_webhook.return_value = gateway
+    manual = IssueOrder(payment.dao, payment.process)
+    with pytest.raises(PermissionDeniedError):
+        await manual(payment.buyer, IssueOrderDto(payment.transaction.payment_id, "support"))
+    assert await manual(payment.actor, IssueOrderDto(payment.transaction.payment_id, "support"))
+    assert payment.transaction.issued_by == payment.actor.id
+    assert payment.transaction.issue_reason == "support"
+    payment.process.assign_referral_rewards.system.assert_not_awaited()
+    gateway.check_payment.assert_not_awaited()
+    assert (await payment.recheck(payment.actor, payment.transaction.payment_id)).is_paid
+    assert payment.transaction.paid_after_issue_at is not None
+    payment.process.purchase_subscription.system.assert_awaited_once()
+
+
+async def test_valutix_late_payment_recovers_after_failed_check():
+    payment = PaymentHarness()
+    payment.transaction.gateway_type = PaymentGatewayType.VALUTIX
+    payment.transaction.status = TransactionStatus.PENDING
+    gateway = SimpleNamespace(
+        check_payment=AsyncMock(
+            side_effect=[
+                ReadTimeout("Outage"),
+                ReadTimeout("Outage"),
+                PaymentStatus("COMPLETED", TransactionStatus.COMPLETED),
+            ]
+        )
+    )
+    payment.provider.for_webhook.return_value = gateway
+    with pytest.raises(PaymentCheckUnavailableError):
+        await payment.process.system(
+            ProcessPaymentDto(
+                payment.transaction.payment_id,
+                TransactionStatus.COMPLETED,
+                PaymentGatewayType.VALUTIX,
+            )
+        )
+    await payment.sweep.system()
+    assert payment.transaction.status == TransactionStatus.PENDING
+    await payment.sweep.system()
+    assert payment.transaction.status == TransactionStatus.COMPLETED
+    payment.process.purchase_subscription.system.assert_awaited_once()
 
 
 @pytest.fixture

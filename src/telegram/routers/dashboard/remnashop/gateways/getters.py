@@ -6,7 +6,6 @@ from dishka.integrations.aiogram_dialog import inject
 
 from src.application.common.dao import PaymentGatewayDao, SettingsDao
 from src.application.dto import PaymentGatewayDto
-from src.application.dto.payment_gateway import PlategaGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.constants import DEFAULT_FLIPPAY_PAYMENT_TIMEOUT_MINUTES
 from src.core.enums import Currency, PaymentGatewayType
@@ -69,7 +68,7 @@ async def gateway_getter(
         "settings": other_settings,
         "is_flippay": is_flippay,
         "is_rivara": is_rivara,
-        "has_autopay": isinstance(gateway.settings, PlategaGatewaySettingsDto),
+        "has_autopay": gateway.type in {PaymentGatewayType.PLATEGA, PaymentGatewayType.YOOKASSA},
         "autopay_enabled": getattr(gateway.settings, "autopay_enabled", False),
         "webhook": config.get_webhook(gateway.type),
         "requires_webhook": gateway.requires_webhook,

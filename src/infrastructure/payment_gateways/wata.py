@@ -15,13 +15,13 @@ from fastapi import Request
 from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import WataGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.constants import TTL_6H
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus, validate_payment_amount
 
 
 # https://wata.pro/api/
@@ -73,6 +73,25 @@ class WataGateway(BasePaymentGateway):
         except Exception as e:
             logger.exception(f"An unexpected error occurred while creating payment: {e}")
             raise
+
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        order_id = str(transaction.payment_id)
+        response = await self._client.get("v2/transactions", params={"orderId": order_id})
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data.get("items"), list):
+            raise ValueError("Invalid WATA transaction list")
+        for item in data["items"]:
+            if (
+                item.get("orderId") == order_id
+                and item.get("status") == "Paid"
+                and item.get("kind") == "Payment"
+            ):
+                validate_payment_amount(transaction, item.get("amount"), item.get("currency"))
+                return PaymentStatus("Paid", TransactionStatus.COMPLETED)
+        return PaymentStatus("not_paid", TransactionStatus.PENDING)
 
     async def handle_webhook(self, request: Request) -> Union[tuple[UUID, TransactionStatus], None]:
         logger.debug(f"Received {self.__class__.__name__} webhook request")

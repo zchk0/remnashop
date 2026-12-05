@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional, Self
 from uuid import UUID
@@ -41,6 +42,12 @@ class TransactionDto(BaseDto, TrackableMixin, TimestampMixin):
     gateway_display_name: Optional[str] = None
     payment_method: Optional[str] = None
     provider_payment_id: Optional[str] = None
+    gateway_account: str | None = None
+    issued_by: int | None = None
+    issue_reason: str | None = None
+    issued_at: datetime | None = None
+    paid_after_issue_at: datetime | None = None
+    fulfilled_at: datetime | None = None
 
     pricing: "PriceDetailsDto"
     currency: Currency

@@ -9,7 +9,7 @@ import orjson
 from adaptix import Retort
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,7 +39,11 @@ from src.core.exceptions import AutopayDisabledError
 from src.core.utils.panel_identity import subscription_ref
 from src.core.utils.time import datetime_now
 from src.core.utils.validators import is_valid_email
-from src.infrastructure.database.models import RecurringPayment, RecurringPaymentEvent
+from src.infrastructure.database.models import (
+    RecurringPayment,
+    RecurringPaymentEvent,
+    YooKassaMandate,
+)
 from src.infrastructure.payment_gateways import PaymentGatewayFactory, PlategaGateway
 
 OPEN_STATUSES = ("Pending", "Active", "PastDue")
@@ -82,6 +86,8 @@ class PlategaAutopayService:
             raise ValueError("Platega is not configured")
         if for_creation and not data.is_active:
             raise AutopayDisabledError("Platega gateway is inactive (is_active=False)")
+        if for_creation and not data.available_in("telegram"):
+            raise AutopayDisabledError("Platega is unavailable in Telegram")
         if for_creation and not data.settings.autopay_enabled:
             raise AutopayDisabledError("Platega autopay is disabled (autopay_enabled=False)")
         return cast(PlategaGateway, self.gateway_factory(data))
@@ -161,6 +167,15 @@ class PlategaAutopayService:
         ):
             raise ValueError("Unsupported recurring amount")
         async with self.redis.lock(f"platega-autopay:{user.id}", timeout=300, blocking_timeout=5):
+            if await self.session.scalar(
+                select(
+                    exists().where(
+                        YooKassaMandate.user_id == user.id,
+                        YooKassaMandate.cancelled_at.is_(None),
+                    )
+                )
+            ):
+                raise ValueError("Cancel YooKassa automatic renewal before starting another")
             existing = await self.current(user.id)
             if existing and existing.status in OPEN_STATUSES:
                 await self.refresh(existing)

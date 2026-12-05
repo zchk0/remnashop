@@ -9,6 +9,7 @@ from .commands.configuration import (
     UpdatePaymentGatewaySettings,
 )
 from .commands.flippay_methods import RefreshFlippayPaymentMethods, UpdateFlippayPaymentMethod
+from .commands.operations import IssueOrder, RefundOrder
 from .commands.payment import (
     CreateDefaultPaymentGateway,
     CreatePayment,
@@ -30,6 +31,8 @@ GATEWAYS_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     CreateTestPayment,
     ProcessPayment,
     RecheckPayment,
+    IssueOrder,
+    RefundOrder,
     RefreshFlippayPaymentMethods,
     UpdateFlippayPaymentMethod,
     UpdateRivaraPaymentMethod,

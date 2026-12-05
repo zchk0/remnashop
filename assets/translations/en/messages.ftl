@@ -1225,6 +1225,33 @@ msg-menu-editor-button-color =
 
 
 # Gateways
+yookassa-method = { $method ->
+    [sbp] Faster Payments System
+    [bank_card] Bank card
+    [sberbank] SberPay
+    [tinkoff_bank] T-Pay
+    [alfa_pay] Alfa Pay
+    [yoo_money] YooMoney
+   *[other] YooKassa
+}
+
+msg-yookassa-autopay-consent =
+    YooKassa will save your payment method after the initial payment. When the subscription expires, we will charge { $price } { $currency } for each new { $days }-day period.
+
+    You can disable future charges under YooKassa automatic renewal in the subscription menu.
+
+msg-yookassa-autopay-status =
+    A { $yookassa_autopay_days }-day renewal costs { $yookassa_autopay_price } { $yookassa_autopay_currency }.
+
+    { $yookassa_autopay_card_saved ->
+        [1] The card is saved. The next payment is due when the subscription expires.
+       *[0] Complete the first payment in YooKassa to save the card.
+    }
+
+msg-user-issue-order = Send the reason for granting a subscription for order <code>{ $payment_id }</code>. The reason will be recorded with the order.
+msg-user-order-issued = Operator <code>{ $issued_by }</code> granted the subscription manually on { $issued_at }. Reason — { $issue_reason }.
+msg-user-refund-order = Confirm a full refund of { $final_amount } { $currency } for order <code>{ $payment_id }</code>.
+
 msg-gateways-main = <b>🌐 Payment providers</b>
 msg-gateways-settings = <b>🌐 { gateway-type } configuration</b>
 msg-gateways-default-currency = <b>💸 Default currency</b>
@@ -1236,6 +1263,12 @@ msg-gateways-field =
     Enter a new value for { $field ->
         [display_name] the display name
         [autopay_display_name] the auto-payment method name
+        [channel] the checkout channel (<code>all</code>, <code>telegram</code> or <code>web</code>)
+        [method_order] the YooKassa payment methods in order (<code>sbp,bank_card,sberbank,tinkoff_bank,alfa_pay,yoo_money</code>)
+        [api_url] the HTTPS address of the Heleket API
+        [access_token] the YooMoney API access token for verification
+        [web_shop_id] the YooKassa shop ID for web checkout
+        [web_api_key] the YooKassa API key for web checkout
         [payment_timeout_minutes] the payment timeout in minutes (a positive integer)
        *[other] { $field }
     }.

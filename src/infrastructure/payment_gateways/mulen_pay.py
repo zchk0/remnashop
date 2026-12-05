@@ -11,16 +11,44 @@ from fastapi import Request
 from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import MulenPayGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus, validate_payment_amount
 
 
 # https://mulenpay.ru/docs/api/
-class MulenPayGateway(BasePaymentGateway):
+class MulenPayStatusGateway(BasePaymentGateway):
+    _client: AsyncClient
+
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        provider_id = transaction.provider_payment_id or callback_id
+        if not provider_id or not provider_id.isdecimal():
+            raise ValueError(f"{self.data.type} provider payment ID is missing")
+        response = await self._client.get(f"v2/payments/{provider_id}")
+        response.raise_for_status()
+        data = response.json().get("payment") or {}
+        if data.get("uuid") != str(transaction.payment_id):
+            raise ValueError(f"{self.data.type} payment does not match the order")
+        if data.get("id") is not None and str(data["id"]) != provider_id:
+            raise ValueError(f"{self.data.type} returned a different payment ID")
+        provider_status = str(data.get("status", ""))
+        status = {
+            "0": TransactionStatus.PENDING,
+            "2": TransactionStatus.CANCELED,
+            "3": TransactionStatus.COMPLETED,
+            "4": TransactionStatus.CANCELED,
+        }.get(provider_status)
+        if status == TransactionStatus.COMPLETED:
+            validate_payment_amount(transaction, data.get("amount"), data.get("currency"))
+        return PaymentStatus(provider_status, status)
+
+
+class MulenPayGateway(MulenPayStatusGateway):
     _client: AsyncClient
 
     API_BASE: Final[str] = "https://mulenpay.ru/api"
@@ -76,6 +104,8 @@ class MulenPayGateway(BasePaymentGateway):
         logger.debug(f"Received {self.__class__.__name__} webhook request")
 
         webhook_data = await self._get_webhook_data(request)
+        if webhook_data.get("id") is not None:
+            request.state.payment_provider_id = str(webhook_data["id"])
 
         # MulenPay does not provide webhook signature verification
         # if not self._verify_webhook(webhook_data):
@@ -137,7 +167,12 @@ class MulenPayGateway(BasePaymentGateway):
         if not payment_url:
             raise KeyError("Invalid response from MulenPay API: missing 'paymentUrl'")
 
-        return PaymentResultDto(id=UUID(order_uuid), url=str(payment_url))
+        provider_id = data.get("id")
+        return PaymentResultDto(
+            id=UUID(order_uuid),
+            url=str(payment_url),
+            provider_payment_id=str(provider_id) if provider_id is not None else None,
+        )
 
     def _verify_webhook(self, data: dict) -> bool:
         sign = data.get("sign")

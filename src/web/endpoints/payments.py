@@ -79,9 +79,20 @@ async def _enqueue_payment_task(
     gateway_type: str,
     config: AppConfig,
     event_publisher: EventPublisher,
+    callback_payment_id: str | None = None,
+    callback_amount: str | None = None,
 ) -> Optional[Response]:
     try:
-        await handle_payment_transaction_task.kiq(payment_id, payment_status, gateway_enum)  # type: ignore[call-overload]
+        if callback_payment_id is not None or callback_amount is not None:
+            await handle_payment_transaction_task.kiq(  # type: ignore[call-overload]
+                payment_id,
+                payment_status,
+                gateway_enum,
+                callback_payment_id=callback_payment_id,
+                callback_amount=callback_amount,
+            )
+        else:
+            await handle_payment_transaction_task.kiq(payment_id, payment_status, gateway_enum)  # type: ignore[call-overload]
         return None
     except Exception as e:
         logger.exception(f"Failed to enqueue payment task for '{gateway_type}'")
@@ -179,6 +190,8 @@ async def _dispatch_verified_payment(
         gateway.data.type.value.lower(),
         config,
         event_publisher,
+        getattr(request.state, "payment_provider_id", None),
+        getattr(request.state, "payment_amount", None),
     )
 
 

@@ -15,12 +15,13 @@ from loguru import logger
 from src.application.dto import (
     PaymentGatewayDto,
     PaymentResultDto,
+    TransactionDto,
 )
 from src.application.dto.payment_gateway import YooMoneyGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, validate_payment_amount
 
 
 # https://yoomoney.ru/docs/
@@ -75,10 +76,13 @@ class YoomoneyGateway(BasePaymentGateway):
         operation_id = webhook_data.get("operation_id")
 
         if operation_id == "test-notification":
-            raise ValueError("Test webhook cannot be processed")
+            return None
 
         if not self._verify_webhook(webhook_data):
             raise PermissionError("YooMoney webhook verification failed")
+
+        if webhook_data.get("unaccepted") == "true" or webhook_data.get("codepro") == "true":
+            return None
 
         payment_id_str = webhook_data.get("label")
 
@@ -86,9 +90,34 @@ class YoomoneyGateway(BasePaymentGateway):
             raise ValueError("Required field 'label' is missing")
 
         payment_id = UUID(payment_id_str)
-        transaction_status = TransactionStatus.COMPLETED
+        request.state.payment_provider_id = operation_id
+        request.state.payment_amount = webhook_data.get("withdraw_amount")
+        return payment_id, TransactionStatus.COMPLETED
 
-        return payment_id, transaction_status
+    async def verify_payment(
+        self, transaction: TransactionDto, operation_id: str | None, amount: str | None
+    ) -> None:
+        validate_payment_amount(transaction, amount, "RUB", allow_overpayment=True)
+        settings = self.data.settings
+        if not isinstance(settings, YooMoneyGatewaySettingsDto) or not settings.access_token:
+            return
+        if not operation_id:
+            raise ValueError("YooMoney operation ID is missing")
+        response = await self._client.post(
+            "api/operation-details",
+            data={"operation_id": operation_id},
+            headers={"Authorization": f"Bearer {settings.access_token.get_secret_value()}"},
+        )
+        response.raise_for_status()
+        data = response.json()
+        if (
+            data.get("error")
+            or data.get("status") != "success"
+            or data.get("direction") != "in"
+            or data.get("label") != str(transaction.payment_id)
+            or str(data.get("operation_id", operation_id)) != operation_id
+        ):
+            raise ValueError("YooMoney operation does not match the order")
 
     async def _get_webhook_data(self, request: Request) -> dict:
         try:

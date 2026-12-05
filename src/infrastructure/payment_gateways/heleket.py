@@ -11,6 +11,13 @@ from .cryptomus import CryptomusGateway
 class HeleketGateway(CryptomusGateway):
     API_BASE: str = "https://api.heleket.com"
 
+    @property
+    def api_base(self) -> str:
+        settings = self.data.settings
+        if not isinstance(settings, HeleketGatewaySettingsDto) or not settings.api_url:
+            return self.API_BASE
+        return settings.normalize_api_url(settings.api_url)
+
     NETWORKS = ["31.133.220.8"]
 
     def __init__(self, gateway: PaymentGatewayDto, bot: Bot, config: AppConfig) -> None:

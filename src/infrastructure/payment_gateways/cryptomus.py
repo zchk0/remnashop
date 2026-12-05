@@ -13,7 +13,7 @@ from fastapi import Request
 from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import (
     CryptomusGatewaySettingsDto,
     HeleketGatewaySettingsDto,
@@ -21,7 +21,7 @@ from src.application.dto.payment_gateway import (
 from src.core.config import AppConfig
 from src.core.enums import Currency, TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus, validate_payment_amount
 
 
 # https://doc.cryptomus.com/
@@ -45,9 +45,43 @@ class CryptomusGateway(BasePaymentGateway):
             )
 
         self._client = self._make_client(
-            base_url=self.API_BASE,
+            base_url=self.api_base,
             headers={"merchant": self.data.settings.merchant_id},  # type: ignore[dict-item]
         )
+
+    @property
+    def api_base(self) -> str:
+        return self.API_BASE
+
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        body = json.dumps({"order_id": str(transaction.payment_id)})
+        response = await self._client.post(
+            "v1/payment/info",
+            content=body.encode("utf-8"),
+            headers={"sign": self._generate_signature(body), "Content-Type": "application/json"},
+        )
+        response.raise_for_status()
+        data = response.json().get("result") or {}
+        if str(data.get("order_id")) != str(transaction.payment_id):
+            raise ValueError("Cryptomus/Heleket payment ID does not match the order")
+        provider_status = str(data.get("status", ""))
+        match provider_status:
+            case "paid" | "paid_over":
+                validate_payment_amount(transaction, data.get("amount"), data.get("currency"))
+                status = TransactionStatus.COMPLETED
+            case "cancel" | "fail" | "system_fail" | "wrong_amount":
+                status = TransactionStatus.CANCELED
+            case "check" | "process" | "confirm_check" | "wrong_amount_waiting":
+                status = None
+            case "created" | "pending":
+                status = TransactionStatus.PENDING
+            case "refund_paid":
+                status = TransactionStatus.REFUNDED
+            case _:
+                status = None
+        return PaymentStatus(provider_status, status)
 
     async def handle_create_payment(self, amount: Decimal, details: str) -> PaymentResultDto:
         payload = await self._create_payment_payload(str(amount), str(uuid.uuid4()))

@@ -4,7 +4,7 @@ from typing import Union
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from aiogram.exceptions import TelegramNetworkError
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.types import LabeledPrice
 from fastapi import Request
 from loguru import logger
@@ -18,6 +18,16 @@ from .diagnostics import PaymentGatewayTimeout
 
 # https://core.telegram.org/api/stars/
 class TelegramStarsGateway(BasePaymentGateway):
+    async def refund_payment(self, telegram_id: int, charge_id: str) -> None:
+        try:
+            await self.bot.refund_star_payment(
+                user_id=telegram_id,
+                telegram_payment_charge_id=charge_id,
+            )
+        except TelegramBadRequest as error:
+            if "CHARGE_ALREADY_REFUNDED" not in error.message:
+                raise
+
     async def handle_create_payment(self, amount: Decimal, details: str) -> PaymentResultDto:
         prices = [LabeledPrice(label=self.data.currency, amount=int(amount))]
         payment_id = uuid.uuid4()

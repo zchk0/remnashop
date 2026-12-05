@@ -4,14 +4,14 @@ from dishka import FromDishka
 from dishka.integrations.fastapi import inject
 from fastapi import APIRouter, HTTPException, status
 
-from src.application.common import Remnawave
+from src.application.common import Remnawave, TranslatorHub, TranslatorRunner
 from src.application.common.dao import (
     PaymentGatewayDao,
     SettingsDao,
     SubscriptionDao,
 )
 from src.application.dto import PaymentGatewayDto, PlanDto, PlanSnapshotDto, UserDto
-from src.application.dto.payment_gateway import RivaraGatewaySettingsDto
+from src.application.dto.payment_gateway import RivaraGatewaySettingsDto, YooKassaGatewaySettingsDto
 from src.application.services import PricingService
 from src.application.use_cases.gateways.commands.payment import (
     CreatePayment,
@@ -121,7 +121,7 @@ async def _validate_gateway_for_web(
 ) -> None:
     _assert_web_gateway(gateway_type)
     gateway = await payment_gateway_dao.get_by_type(gateway_type)
-    if not gateway or not gateway.is_active:
+    if not gateway or not gateway.is_active or not gateway.available_in("web"):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Gateway '{gateway_type}' not found or inactive",
@@ -137,12 +137,28 @@ async def _validate_gateway_for_web(
             gateway.settings.get_payment_method(payment_method)
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
+    if isinstance(gateway.settings, YooKassaGatewaySettingsDto):
+        if payment_method is not None and payment_method not in gateway.settings.enabled_methods:
+            raise HTTPException(status_code=400, detail="YooKassa payment method is unavailable")
+        try:
+            gateway.settings.shop_for("web")
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
 
 
-def _web_payment_methods(gateway: PaymentGatewayDto) -> list[GatewayPaymentMethodResponse]:
+def _web_payment_methods(
+    gateway: PaymentGatewayDto, i18n: TranslatorRunner | None = None
+) -> list[GatewayPaymentMethodResponse]:
     if isinstance(gateway.settings, RivaraGatewaySettingsDto):
         return [
             GatewayPaymentMethodResponse(id=method.id, title=method.title)
+            for method in gateway.settings.enabled_methods
+        ]
+    if isinstance(gateway.settings, YooKassaGatewaySettingsDto) and i18n:
+        return [
+            GatewayPaymentMethodResponse(
+                id=method, title=i18n.get("yookassa-method", method=method)
+            )
             for method in gateway.settings.enabled_methods
         ]
     return []
@@ -270,6 +286,7 @@ async def activate_promocode_web(
 @inject
 async def activate_trial_web(
     user: CurrentUser,
+    translator_hub: FromDishka[TranslatorHub],
     settings_dao: FromDishka[SettingsDao],
     payment_gateway_dao: FromDishka[PaymentGatewayDao],
     pricing_service: FromDishka[PricingService],
@@ -300,7 +317,10 @@ async def activate_trial_web(
 
     # Paid trial: report the available gateways and their prices. The actual
     # payment is created via POST /trial/purchase once the user picks a gateway.
-    active_gateways = await payment_gateway_dao.get_active()
+    i18n = translator_hub.get_translator_by_locale(user.language)
+    active_gateways = [
+        gateway for gateway in await payment_gateway_dao.get_active() if gateway.available_in("web")
+    ]
     gateways: list[DurationGatewayPriceResponse] = []
     for gateway in active_gateways:
         if (
@@ -321,7 +341,7 @@ async def activate_trial_web(
                 gateway_type=gateway.type,
                 currency=gateway.currency.value,
                 currency_symbol=gateway.currency.symbol,
-                payment_methods=_web_payment_methods(gateway),
+                payment_methods=_web_payment_methods(gateway, i18n),
                 original_amount=str(pricing.original_amount),
                 discount_percent=pricing.discount_percent,
                 final_amount=str(pricing.final_amount),
@@ -383,6 +403,7 @@ async def purchase_trial_web(
             purchase_type=PurchaseType.NEW,
             gateway_type=body.gateway_type,
             payment_method=body.payment_method,
+            channel="web",
         ),
     )
 
@@ -455,6 +476,7 @@ async def purchase_subscription(
             purchase_type=purchase_type,
             gateway_type=body.gateway_type,
             payment_method=body.payment_method,
+            channel="web",
         ),
     )
 
@@ -535,6 +557,7 @@ async def extend_subscription(
             purchase_type=PurchaseType.RENEW,
             gateway_type=body.gateway_type,
             payment_method=body.payment_method,
+            channel="web",
         ),
     )
 
@@ -564,13 +587,17 @@ async def extend_subscription(
 @inject
 async def get_subscription_offers(
     user: CurrentUser,
+    translator_hub: FromDishka[TranslatorHub],
     subscription_dao: FromDishka[SubscriptionDao],
     payment_gateway_dao: FromDishka[PaymentGatewayDao],
     pricing_service: FromDishka[PricingService],
     get_available_plans: FromDishka[GetAvailablePlans],
     match_plan: FromDishka[MatchPlan],
 ) -> SubscriptionOffersResponse:
-    active_gateways = await payment_gateway_dao.get_active()
+    i18n = translator_hub.get_translator_by_locale(user.language)
+    active_gateways = [
+        gateway for gateway in await payment_gateway_dao.get_active() if gateway.available_in("web")
+    ]
     web_gateways = [
         gateway
         for gateway in active_gateways
@@ -610,7 +637,7 @@ async def get_subscription_offers(
                         gateway_type=gateway.type,
                         currency=gateway.currency.value,
                         currency_symbol=gateway.currency.symbol,
-                        payment_methods=_web_payment_methods(gateway),
+                        payment_methods=_web_payment_methods(gateway, i18n),
                         original_amount=str(pricing.original_amount),
                         discount_percent=pricing.discount_percent,
                         final_amount=str(pricing.final_amount),
@@ -651,7 +678,7 @@ async def get_subscription_offers(
             gateway_type=gateway.type,
             currency=gateway.currency.value,
             currency_symbol=gateway.currency.symbol,
-            payment_methods=_web_payment_methods(gateway),
+            payment_methods=_web_payment_methods(gateway, i18n),
         )
         for gateway in web_gateways
     ]

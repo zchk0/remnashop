@@ -50,6 +50,7 @@ from src.infrastructure.services import (
 from src.infrastructure.services.fcm import FcmClient
 from src.infrastructure.services.platega_autopay import PlategaAutopayService
 from src.infrastructure.services.remnawave_v3 import RemnawaveV3Impl
+from src.infrastructure.services.yookassa_autopay import YooKassaAutopayService
 
 
 class ServicesProvider(Provider):
@@ -88,6 +89,7 @@ class ServicesProvider(Provider):
 
     remna_webhook = provide(source=RemnaWebhookService, scope=Scope.REQUEST)
     platega_autopay = provide(source=PlategaAutopayService, scope=Scope.REQUEST)
+    yookassa_autopay = provide(source=YooKassaAutopayService, scope=Scope.REQUEST)
 
     notification_queue = provide(source=NotificationQueue)
     notification_worker = provide(source=NotificationWorker)

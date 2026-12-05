@@ -3,6 +3,7 @@ from typing import Optional
 from uuid import UUID
 
 from adaptix import Retort
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from aiogram_dialog.widgets.input import MessageInput
@@ -15,6 +16,11 @@ from loguru import logger
 from src.application.common import Notifier, Redirect, TranslatorRunner
 from src.application.common.dao import PlanDao, SubscriptionDao, TransactionDao, UserDao
 from src.application.dto import MessagePayloadDto, TelegramUserDto
+from src.application.use_cases.gateways.commands.operations import (
+    IssueOrder,
+    IssueOrderDto,
+    RefundOrder,
+)
 from src.application.use_cases.gateways.commands.recheck import RecheckPayment
 from src.application.use_cases.plan.commands.access import (
     ToggleUserPlanAccess,
@@ -695,6 +701,47 @@ async def on_go_to_user(
 ) -> None:
     target_user_id = dialog_manager.dialog_data[TARGET_USER_ID]
     await start_user_window(manager=dialog_manager, target_user_id=target_user_id)
+
+
+@inject
+async def on_issue_order(
+    message: Message,
+    widget: MessageInput,
+    dialog_manager: DialogManager,
+    issue_order: FromDishka[IssueOrder],
+    notifier: FromDishka[Notifier],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    payment_id = UUID(str(dialog_manager.dialog_data["selected_transaction"]))
+    try:
+        processed = await issue_order(user, IssueOrderDto(payment_id, message.text or ""))
+    except (ValueError, PurchaseError):
+        await notifier.notify_user(user, i18n_key="ntf-user.issue-error")
+        return
+    await notifier.notify_user(
+        user, i18n_key="ntf-user.issue-done" if processed else "ntf-user.issue-unavailable"
+    )
+    await dialog_manager.switch_to(DashboardUser.TRANSACTION)
+
+
+@inject
+async def on_refund_order(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    refund_order: FromDishka[RefundOrder],
+    notifier: FromDishka[Notifier],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    payment_id = UUID(str(dialog_manager.dialog_data["selected_transaction"]))
+    await callback.answer()
+    try:
+        result = await refund_order(user, payment_id)
+    except (ValueError, HTTPError, GatewayNotConfiguredError, TelegramAPIError):
+        await notifier.notify_user(user, i18n_key="ntf-user.refund-error")
+        return
+    await notifier.notify_user(user, i18n_key=f"ntf-user.refund-{result}")
+    await dialog_manager.switch_to(DashboardUser.TRANSACTION)
 
 
 @inject

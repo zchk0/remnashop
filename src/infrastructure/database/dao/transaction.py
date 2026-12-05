@@ -17,6 +17,11 @@ from src.core.enums import PaymentGatewayType, TransactionStatus
 from src.core.utils.time import datetime_now
 from src.infrastructure.database.models import Transaction
 
+_RECEIVED_PAYMENT = and_(
+    Transaction.status == TransactionStatus.COMPLETED,
+    or_(Transaction.issued_by.is_(None), Transaction.paid_after_issue_at.is_not(None)),
+)
+
 
 class TransactionDaoImpl(TransactionDao):
     def __init__(
@@ -186,15 +191,37 @@ class TransactionDaoImpl(TransactionDao):
         logger.debug(f"Transaction '{payment_id}' existence status is '{is_exists}'")
         return is_exists
 
+    async def record_payment_after_issue(
+        self, payment_id: UUID, provider_payment_id: str | None
+    ) -> None:
+        await self.session.execute(
+            update(Transaction)
+            .where(
+                Transaction.payment_id == payment_id,
+                Transaction.status == TransactionStatus.COMPLETED,
+                Transaction.issued_by.is_not(None),
+                Transaction.paid_after_issue_at.is_(None),
+            )
+            .values(
+                paid_after_issue_at=datetime_now(),
+                provider_payment_id=func.coalesce(
+                    Transaction.provider_payment_id, provider_payment_id
+                ),
+            )
+        )
+
     async def list_expired_pending(
         self,
-        gateway_type: PaymentGatewayType,
+        gateway_type: PaymentGatewayType | Iterable[PaymentGatewayType],
         minutes: int = DEFAULT_PAYMENT_TIMEOUT_MINUTES,
     ) -> list[TransactionDto]:
+        gateway_types = (
+            (gateway_type,) if isinstance(gateway_type, PaymentGatewayType) else tuple(gateway_type)
+        )
         stmt = (
             select(Transaction)
             .where(
-                Transaction.gateway_type == gateway_type,
+                Transaction.gateway_type.in_(gateway_types),
                 Transaction.status == TransactionStatus.PENDING,
                 Transaction.created_at < datetime_now() - timedelta(minutes=minutes),
             )
@@ -209,6 +236,7 @@ class TransactionDaoImpl(TransactionDao):
         *,
         gateway_timeouts: Optional[Mapping[PaymentGatewayType, int]] = None,
         excluded_gateway: PaymentGatewayType | None = None,
+        excluded_gateways: Iterable[PaymentGatewayType] = (),
     ) -> int:
         now = datetime_now()
         overrides = gateway_timeouts or {}
@@ -233,6 +261,7 @@ class TransactionDaoImpl(TransactionDao):
         )
         if excluded_gateway is not None:
             stmt = stmt.where(Transaction.gateway_type != excluded_gateway)
+        stmt = stmt.where(Transaction.gateway_type.not_in(tuple(excluded_gateways)))
         result = await self.session.execute(stmt)
         count = result.rowcount  # type: ignore[attr-defined]
 
@@ -251,9 +280,7 @@ class TransactionDaoImpl(TransactionDao):
         return total
 
     async def count_paying_users(self) -> int:
-        stmt = select(func.count(func.distinct(Transaction.user_id))).where(
-            Transaction.status == TransactionStatus.COMPLETED
-        )
+        stmt = select(func.count(func.distinct(Transaction.user_id))).where(_RECEIVED_PAYMENT)
 
         return await self.session.scalar(stmt) or 0
 
@@ -291,17 +318,18 @@ class TransactionDaoImpl(TransactionDao):
         original_amount = Transaction.pricing["original_amount"].as_float()
         is_free = final_amount == 0
         is_completed = Transaction.status == TransactionStatus.COMPLETED
+        received = _RECEIVED_PAYMENT
 
         stmt = select(
             Transaction.gateway_type,
             func.count().label("total_transactions"),
             func.sum(case((is_completed, 1), else_=0)).label("completed_transactions"),
             func.sum(case((is_free, 1), else_=0)).label("free_transactions"),
-            func.sum(case((is_completed, final_amount), else_=0.0)).label("total_income"),
+            func.sum(case((received, final_amount), else_=0.0)).label("total_income"),
             func.sum(
                 case(
                     (
-                        and_(is_completed, Transaction.created_at >= today_start),
+                        and_(received, Transaction.created_at >= today_start),
                         final_amount,
                     ),
                     else_=0.0,
@@ -310,7 +338,7 @@ class TransactionDaoImpl(TransactionDao):
             func.sum(
                 case(
                     (
-                        and_(is_completed, Transaction.created_at >= week_ago),
+                        and_(received, Transaction.created_at >= week_ago),
                         final_amount,
                     ),
                     else_=0.0,
@@ -319,7 +347,7 @@ class TransactionDaoImpl(TransactionDao):
             func.sum(
                 case(
                     (
-                        and_(is_completed, Transaction.created_at >= month_ago),
+                        and_(received, Transaction.created_at >= month_ago),
                         final_amount,
                     ),
                     else_=0.0,
@@ -329,7 +357,7 @@ class TransactionDaoImpl(TransactionDao):
                 case(
                     (
                         and_(
-                            is_completed,
+                            received,
                             Transaction.created_at >= last_month_start,
                             Transaction.created_at < last_month_end,
                         ),
@@ -338,9 +366,8 @@ class TransactionDaoImpl(TransactionDao):
                     else_=0.0,
                 )
             ).label("last_month_income"),
-            func.sum(case((and_(is_completed, ~is_free), 1), else_=0)).label("paid_count"),
-            func.sum(case((and_(is_completed, ~is_free), 1), else_=0)).label("paid_count"),
-            func.sum(case((is_completed, original_amount - final_amount), else_=0.0)).label(
+            func.sum(case((and_(received, ~is_free), 1), else_=0)).label("paid_count"),
+            func.sum(case((received, original_amount - final_amount), else_=0.0)).label(
                 "total_discounts"
             ),
         ).group_by(Transaction.gateway_type)
@@ -377,7 +404,7 @@ class TransactionDaoImpl(TransactionDao):
                 func.sum(final_amount_expr).label("total_income"),
             )
             .where(
-                Transaction.status == TransactionStatus.COMPLETED,
+                _RECEIVED_PAYMENT,
                 plan_id_expr.isnot(None),
             )
             .group_by(plan_id_expr, Transaction.currency)
@@ -438,7 +465,7 @@ class TransactionDaoImpl(TransactionDao):
             select(Transaction.created_at)
             .where(
                 Transaction.user_id == user_id,
-                Transaction.status == TransactionStatus.COMPLETED,
+                _RECEIVED_PAYMENT,
             )
             .order_by(Transaction.created_at.desc())
             .limit(1)
@@ -451,7 +478,7 @@ class TransactionDaoImpl(TransactionDao):
             )
             .where(
                 Transaction.user_id == user_id,
-                Transaction.status == TransactionStatus.COMPLETED,
+                _RECEIVED_PAYMENT,
                 Transaction.pricing["final_amount"].as_float() > 0,
             )
             .group_by(Transaction.currency)

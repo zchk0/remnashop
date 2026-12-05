@@ -13,12 +13,12 @@ from fastapi.responses import PlainTextResponse
 from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import FreeKassaGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus, validate_payment_amount
 
 
 # https://docs.freekassa.net/
@@ -73,6 +73,32 @@ class FreeKassaGateway(BasePaymentGateway):
             logger.exception(f"An unexpected error occurred while creating payment: {e}")
             raise
 
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        order_id = str(transaction.payment_id)
+        params = self._sign_params(
+            {
+                "shopId": self.data.settings.shop_id,  # type: ignore[union-attr]
+                "nonce": time.time_ns(),
+                "paymentId": order_id,
+            }
+        )
+        response = await self._client.post("orders", json=params)
+        response.raise_for_status()
+        orders = response.json().get("orders") or []
+        order = next((item for item in orders if item.get("merchant_order_id") == order_id), None)
+        if order is None:
+            return PaymentStatus("not_found", None)
+        provider_status = str(order.get("status", ""))
+        status = {
+            "0": TransactionStatus.PENDING,
+            "1": TransactionStatus.COMPLETED,
+        }.get(provider_status)
+        if status == TransactionStatus.COMPLETED:
+            validate_payment_amount(transaction, order.get("amount"), order.get("currency"))
+        return PaymentStatus(provider_status, status)
+
     async def handle_webhook(self, request: Request) -> Union[tuple[UUID, TransactionStatus], None]:
         logger.debug(f"Received {self.__class__.__name__} webhook request")
 
@@ -108,6 +134,9 @@ class FreeKassaGateway(BasePaymentGateway):
             "notification_url": self.config.get_webhook(self.data.type),
         }
 
+        return self._sign_params(data)
+
+    def _sign_params(self, data: dict[str, Any]) -> dict[str, Any]:
         # Sort by key and join values with '|'
         sorted_values = "|".join(str(v) for _, v in sorted(data.items()))
         signature = hmac.new(

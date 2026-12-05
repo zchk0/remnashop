@@ -5,23 +5,26 @@ from hmac import compare_digest
 from typing import Any, Final, Union
 from urllib.parse import parse_qs, urlencode
 from uuid import UUID
+from xml.etree import ElementTree as ET
 
 from aiogram import Bot
 from fastapi import Request
 from fastapi.responses import PlainTextResponse
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import RoboKassaGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus
 
 
 # https://docs.robokassa.ru/
 class RobokassaGateway(BasePaymentGateway):
     PAYMENT_URL: Final[str] = "https://auth.robokassa.ru/Merchant/Index.aspx"
+    STATUS_URL: Final[str] = "https://auth.robokassa.ru/Merchant/WebService/Service.asmx/OpStateExt"
+    XML_NS: Final[dict[str, str]] = {"r": "http://merchant.roboxchange.com/WebService/"}
 
     SHP_ORDER_ID: Final[str] = "Shp_order_id"
 
@@ -34,9 +37,60 @@ class RobokassaGateway(BasePaymentGateway):
                 f"got {type(self.data.settings).__name__}"
             )
 
-    async def handle_create_payment(self, amount: Decimal, details: str) -> PaymentResultDto:
-        order_id = uuid.uuid4()
-        inv_id = 0
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        invoice_id = transaction.provider_payment_id or callback_id
+        settings = self.data.settings
+        if not invoice_id or not invoice_id.isdecimal() or int(invoice_id) <= 0:
+            raise ValueError("Robokassa invoice ID is missing")
+        if not isinstance(settings, RoboKassaGatewaySettingsDto) or settings.password2 is None:
+            raise ValueError("Robokassa is not configured")
+        login = settings.merchant_login or ""
+        password = settings.password2.get_secret_value()
+        async with self._make_client("") as client:
+            response = await client.get(
+                self.STATUS_URL,
+                params={
+                    "MerchantLogin": login,
+                    "InvoiceID": invoice_id,
+                    "Signature": self._hash(f"{login}:{invoice_id}:{password}"),
+                },
+            )
+        response.raise_for_status()
+        try:
+            root = ET.fromstring(response.content)
+        except ET.ParseError as error:
+            raise ValueError("Invalid Robokassa status response") from error
+        result = root.findtext("r:Result/r:Code", namespaces=self.XML_NS)
+        if result == "3":
+            return PaymentStatus("not_found", TransactionStatus.PENDING)
+        if result != "0":
+            raise ValueError(f"Robokassa status request returned code {result}")
+        state = root.findtext("r:State/r:Code", default="", namespaces=self.XML_NS)
+        reference = next(
+            (
+                field.findtext("r:Value", namespaces=self.XML_NS)
+                for field in root.iterfind("r:UserFields/r:Field", self.XML_NS)
+                if field.findtext("r:Name", "", self.XML_NS).lower() == self.SHP_ORDER_ID.lower()
+            ),
+            None,
+        )
+        if reference != str(transaction.payment_id):
+            raise ValueError("Robokassa invoice does not match the order")
+        status = {
+            "5": TransactionStatus.PENDING,
+            "10": TransactionStatus.CANCELED,
+            "60": TransactionStatus.CANCELED,
+            "100": TransactionStatus.COMPLETED,
+        }.get(state)
+        return PaymentStatus(state, status)
+
+    async def handle_create_payment(
+        self, amount: Decimal, details: str, *, invoice_id: int = 0, order_id: UUID | None = None
+    ) -> PaymentResultDto:
+        order_id = order_id or uuid.uuid4()
+        inv_id = invoice_id
         out_sum = self._format_amount(amount)
         shp_params = {self.SHP_ORDER_ID: str(order_id)}
 
@@ -49,7 +103,11 @@ class RobokassaGateway(BasePaymentGateway):
             shp_params=shp_params,
         )
 
-        return PaymentResultDto(id=order_id, url=payment_url)
+        return PaymentResultDto(
+            id=order_id,
+            url=payment_url,
+            provider_payment_id=str(inv_id) if inv_id else None,
+        )
 
     async def handle_webhook(self, request: Request) -> Union[tuple[UUID, TransactionStatus], None]:
         logger.debug(f"Received {self.__class__.__name__} webhook request")
@@ -65,6 +123,8 @@ class RobokassaGateway(BasePaymentGateway):
             raise ValueError(f"Required field '{self.SHP_ORDER_ID}' is missing")
 
         payment_id = UUID(order_id_str)
+        request.state.payment_provider_id = webhook_data.get("InvId")
+        request.state.payment_amount = webhook_data.get("OutSum")
 
         return payment_id, TransactionStatus.COMPLETED
 

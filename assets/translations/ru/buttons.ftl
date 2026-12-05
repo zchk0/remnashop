@@ -145,6 +145,10 @@ btn-users =
 
     .blacklist-source = 🔗 { $source }
 
+btn-yookassa-autopay-settings = Автопродление ЮKassa
+btn-yookassa-autopay-consent = Подключить автопродление
+btn-yookassa-autopay-cancel = Отключить автопродление
+
 btn-user =
     .discount = 💸 Скидка
     .discount-personal = 👤 Персональная скидка
@@ -174,6 +178,8 @@ btn-user =
     .sync-remnashop = 🛍 Использовать данные Remnashop
     .give-subscription = 🎁 Выдать подписку
     .payment-recheck = 🔄 Перепроверить оплату
+    .issue-order = Выдать без оплаты
+    .refund-order = Вернуть платёж
     .subscription-internal-squads = ⏺️ Внутренние сквады
     .subscription-external-squads = ⏹️ Внешний сквад
 

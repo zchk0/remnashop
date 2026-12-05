@@ -9,12 +9,12 @@ from fastapi import Request
 from httpx import AsyncClient, HTTPStatusError
 from loguru import logger
 
-from src.application.dto import PaymentGatewayDto, PaymentResultDto
+from src.application.dto import PaymentGatewayDto, PaymentResultDto, TransactionDto
 from src.application.dto.payment_gateway import PayMasterGatewaySettingsDto
 from src.core.config import AppConfig
 from src.core.enums import TransactionStatus
 
-from .base import BasePaymentGateway
+from .base import BasePaymentGateway, PaymentStatus, validate_payment_amount
 
 
 # https://paymaster.ru/docs/
@@ -63,6 +63,27 @@ class PayMasterGateway(BasePaymentGateway):
         except Exception as e:
             logger.exception(f"An unexpected error occurred while creating payment: {e}")
             raise
+
+    async def check_payment(
+        self, transaction: TransactionDto, callback_id: str | None = None
+    ) -> PaymentStatus:
+        payment_id = str(transaction.payment_id)
+        response = await self._client.get(f"payments/{payment_id}")
+        response.raise_for_status()
+        data = response.json()
+        if data.get("id") != payment_id:
+            raise ValueError("PayMaster payment ID does not match the order")
+        provider_status = str(data.get("status", ""))
+        status = {
+            "Settled": TransactionStatus.COMPLETED,
+            "Pending": TransactionStatus.PENDING,
+            "Cancelled": TransactionStatus.CANCELED,
+            "Rejected": TransactionStatus.CANCELED,
+        }.get(provider_status)
+        if status == TransactionStatus.COMPLETED:
+            amount = data.get("amount") or {}
+            validate_payment_amount(transaction, amount.get("value"), amount.get("currency"))
+        return PaymentStatus(provider_status, status)
 
     async def handle_webhook(self, request: Request) -> Union[tuple[UUID, TransactionStatus], None]:
         logger.debug(f"Received {self.__class__.__name__} webhook request")
