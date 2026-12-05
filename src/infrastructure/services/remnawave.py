@@ -14,6 +14,7 @@ from remnapy.models import (
     CreateUserRequestDto,
     DropByUserUuids,
     DropConnectionsRequestDto,
+    GetAllUsersResponseDto,
     GetMetadataResponseDto,
     TargetAllNodes,
     UpdateUserRequestDto,
@@ -35,6 +36,7 @@ from src.core.types import RemnaDeviceDto, RemnaUserDto
 from src.core.utils.converters import days_to_datetime, gb_to_bytes
 from src.core.utils.panel_identity import PanelApiVersionMismatchError, PanelUserRef
 from src.core.utils.time import datetime_now
+from src.infrastructure.remnawave_client import TELEGRAM_LINKED_USERS_FILTER
 
 
 class RemnawaveImpl(Remnawave):
@@ -319,10 +321,24 @@ class RemnawaveImpl(Remnawave):
         logger.debug(f"Fetched {len(response.root)} RemnaUsers for telegram_id '{telegram_id}'")
         return list(response.root)
 
-    async def get_all_users(self, limit: int, offset: int) -> list[RemnaUserDto]:
-        response = await self.sdk.users.get_all_users(start=offset, size=limit)
-        logger.debug(f"Fetched {len(response.users)} RemnaUsers (limit={limit}, offset={offset})")
-        return list(response.users)
+    async def get_all_users(
+        self, limit: int, offset: int, *, telegram_linked_only: bool = False
+    ) -> list[RemnaUserDto]:
+        if telegram_linked_only:
+            # The pinned SDK does not expose the filters query parameter.
+            assert self.sdk._client is not None
+            response = await self.sdk._client.get(
+                "/users",
+                params={"start": offset, "size": limit, "filters": TELEGRAM_LINKED_USERS_FILTER},
+            )
+            self._raise_remnawave_error(response)
+            page = GetAllUsersResponseDto.model_validate(
+                self._extract_response_data(response.json())
+            )
+        else:
+            page = await self.sdk.users.get_all_users(start=offset, size=limit)
+        logger.debug(f"Fetched {len(page.users)} RemnaUsers (limit={limit}, offset={offset})")
+        return list(page.users)
 
     async def get_users_by_email(self, email: str) -> list[RemnaUserDto]:
         response = await self.sdk.users.get_users_by_email(email)

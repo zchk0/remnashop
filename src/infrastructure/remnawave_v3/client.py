@@ -11,6 +11,7 @@ from remnapy.exceptions import NotFoundError
 from remnapy.exceptions.handler import handle_api_error
 
 from src.core.utils.panel_identity import PanelApiVersionMismatchError
+from src.infrastructure.remnawave_client import TELEGRAM_LINKED_USERS_FILTER
 
 from .models import (
     CreateUser,
@@ -140,16 +141,17 @@ class RemnawaveV3Client:
             return False
         return True
 
-    async def get_all_users(self, limit: int, offset: int = 0) -> list[User]:
-        page = await self._read(
-            UsersPage,
-            "GET",
-            "users",
-            params={
-                "size": _PAGE_SIZE.validate_python(limit),
-                "start": _OFFSET.validate_python(offset),
-            },
-        )
+    async def get_all_users(
+        self, limit: int, offset: int = 0, *, telegram_linked_only: bool = False
+    ) -> list[User]:
+        params: dict[str, int | str] = {
+            "size": _PAGE_SIZE.validate_python(limit),
+            "start": _OFFSET.validate_python(offset),
+        }
+        if telegram_linked_only:
+            params["filters"] = TELEGRAM_LINKED_USERS_FILTER
+
+        page = await self._read(UsersPage, "GET", "users", params=params)
         return page.users
 
     async def iter_users(

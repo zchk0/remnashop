@@ -278,7 +278,8 @@ btn-tobevpn-broadcast =
     .open = 🔔 TobeVPN
     .title = 🔔 ToBeVPN · { $title } · { $created_at }
     .all = 👥 Все установки
-    .guests = 👤 Без входа в аккаунт
+    .guests = Не привязан Telegram
+    .telegram-linked = Привязан Telegram
     .action = { $open_plans ->
         [1] ☑️ Кнопка «Открыть тарифы»
        *[0] ⬜ Кнопка «Открыть тарифы»
@@ -286,6 +287,10 @@ btn-tobevpn-broadcast =
     .open-channel = { $open_channel ->
         [1] ☑️ Кнопка «Перейти в канал»
        *[0] ⬜ Кнопка «Перейти в канал»
+    }
+    .open-year-summary = { $open_year_summary ->
+        [1] ☑️ Кнопка «Открыть итоги года»
+       *[0] ⬜ Кнопка «Открыть итоги года»
     }
     .publish = ✅ Опубликовать в TobeVPN
     .delete = 🗑️ Удалить для всех

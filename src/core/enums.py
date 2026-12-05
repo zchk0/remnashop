@@ -72,6 +72,7 @@ class ToBeVpnNotificationButton(StrEnum):
 
     PLANS = "plans"
     CHANNEL = "channel"
+    YEAR_SUMMARY = "year_summary"
 
 
 class PlanType(UpperStrEnum):

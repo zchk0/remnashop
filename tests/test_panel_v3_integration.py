@@ -141,6 +141,7 @@ async def panel():
         sdk = RemnawaveSDK(http)
         v3 = RemnawaveV3Client(http)
         yield SimpleNamespace(
+            sdk=sdk,
             service=RemnawaveV3Impl(sdk, v3),
             client=PanelClient(sdk, v3, 3),
             requests=requests,
@@ -166,6 +167,28 @@ def test_default_config_keeps_v2_and_provider_selects_explicit_version():
             SimpleNamespace(remnawave=SimpleNamespace(api_version=version)),
         )
         assert type(result) is cls
+
+
+@pytest.mark.parametrize("version", [2, 3])
+async def test_user_pages_can_be_filtered_by_telegram_link_in_panel(panel, version):
+    user = _user(
+        uuid=str(uuid4()),
+        vlessUuid=str(uuid4()),
+        trojanPassword="test-trojan",
+        ssPassword="test-password",
+    )
+    _reply(panel, {"users": [user], "total": 251})
+    service = RemnawaveImpl(panel.sdk) if version == 2 else panel.service
+
+    users = await service.get_all_users(limit=250, offset=250, telegram_linked_only=True)
+
+    assert [(user.telegram_id, user.lifetime_used_traffic_bytes) for user in users] == [(123, 300)]
+    request = panel.requests[0]
+    assert request.method == "GET"
+    assert request.url.path == "/api/users"
+    assert request.url.params["start"] == "250"
+    assert request.url.params["size"] == "250"
+    assert json.loads(request.url.params["filters"]) == [{"id": "telegramId", "value": ""}]
 
 
 def test_numeric_references_do_not_depend_on_uuid():

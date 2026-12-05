@@ -407,6 +407,7 @@ access-mode = { $access_mode ->
 
 audience-type = { $audience_type ->
     [ALL] Всем
+    [TELEGRAM_LINKED] С привязанным Telegram
     [PLAN] По плану
     [SUBSCRIBED] С подпиской
     [UNSUBSCRIBED] Без подписки

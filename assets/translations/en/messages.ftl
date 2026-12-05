@@ -426,7 +426,7 @@ msg-tobevpn-broadcast-disabled = TobeVPN integration is disabled.
 msg-tobevpn-broadcast-audience =
     <b>🔔 Broadcast to TobeVPN</b>
 
-    Choose an audience. “All installations” includes everyone. “Without sign-in” reaches guest installations only.
+    Choose an audience. “All installations” includes everyone. “Telegram not linked” reaches guests. “Telegram linked” reaches users with a linked Telegram account.
 msg-tobevpn-broadcast-content =
     <b>Notification text</b>
 

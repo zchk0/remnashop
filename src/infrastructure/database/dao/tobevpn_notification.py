@@ -47,6 +47,7 @@ class NotificationDraft:
     plan_id: int | None
     action: str | None
     guests_only: bool = False
+    telegram_linked_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ class PushDelivery:
     body: str
     push_expires_at: datetime
     token: str = field(repr=False)
+    action: str | None = None
 
 
 class ToBeVpnNotificationDao:
@@ -76,7 +78,9 @@ class ToBeVpnNotificationDao:
     async def publish(self, draft: NotificationDraft, *, queue_push: bool) -> bool:
         now = datetime.now(UTC)
         # Older servers hide nonpublic announcements with no account recipients.
-        is_public = draft.audience == BroadcastAudience.ALL and not draft.guests_only
+        is_public = draft.audience == BroadcastAudience.ALL and not (
+            draft.guests_only or draft.telegram_linked_only
+        )
         published_id = await self.session.scalar(
             insert(ToBeVpnNotification)
             .values(
@@ -166,15 +170,18 @@ class ToBeVpnNotificationDao:
         )
 
     def _recipients(self, draft: NotificationDraft) -> Select[tuple[UUID, int]]:
-        users = select(literal(draft.id), User.id).where(
-            User.is_blocked.is_(False),
-            exists().where(
-                LinkedDevice.telegram_id == User.telegram_id,
+        users = select(literal(draft.id), User.id).where(User.is_blocked.is_(False))
+        linked_device = exists().where(LinkedDevice.telegram_id == User.telegram_id)
+        if draft.telegram_linked_only:
+            return users.where(linked_device)
+
+        users = users.where(
+            linked_device.where(
                 or_(
                     LinkedDevice.platform.in_(("android", "desktop", "windows", "linux", "macos")),
                     LinkedDevice.device_type == "desktop",
-                ),
-            ),
+                )
+            )
         )
         if draft.audience == BroadcastAudience.UNSUBSCRIBED:
             return users.where(User.current_subscription_id.is_(None))
@@ -358,6 +365,7 @@ class ToBeVpnNotificationDao:
                 ToBeVpnNotification.id,
                 ToBeVpnNotification.title,
                 ToBeVpnNotification.body,
+                ToBeVpnNotification.action,
                 ToBeVpnNotification.published_at,
                 DeviceSession.push_token,
             )
@@ -395,6 +403,7 @@ class ToBeVpnNotificationDao:
                 notice_id,
                 title,
                 body,
+                action,
                 published,
                 token,
             ) = row
@@ -410,6 +419,7 @@ class ToBeVpnNotificationDao:
                         body,
                         published + PUSH_LIFETIME,
                         token,
+                        action=action,
                     )
                 )
         return valid, list(set(claimed).difference(item.id for item in valid)), lease_until

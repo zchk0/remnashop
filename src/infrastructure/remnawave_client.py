@@ -6,6 +6,9 @@ from typing import Any
 import httpx
 from loguru import logger
 
+# Remnawave matches Telegram IDs by substring. An empty substring matches any non-null ID.
+TELEGRAM_LINKED_USERS_FILTER = '[{"id":"telegramId","value":""}]'
+
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _CONNECT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout)
 _NETWORK_ERRORS = (

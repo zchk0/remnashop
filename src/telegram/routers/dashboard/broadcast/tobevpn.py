@@ -31,6 +31,7 @@ from src.telegram.widgets.kbd import Button, Column, Row, Select, SwitchTo
 from .getters import plans_getter
 
 GUESTS_ONLY_BUTTON = "guests_only"
+TELEGRAM_LINKED_BUTTON = "TELEGRAM_LINKED"
 
 
 @inject
@@ -54,9 +55,20 @@ async def select_audience(
     if widget.widget_id is None:
         return
     guests_only = widget.widget_id == GUESTS_ONLY_BUTTON
-    audience = BroadcastAudience.ALL if guests_only else BroadcastAudience(widget.widget_id)
+    telegram_linked_only = widget.widget_id == TELEGRAM_LINKED_BUTTON
+    audience = (
+        BroadcastAudience.ALL
+        if guests_only or telegram_linked_only
+        else BroadcastAudience(widget.widget_id)
+    )
     draft = manager.dialog_data["tobevpn"]
-    draft.update(audience=audience.value, plan_id=None, plan_name="", guests_only=guests_only)
+    draft.update(
+        audience=audience.value,
+        plan_id=None,
+        plan_name="",
+        guests_only=guests_only,
+        telegram_linked_only=telegram_linked_only,
+    )
     await manager.switch_to(
         DashboardBroadcast.TOBEVPN_PLAN
         if audience == BroadcastAudience.PLAN
@@ -110,16 +122,19 @@ async def tobevpn_preview(
 ) -> dict[str, Any]:
     draft = dialog_manager.dialog_data["tobevpn"]
     guests_only = draft.get("guests_only", False)
+    telegram_linked_only = draft.get("telegram_linked_only", False)
     action = draft.get("action")
     return {
-        "audience_type": draft["audience"],
-        "is_public": draft["audience"] == BroadcastAudience.ALL and not guests_only,
+        "audience_type": TELEGRAM_LINKED_BUTTON if telegram_linked_only else draft["audience"],
+        "is_public": draft["audience"] == BroadcastAudience.ALL
+        and not (guests_only or telegram_linked_only),
         "guests_only": guests_only,
         "plan_name": f" — {html.escape(draft['plan_name'])}" if draft["plan_name"] else "",
         "title": html.escape(draft["title"]),
         "body": html.escape(draft["body"]),
         "open_plans": action == ToBeVpnNotificationButton.PLANS,
         "open_channel": action == ToBeVpnNotificationButton.CHANNEL,
+        "open_year_summary": action == ToBeVpnNotificationButton.YEAR_SUMMARY,
         "fcm_enabled": config.tobevpn.fcm_service_account_json is not None,
     }
 
@@ -199,6 +214,7 @@ async def publish_tobevpn(
         plan_id=values.get("plan_id"),
         action=values.get("action"),
         guests_only=values.get("guests_only", False),
+        telegram_linked_only=values.get("telegram_linked_only", False),
     )
     queue_push = config.tobevpn.fcm_service_account_json is not None
     is_new = await notifications.publish(draft, queue_push=queue_push)
@@ -231,10 +247,17 @@ tobevpn_audience = Window(
         audience_button(BroadcastAudience.ALL, "btn-tobevpn-broadcast.all"),
         audience_button(BroadcastAudience.PLAN, "btn-broadcast.plan"),
     ),
-    Button(
-        I18nFormat("btn-tobevpn-broadcast.guests"),
-        id=GUESTS_ONLY_BUTTON,
-        on_click=select_audience,
+    Row(
+        Button(
+            I18nFormat("btn-tobevpn-broadcast.guests"),
+            id=GUESTS_ONLY_BUTTON,
+            on_click=select_audience,
+        ),
+        Button(
+            I18nFormat("btn-tobevpn-broadcast.telegram-linked"),
+            id=TELEGRAM_LINKED_BUTTON,
+            on_click=select_audience,
+        ),
     ),
     Row(
         audience_button(BroadcastAudience.SUBSCRIBED, "btn-broadcast.subscribed"),
@@ -289,6 +312,11 @@ tobevpn_confirm = Window(
     Button(
         I18nFormat("btn-tobevpn-broadcast.open-channel"),
         id=ToBeVpnNotificationButton.CHANNEL.value,
+        on_click=toggle_action,
+    ),
+    Button(
+        I18nFormat("btn-tobevpn-broadcast.open-year-summary"),
+        id=ToBeVpnNotificationButton.YEAR_SUMMARY.value,
         on_click=toggle_action,
     ),
     Button(

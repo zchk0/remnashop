@@ -115,8 +115,13 @@ class RemnawaveV3Impl(RemnawaveImpl):
     async def get_users_by_email(self, email: str) -> list[RemnaUserDto]:
         return list(await self.client.get_users_by_email(email))
 
-    async def get_all_users(self, limit: int, offset: int) -> list[RemnaUserDto]:
-        return list(await self.client.get_all_users(limit, offset))
+    async def get_all_users(
+        self, limit: int, offset: int, *, telegram_linked_only: bool = False
+    ) -> list[RemnaUserDto]:
+        users = await self.client.get_all_users(
+            limit, offset, telegram_linked_only=telegram_linked_only
+        )
+        return list(users)
 
     async def enable_user(self, uuid: PanelUserRef) -> None:
         try:

@@ -64,6 +64,7 @@ from src.application.services.traffic import (
     get_panel_traffic_reset_at,
     get_subscription_traffic_reset_at,
 )
+from src.application.services.traffic_ranking import LifetimeTrafficRanking
 from src.application.use_cases.plan.queries.match import MatchPlan, MatchPlanDto
 from src.application.use_cases.promocode.commands.activate import (
     ActivatePromocode,
@@ -1349,8 +1350,12 @@ async def get_user_yearly_stats(
     user_dao: FromDishka[UserDao],
     statistics_dao: FromDishka[UserStatisticsDao],
     remnawave: FromDishka[Remnawave],
+    traffic_ranking: FromDishka[LifetimeTrafficRanking],
+    year: Annotated[
+        int | None, Query(description="UTC calendar year from 2024 through the current year.")
+    ] = None,
 ) -> ToBeVpnUserYearlyStatsResponse:
-    """Return this user's calendar-year statistics and lifetime VPN traffic."""
+    """Return this user's statistics for the requested or current year and lifetime VPN traffic."""
     telegram_id = _resolve_telegram_id(auth, None)
     user = await user_dao.get_by_telegram_id(telegram_id)
     if user is None:
@@ -1360,26 +1365,43 @@ async def get_user_yearly_stats(
         )
 
     now = _utcnow()
-    year_start = datetime(now.year, 1, 1, tzinfo=timezone.utc)
-    yearly = await statistics_dao.get_yearly_stats(user.id, year_start, now)
+    stats_year = now.year if year is None else year
+    if not 2024 <= stats_year <= now.year:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"year must be between 2024 and {now.year}",
+        )
+
+    period_start = datetime(stats_year, 1, 1, tzinfo=timezone.utc)
+    period_end = (
+        datetime(stats_year + 1, 1, 1, tzinfo=timezone.utc) if stats_year < now.year else now
+    )
+    yearly = await statistics_dao.get_yearly_stats(user.id, period_start, period_end)
+    traffic_lifetime_bytes = None
     try:
         panel_users = await remnawave.get_users_by_telegram_id(telegram_id)
+        if panel_users:
+            traffic_lifetime_bytes = sum(
+                int(panel_user.lifetime_used_traffic_bytes) for panel_user in panel_users
+            )
     except Exception as error:
         logger.warning("Could not read lifetime traffic from Remnawave: {}", error)
-        panel_users = []
+
+    traffic_percentile = (
+        await traffic_ranking.get_percentile(telegram_id, traffic_lifetime_bytes)
+        if traffic_lifetime_bytes is not None
+        else None
+    )
 
     return ToBeVpnUserYearlyStatsResponse(
         data=ToBeVpnUserYearlyStatsData(
             **asdict(yearly),
-            period_start=year_start,
-            period_end=now,
+            period_start=period_start,
+            period_end=period_end,
             registered_at=user.created_at,
             days_since_registration=user.age_days,
-            traffic_lifetime_bytes=(
-                sum(panel_user.lifetime_used_traffic_bytes for panel_user in panel_users)
-                if panel_users
-                else None
-            ),
+            traffic_lifetime_bytes=traffic_lifetime_bytes,
+            traffic_percentile=traffic_percentile,
         ),
     )
 

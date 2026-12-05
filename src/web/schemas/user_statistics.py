@@ -26,6 +26,15 @@ class ToBeVpnUserYearlyStatsData(BaseModel):
     traffic_lifetime_bytes: int | None = Field(
         description="Lifetime traffic from Remnawave, in bytes. Null when unavailable."
     )
+    traffic_percentile: int | None = Field(
+        default=None,
+        ge=1,
+        le=100,
+        description=(
+            "Share of Telegram-linked users with higher lifetime traffic, rounded up "
+            "(minimum 1%). Null when unavailable."
+        ),
+    )
 
 
 class ToBeVpnUserYearlyStatsResponse(BaseModel):

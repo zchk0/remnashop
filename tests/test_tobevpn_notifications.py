@@ -9,6 +9,7 @@ from aiogram.enums import ButtonStyle
 from aiogram_dialog import ShowMode
 from fastapi import HTTPException, Response
 from pydantic import SecretStr
+from sqlalchemy import create_engine
 
 from src.application.common import Notifier, TranslatorRunner
 from src.application.common.dao import BroadcastDao
@@ -20,8 +21,8 @@ from src.core.config.tobevpn import FcmServiceAccount
 from src.core.constants import ASSETS_DIR, CONFIG_KEY, CONTAINER_KEY, USER_KEY
 from src.core.enums import BroadcastAudience, BroadcastStatus, Role
 from src.infrastructure.database.dao.tobevpn_notification import (
+    NotificationDraft,
     NotificationReader,
-    PushDelivery,
     ToBeVpnNotificationDao,
 )
 from src.infrastructure.di.providers.retort import RetortProvider
@@ -32,6 +33,7 @@ from src.telegram.routers.dashboard.broadcast.dialog import broadcast
 from src.telegram.routers.dashboard.broadcast.dialog import list as broadcast_list
 from src.telegram.routers.dashboard.broadcast.tobevpn import (
     GUESTS_ONLY_BUTTON,
+    TELEGRAM_LINKED_BUTTON,
     enter_content,
     publish_tobevpn,
     select_audience,
@@ -48,7 +50,11 @@ from src.web.endpoints.devices import AuthRequest, DeviceAuthContext, _create_au
 @pytest.mark.parametrize("push_enabled", [False, True])
 @pytest.mark.parametrize(
     ("audience_button_id", "guests_only"),
-    [(BroadcastAudience.ALL.value, False), (GUESTS_ONLY_BUTTON, True)],
+    [
+        (BroadcastAudience.ALL.value, False),
+        (GUESTS_ONLY_BUTTON, True),
+        (TELEGRAM_LINKED_BUTTON, False),
+    ],
 )
 async def test_entering_broadcast_text_loads_the_preview_with_middleware_config(
     push_enabled, audience_button_id, guests_only
@@ -69,6 +75,10 @@ async def test_entering_broadcast_text_loads_the_preview_with_middleware_config(
         },
     )
     manager.middleware_data["dialog_manager"] = manager
+    audience_keyboard = await tobevpn_audience.keyboard.render_keyboard({}, manager)
+    assert [GUESTS_ONLY_BUTTON, TELEGRAM_LINKED_BUTTON] in [
+        [button.callback_data for button in row] for row in audience_keyboard
+    ]
     button = tobevpn_audience.keyboard.find(audience_button_id)
     assert button is not None
     await select_audience(None, button, manager)
@@ -91,16 +101,29 @@ async def test_entering_broadcast_text_loads_the_preview_with_middleware_config(
     assert preview["title"] == "Title &lt;test&gt;"
     assert preview["body"] == "Body &amp; details"
     assert preview["guests_only"] is guests_only
-    assert preview["is_public"] is (not guests_only)
+    assert preview["is_public"] is (audience_button_id == BroadcastAudience.ALL.value)
+    if audience_button_id == TELEGRAM_LINKED_BUTTON:
+        assert preview["audience_type"] == "TELEGRAM_LINKED"
     assert preview["fcm_enabled"] is push_enabled
     keyboard = await tobevpn_confirm.keyboard.render_keyboard(preview, manager)
+    assert any(button.callback_data == "year_summary" for row in keyboard for button in row)
     publish_button = next(
         button for row in keyboard for button in row if button.callback_data == "publish"
     )
     assert publish_button.style == ButtonStyle.SUCCESS
 
 
-async def test_publishing_guest_broadcast_saves_guest_audience_and_channel_action():
+@pytest.mark.parametrize(
+    ("audience_button_id", "audience", "guests_only", "action"),
+    [
+        (GUESTS_ONLY_BUTTON, BroadcastAudience.ALL, True, "channel"),
+        (BroadcastAudience.SUBSCRIBED.value, BroadcastAudience.SUBSCRIBED, False, "year_summary"),
+        (TELEGRAM_LINKED_BUTTON, BroadcastAudience.ALL, False, "year_summary"),
+    ],
+)
+async def test_publishing_broadcast_saves_audience_and_action(
+    audience_button_id, audience, guests_only, action
+):
     config = SimpleNamespace(
         tobevpn=SimpleNamespace(is_enabled=True, fcm_service_account_json=None)
     )
@@ -122,27 +145,78 @@ async def test_publishing_guest_broadcast_saves_guest_audience_and_channel_actio
             ),
         },
     )
-    await select_audience(None, tobevpn_audience.keyboard.find(GUESTS_ONLY_BUTTON), manager)
+    await select_audience(None, tobevpn_audience.keyboard.find(audience_button_id), manager)
     dialog = SimpleNamespace()
     await tobevpn_confirm.process_callback(SimpleNamespace(data="plans"), dialog, manager)
     assert manager.dialog_data["tobevpn"]["action"] == "plans"
-    await tobevpn_confirm.process_callback(SimpleNamespace(data="channel"), dialog, manager)
-    assert manager.dialog_data["tobevpn"]["action"] == "channel"
-    await tobevpn_confirm.process_callback(SimpleNamespace(data="channel"), dialog, manager)
+    await tobevpn_confirm.process_callback(SimpleNamespace(data=action), dialog, manager)
+    assert manager.dialog_data["tobevpn"]["action"] == action
+    await tobevpn_confirm.process_callback(SimpleNamespace(data=action), dialog, manager)
     assert manager.dialog_data["tobevpn"]["action"] is None
-    await tobevpn_confirm.process_callback(SimpleNamespace(data="channel"), dialog, manager)
+    await tobevpn_confirm.process_callback(SimpleNamespace(data=action), dialog, manager)
     await publish_tobevpn(None, None, manager)
 
     draft = notifications.publish.await_args.args[0]
-    assert draft.audience == BroadcastAudience.ALL
-    assert draft.guests_only is True
-    assert draft.action == "channel"
+    assert draft.audience == audience
+    assert draft.guests_only is guests_only
+    assert draft.telegram_linked_only is (audience_button_id == TELEGRAM_LINKED_BUTTON)
+    assert draft.action == action
     uow.commit.assert_awaited_once()
     assert manager.switch_to.await_args.args == (DashboardBroadcast.TOBEVPN_PUBLISHED,)
 
 
+async def test_linked_telegram_broadcast_targets_linked_accounts_and_verified_android_sessions():
+    draft = NotificationDraft(
+        id=uuid4(),
+        title="Title",
+        body="Body",
+        audience=BroadcastAudience.ALL,
+        plan_id=None,
+        action="year_summary",
+        telegram_linked_only=True,
+    )
+    session = SimpleNamespace(scalar=AsyncMock(return_value=draft.id), execute=AsyncMock())
+    assert await ToBeVpnNotificationDao(session).publish(draft, queue_push=True)
+    assert session.scalar.await_args.args[0].compile().params["is_public"] is False
+
+    with create_engine("sqlite://").begin() as connection:
+        for statement in (
+            "CREATE TABLE users (id INTEGER, telegram_id INTEGER, is_blocked BOOLEAN)",
+            "INSERT INTO users VALUES (1, 101, 0), (2, 102, 0), (3, 103, 0), (4, 104, 1)",
+            "CREATE TABLE linked_devices (device_id TEXT, telegram_id INTEGER)",
+            "INSERT INTO linked_devices VALUES ('phone', 101), ('unverified', 101),"
+            " ('tv', 102), ('blocked', 104), ('guest', NULL)",
+            "CREATE TABLE device_sessions (device_id TEXT, session_id TEXT, platform TEXT,"
+            " revoked_at TEXT, refresh_expires_at TEXT, push_token TEXT,"
+            " verified_telegram_id INTEGER)",
+            "INSERT INTO device_sessions VALUES"
+            " ('phone', 'session1', 'android', NULL, '2099-01-01', 'token1', 101),"
+            " ('unverified', 'session2', 'android', NULL, '2099-01-01', 'token2', NULL),"
+            " ('tv', 'session3', 'android_tv', NULL, '2099-01-01', 'token3', 102),"
+            " ('blocked', 'session4', 'android', NULL, '2099-01-01', 'token4', 104),"
+            " ('guest', 'session5', 'android', NULL, '2099-01-01', 'token5', NULL)",
+            "CREATE TABLE tobevpn_notification_recipients (notification_id TEXT, user_id INTEGER)",
+            "CREATE TABLE tobevpn_push_deliveries (notification_id TEXT, device_id TEXT,"
+            " device_session_id TEXT, available_at TEXT, attempts INTEGER)",
+        ):
+            connection.exec_driver_sql(statement)
+
+        for call in session.execute.await_args_list:
+            connection.execute(call.args[0])
+
+        recipients = connection.exec_driver_sql(
+            "SELECT user_id FROM tobevpn_notification_recipients ORDER BY user_id"
+        ).scalars()
+        pushes = connection.exec_driver_sql(
+            "SELECT device_id FROM tobevpn_push_deliveries"
+        ).scalars()
+        assert list(recipients) == [1, 2]
+        assert list(pushes) == ["phone"]
+
+
 @pytest.mark.parametrize(
-    ("button", "action"), [(None, None), ("plans", "plans"), ("channel", "url")]
+    ("button", "action"),
+    [(None, None), ("plans", "plans"), ("channel", "url"), ("year_summary", "year_summary")],
 )
 async def test_notification_details_use_a_generic_url_action_for_external_buttons(button, action):
     item = SimpleNamespace(
@@ -354,7 +428,8 @@ async def test_existing_auth_token_cannot_move_to_new_session_for_same_device():
     tokens.create.assert_not_awaited()
 
 
-async def test_fcm_push_contains_preview_and_the_id_needed_to_open_the_announcement():
+@pytest.mark.parametrize("action", [None, "plans", "channel", "year_summary"])
+async def test_fcm_push_contains_preview_and_the_selected_year_summary_action(action):
     http = MagicMock()
     http.post.return_value.__aenter__.return_value = SimpleNamespace(status=200)
     fcm = FcmClient(
@@ -366,24 +441,38 @@ async def test_fcm_push_contains_preview_and_the_id_needed_to_open_the_announcem
         ),
     )
     fcm._access_token = AsyncMock(return_value="test-access-token")
-    delivery = PushDelivery(
-        id=1,
-        attempts=1,
-        device_id="phone",
-        session_id=uuid4(),
-        notification_id=uuid4(),
-        title="Service notice",
-        body="x" * 300,
-        push_expires_at=datetime.now(UTC) + timedelta(hours=1),
-        token="test-firebase-token",
+    row = (
+        1,
+        1,
+        "phone",
+        uuid4(),
+        uuid4(),
+        "Service notice",
+        "x" * 300,
+        action,
+        datetime.now(UTC),
+        "test-firebase-token",
     )
+    session = SimpleNamespace(
+        scalars=AsyncMock(return_value=[1]),
+        execute=AsyncMock(return_value=SimpleNamespace(tuples=lambda: [row])),
+    )
+    deliveries, discarded, _ = await ToBeVpnNotificationDao(session).claim_push(limit=1)
+    assert not discarded
+    [delivery] = deliveries
+    selected_columns = session.execute.await_args.args[0].selected_columns
+    assert "action" in selected_columns.keys()
+    assert delivery.action == action
 
     assert (await fcm.send(delivery)).delivered
     call = http.post.call_args
     assert call.args == ("https://fcm.googleapis.com/v1/projects/tobevpn-test/messages:send",)
     message = call.kwargs["json"]["message"]
     assert message["notification"] == {"title": delivery.title, "body": "x" * 180}
-    assert message["data"] == {"notification_id": str(delivery.notification_id)}
+    expected_data = {"notification_id": str(delivery.notification_id)}
+    if action == "year_summary":
+        expected_data["action"] = "year_summary"
+    assert message["data"] == expected_data
     assert message["android"]["notification"] == {
         "channel_id": "tobevpn_announcements",
         "tag": str(delivery.notification_id),

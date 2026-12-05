@@ -278,7 +278,8 @@ btn-tobevpn-broadcast =
     .open = 🔔 TobeVPN
     .title = 🔔 ToBeVPN · { $title } · { $created_at }
     .all = 👥 All installations
-    .guests = 👤 Without sign-in
+    .guests = Telegram not linked
+    .telegram-linked = Telegram linked
     .action = { $open_plans ->
         [1] ☑️ Open plans button
        *[0] ⬜ Open plans button
@@ -286,6 +287,10 @@ btn-tobevpn-broadcast =
     .open-channel = { $open_channel ->
         [1] ☑️ Open channel button
        *[0] ⬜ Open channel button
+    }
+    .open-year-summary = { $open_year_summary ->
+        [1] ☑️ Open year summary button
+       *[0] ⬜ Open year summary button
     }
     .publish = ✅ Publish to TobeVPN
     .delete = 🗑️ Delete for everyone

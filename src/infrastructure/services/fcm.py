@@ -10,6 +10,7 @@ from aiohttp import ClientError, ClientSession
 from loguru import logger
 
 from src.core.config.tobevpn import FcmServiceAccount
+from src.core.enums import ToBeVpnNotificationButton
 from src.infrastructure.database.dao.tobevpn_notification import PushDelivery
 
 OAUTH_URL = "https://oauth2.googleapis.com/token"
@@ -88,18 +89,6 @@ class FcmClient:
         if ttl <= 0:
             return PushResult()
 
-        notification_id = str(delivery.notification_id)
-        payload = {
-            "message": {
-                "token": delivery.token,
-                "notification": {"title": delivery.title, "body": delivery.body[:180]},
-                "data": {"notification_id": notification_id},
-                "android": {
-                    "ttl": f"{ttl}s",
-                    "notification": {"channel_id": FCM_CHANNEL, "tag": notification_id},
-                },
-            }
-        }
         url = f"https://fcm.googleapis.com/v1/projects/{account.project_id}/messages:send"
 
         bearer = await self._access_token(account)
@@ -109,7 +98,7 @@ class FcmClient:
             async with self.http.post(
                 url,
                 headers={"Authorization": f"Bearer {bearer}"},
-                json=payload,
+                json={"message": _push_message(delivery, ttl)},
                 allow_redirects=False,
             ) as response:
                 if response.status == 200:
@@ -125,6 +114,23 @@ class FcmClient:
         except (ClientError, TimeoutError, ValueError):
             return PushResult(retry_after=60)
         return PushResult()
+
+
+def _push_message(delivery: PushDelivery, ttl: int) -> dict[str, Any]:
+    notification_id = str(delivery.notification_id)
+    data = {"notification_id": notification_id}
+    if delivery.action == ToBeVpnNotificationButton.YEAR_SUMMARY:
+        data["action"] = ToBeVpnNotificationButton.YEAR_SUMMARY.value
+
+    return {
+        "token": delivery.token,
+        "notification": {"title": delivery.title, "body": delivery.body[:180]},
+        "data": data,
+        "android": {
+            "ttl": f"{ttl}s",
+            "notification": {"channel_id": FCM_CHANNEL, "tag": notification_id},
+        },
+    }
 
 
 def _retry_after(header: str | None) -> float:
