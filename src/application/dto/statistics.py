@@ -21,6 +21,15 @@ class UserYearlyStatsDto:
 
 
 @dataclass(frozen=True)
+class YearlyRewardDto:
+    code: str
+    title: str
+    description: str
+    expires_at: datetime
+    claimed: bool
+
+
+@dataclass(frozen=True)
 class UserPaymentStatsDto:
     currency: str
     total_amount: float

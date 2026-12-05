@@ -432,6 +432,12 @@ msg-tobevpn-broadcast-content =
 
     Пришлите одним сообщением заголовок на первой строке и текст на следующих. Заголовок до 100 символов, текст до 3000.
 msg-tobevpn-broadcast-invalid = Нужны заголовок до 100 символов и текст до 3000 символов со следующей строки.
+msg-tobevpn-broadcast-schedule =
+    <b>Время отправки</b>
+
+    Пришлите дату и время в формате <code>ДД.ММ.ГГГГ ЧЧ:ММ</code>. По умолчанию используется время Новосибирска (UTC+07:00). Для другого часового пояса добавьте смещение через пробел, например <code>+03:00</code> для Москвы.
+msg-tobevpn-broadcast-schedule-invalid = Введите дату и время в формате ДД.ММ.ГГГГ ЧЧ:ММ. Смещение, если нужно, добавьте через пробел в формате +ЧЧ:ММ.
+msg-tobevpn-broadcast-schedule-past = Это время уже прошло. Укажите будущую дату и время.
 msg-tobevpn-broadcast-preview =
     <b>Предпросмотр рассылки в TobeVPN</b>
 
@@ -446,20 +452,31 @@ msg-tobevpn-broadcast-preview =
         [1] Лента TobeVPN и пуши Android
        *[0] Лента TobeVPN
     }
+    { $has_schedule ->
+        [1] Отправка { $scheduled_at }
+       *[0] Отправка сразу после публикации
+    }
 
     <b>{ $title }</b>
     { $body }
 msg-tobevpn-broadcast-published = ✅ Уведомление опубликовано в TobeVPN.
+msg-tobevpn-broadcast-scheduled = ✅ Рассылка запланирована на { $scheduled_at }.
 msg-tobevpn-broadcast-view =
     <b>🔔 Рассылка ToBeVPN</b>
 
     <blockquote>
-    • <b>Опубликовано</b> { $published_at }
+    • { $is_scheduled ->
+        [1] <b>Запланировано</b>
+       *[0] <b>Опубликовано</b>
+    } { $published_at }
     • <b>Аудитория</b> { $guests_only ->
         [1] Без входа в аккаунт
        *[0] { $is_public ->
             [1] Все установки
-           *[0] Выбранные аккаунты ({ $recipient_count })
+           *[0] { $is_scheduled ->
+                [1] { audience-type }
+               *[0] Выбранные аккаунты ({ $recipient_count })
+            }
         }
     }
     • <b>Отметок о прочтении</b> { $read_count }
@@ -472,6 +489,7 @@ msg-tobevpn-broadcast-confirm-delete =
     Удалить рассылку <b>{ $title }</b> для всех?
 
     Она исчезнет из ленты получателей и списка рассылок.
+msg-tobevpn-broadcast-confirm-cancel = Отменить запланированную рассылку <b>{ $title }</b>?
 msg-tobevpn-broadcast-deleted = Рассылка удалена для всех.
 
 msg-broadcast-list = <b>📄 Список рассылок</b>
@@ -1982,6 +2000,8 @@ msg-promocode-input =
     <b>🎟 Промокод</b>
 
     Введите промокод.
+
+msg-promocode-reset-traffic = 🔄 При активации также сбросится использованный трафик.
 
 msg-promocode-confirm =
     <b>🎟 Промокод <code>{ $promo_code }</code></b>

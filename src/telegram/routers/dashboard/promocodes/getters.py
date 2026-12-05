@@ -78,6 +78,8 @@ async def getter_configurator(
         "is_edit": dialog_manager.dialog_data.get("is_edit", False),
         "is_active": int(promo.is_active),
         "is_reusable": int(promo.is_reusable),
+        "reset_traffic": int(promo.reset_traffic),
+        "is_duration": promo.reward_type == PromocodeRewardType.DURATION,
         "code": promo.code or "—",
         "reward": _reward_display(promo, i18n),
         "promocode_type": promo.reward_type.value,

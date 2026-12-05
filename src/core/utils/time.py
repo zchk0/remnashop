@@ -1,6 +1,6 @@
 import time
 from calendar import monthrange
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Optional
 
 from remnapy.enums.users import TrafficLimitStrategy
@@ -8,10 +8,26 @@ from remnapy.enums.users import TrafficLimitStrategy
 from src.core.constants import TIMEZONE
 
 START_TIME: int = int(time.time())
+TOBEVPN_SCHEDULE_TIMEZONE = timezone(timedelta(hours=7))
+TOBEVPN_SCHEDULE_FORMAT = "%d.%m.%Y %H:%M"
 
 
 def datetime_now() -> datetime:
     return datetime.now(tz=TIMEZONE)
+
+
+def parse_tobevpn_schedule(value: str) -> datetime:
+    value = value.strip()
+    if len(value.split()) == 3:
+        return datetime.strptime(value, f"{TOBEVPN_SCHEDULE_FORMAT} %z").astimezone(UTC)
+    local = datetime.strptime(value, TOBEVPN_SCHEDULE_FORMAT).replace(
+        tzinfo=TOBEVPN_SCHEDULE_TIMEZONE
+    )
+    return local.astimezone(UTC)
+
+
+def format_tobevpn_schedule(value: datetime) -> str:
+    return value.astimezone(TOBEVPN_SCHEDULE_TIMEZONE).strftime(f"{TOBEVPN_SCHEDULE_FORMAT} %Z")
 
 
 def get_uptime() -> int:

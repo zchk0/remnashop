@@ -5,9 +5,12 @@ from uuid import uuid4
 
 import pytest
 
+from src.application.dto import PromocodeDto
+from src.application.dto.promocode import PromocodeActivationDto
 from src.application.use_cases.promocode.commands.activate import (
     PROMOCODE_ACTIVATION_MAX_ATTEMPTS,
     ActivatePromocode,
+    ActivatePromocodeDto,
     _PermanentActivationError,
     get_promocode_retry_delay,
 )
@@ -18,6 +21,7 @@ from src.core.enums import (
     PromocodeRewardType,
     SubscriptionStatus,
 )
+from src.core.exceptions import PromocodeNotAvailableError
 
 
 class _FakeUnitOfWork:
@@ -126,6 +130,7 @@ async def test_duration_reward_updates_only_expiration_in_remnawave() -> None:
     )
     remnawave = SimpleNamespace(
         update_user_expire_at=AsyncMock(return_value=remna_user),
+        reset_traffic=AsyncMock(),
         update_user_subscription=AsyncMock(),
         update_user_traffic_limit=AsyncMock(),
         update_user_device_limit=AsyncMock(),
@@ -147,10 +152,96 @@ async def test_duration_reward_updates_only_expiration_in_remnawave() -> None:
     await use_case._apply_remote_action(SimpleNamespace(), activation)
 
     remnawave.update_user_expire_at.assert_awaited_once_with(remna_id, expire_at)
+    remnawave.reset_traffic.assert_not_awaited()
     remnawave.update_user_subscription.assert_not_awaited()
     remnawave.update_user_traffic_limit.assert_not_awaited()
     remnawave.update_user_device_limit.assert_not_awaited()
     subscription_dao.update.assert_awaited_once_with(subscription)
+
+
+@pytest.mark.parametrize("lost_reply", [False, True])
+async def test_duration_reset_runs_once_and_preserves_a_replay_safe_state(lost_reply: bool) -> None:
+    remna_id = uuid4()
+    until = datetime(2030, 10, 11, tzinfo=UTC)
+    user = SimpleNamespace(id=7)
+    subscription = SimpleNamespace(
+        id=1,
+        user_id=user.id,
+        user_remna_id=remna_id,
+        expire_at=until,
+        url="old-url",
+        status=SubscriptionStatus.LIMITED,
+    )
+    activation = PromocodeActivationDto(
+        promocode_id=1,
+        user_id=user.id,
+        activated_at=datetime.now(UTC),
+        code_snapshot="GIFT14",
+        reward_type_snapshot=PromocodeRewardType.DURATION,
+        reward_snapshot=14,
+        request_id=uuid4(),
+        status=PromocodeActivationStatus.PENDING,
+        remote_action=PromocodeRemoteAction.UPDATE_SUBSCRIPTION,
+        target_subscription_id=subscription.id,
+        reset_traffic=True,
+    )
+    current_promo = PromocodeDto(
+        id=1, code="GIFT14", is_active=True, reward_type=PromocodeRewardType.DURATION, reward=14
+    )
+    reset_result = SimpleNamespace(
+        status=SubscriptionStatus.ACTIVE.value,
+        expire_at=until,
+        subscription_url="new-url",
+    )
+    uow = _FakeUnitOfWork()
+
+    async def record_failure(**values) -> None:
+        activation.status = values["status"]
+
+    async def mark_applied(_request_id) -> None:
+        activation.status = PromocodeActivationStatus.APPLIED
+
+    async def reset_traffic(_reference):
+        assert activation.status == PromocodeActivationStatus.REQUIRES_REVIEW
+        uow.commit.assert_awaited_once()
+        if lost_reply:
+            raise TimeoutError("panel reply lost")
+        return reset_result
+
+    use_case = ActivatePromocode.__new__(ActivatePromocode)
+    use_case.uow = uow
+    use_case.promocode_dao = SimpleNamespace(
+        get_activation_by_request_id=AsyncMock(return_value=activation),
+        get_by_id=AsyncMock(return_value=current_promo),
+        record_activation_failure=AsyncMock(side_effect=record_failure),
+        mark_activation_applied=AsyncMock(side_effect=mark_applied),
+    )
+    use_case.user_dao = SimpleNamespace(get_by_id=AsyncMock(return_value=user))
+    use_case.subscription_dao = SimpleNamespace(
+        get_by_id=AsyncMock(return_value=subscription),
+        get_current=AsyncMock(return_value=subscription),
+        update=AsyncMock(),
+    )
+    use_case.remnawave = SimpleNamespace(
+        update_user_expire_at=AsyncMock(),
+        reset_traffic=AsyncMock(side_effect=reset_traffic),
+    )
+
+    request = ActivatePromocodeDto(code="GIFT14", user=user, request_id=activation.request_id)
+    if lost_reply:
+        with pytest.raises(TimeoutError):
+            await use_case._execute(user, request)
+        with pytest.raises(PromocodeNotAvailableError, match="requires manual review"):
+            await use_case._execute(user, request)
+        assert activation.status == PromocodeActivationStatus.REQUIRES_REVIEW
+    else:
+        assert (await use_case._execute(user, request)).reset_traffic is True
+        assert (await use_case._execute(user, request)).reset_traffic is True
+        assert subscription.status == SubscriptionStatus.ACTIVE
+        assert activation.status == PromocodeActivationStatus.APPLIED
+
+    use_case.remnawave.update_user_expire_at.assert_awaited_once_with(remna_id, until)
+    use_case.remnawave.reset_traffic.assert_awaited_once_with(remna_id)
 
 
 def test_expired_duration_reward_starts_from_activation_time(
@@ -159,7 +250,7 @@ def test_expired_duration_reward_starts_from_activation_time(
     now = datetime(2030, 9, 27, 12, tzinfo=UTC)
     expired_at = datetime(2030, 9, 20, 12, tzinfo=UTC)
     subscription = SimpleNamespace(expire_at=expired_at)
-    promo = SimpleNamespace(reward=1)
+    promo = SimpleNamespace(reward=1, reset_traffic=False)
     monkeypatch.setattr(
         "src.application.use_cases.promocode.commands.activate.datetime_now",
         lambda: now,
@@ -177,15 +268,16 @@ def test_active_duration_reward_extends_existing_expiration(
     now = datetime(2030, 9, 27, 12, tzinfo=UTC)
     active_until = datetime(2030, 10, 20, 12, tzinfo=UTC)
     subscription = SimpleNamespace(expire_at=active_until)
-    promo = SimpleNamespace(reward=1)
+    promo = SimpleNamespace(reward=1, reset_traffic=True)
     monkeypatch.setattr(
         "src.application.use_cases.promocode.commands.activate.datetime_now",
         lambda: now,
     )
 
-    ActivatePromocode._prepare_duration(promo, subscription)
+    reward = ActivatePromocode._prepare_duration(promo, subscription)
 
     assert subscription.expire_at == datetime(2030, 10, 21, 12, tzinfo=UTC)
+    assert reward.reset_traffic is True
 
 
 def test_duration_reward_accepts_expired_but_not_disabled_subscription() -> None:
@@ -199,4 +291,15 @@ def test_duration_reward_accepts_expired_but_not_disabled_subscription() -> None
     assert not ValidatePromocode._can_apply_to_subscription(
         PromocodeRewardType.DURATION,
         disabled,
+        reset_traffic=True,
+    )
+
+
+def test_duration_reward_can_apply_to_traffic_limited_subscription_only_with_reset() -> None:
+    limited = SimpleNamespace(status=SubscriptionStatus.LIMITED, is_active=False)
+    assert not ValidatePromocode._can_apply_to_subscription(PromocodeRewardType.DURATION, limited)
+    assert ValidatePromocode._can_apply_to_subscription(
+        PromocodeRewardType.DURATION,
+        limited,
+        reset_traffic=True,
     )

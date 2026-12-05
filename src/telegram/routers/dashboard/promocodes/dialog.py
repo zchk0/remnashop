@@ -42,6 +42,7 @@ from .handlers import (
     on_promo_select,
     on_reward_input,
     on_toggle_active,
+    on_toggle_reset_traffic,
     on_toggle_reusable,
     on_type_select,
 )
@@ -147,6 +148,16 @@ configurator = Window(
             text=I18nFormat("btn-promocodes.availability"),
             id="availability",
             state=DashboardPromocodes.AVAILABILITY,
+        ),
+    ),
+    Row(
+        Button(
+            text=I18nFormat(
+                "btn-promocodes.reset-traffic-toggle", reset_traffic=F["reset_traffic"]
+            ),
+            id="toggle_reset_traffic",
+            on_click=on_toggle_reset_traffic,
+            when=F["is_duration"] & F["can_manage"],
         ),
     ),
     Row(

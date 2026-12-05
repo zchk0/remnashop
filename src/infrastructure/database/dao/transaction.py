@@ -13,9 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.application.common.dao import TransactionDao
 from src.application.dto import GatewayStatsDto, PlanIncomeDto, TransactionDto, UserPaymentStatsDto
 from src.core.constants import DEFAULT_PAYMENT_TIMEOUT_MINUTES
-from src.core.enums import PaymentGatewayType, TransactionStatus
+from src.core.enums import (
+    PaymentGatewayType,
+    PromocodeActivationStatus,
+    PromocodeRewardType,
+    TransactionStatus,
+)
 from src.core.utils.time import datetime_now
-from src.infrastructure.database.models import Transaction
+from src.infrastructure.database.models import PromocodeActivation, Transaction
 
 _RECEIVED_PAYMENT = and_(
     Transaction.status == TransactionStatus.COMPLETED,
@@ -97,6 +102,48 @@ class TransactionDaoImpl(TransactionDao):
 
         logger.debug(f"Retrieved '{len(db_transactions)}' transactions for user_id '{user_id}'")
         return self._convert_to_dto_list(db_transactions)
+
+    async def has_paid_subscription(
+        self, user_id: int, subscription_id: int, plan_id: int, subscription_created_at: datetime
+    ) -> bool:
+        # Transactions record the purchased plan, but have no foreign key to the subscription.
+        completed_at = func.coalesce(Transaction.fulfilled_at, Transaction.created_at)
+        amount = Transaction.pricing["final_amount"].as_string().cast(Numeric)
+        latest = (
+            select(
+                completed_at.label("completed_at"),
+                Transaction.fulfilled_at,
+                and_(_RECEIVED_PAYMENT, amount > 0).label("paid"),
+            )
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.is_test.is_(False),
+                Transaction.plan_snapshot["id"].as_integer() == plan_id,
+                Transaction.status.in_((TransactionStatus.COMPLETED, TransactionStatus.REFUNDED)),
+            )
+            .order_by(completed_at.desc(), Transaction.id.desc())
+            .limit(1)
+            .subquery()
+        )
+        free_replacement = (
+            select(PromocodeActivation.id)
+            .where(
+                PromocodeActivation.user_id == user_id,
+                PromocodeActivation.status == PromocodeActivationStatus.APPLIED,
+                PromocodeActivation.reward_type_snapshot == PromocodeRewardType.SUBSCRIPTION,
+                or_(
+                    PromocodeActivation.target_subscription_id == subscription_id,
+                    PromocodeActivation.target_subscription_id.is_(None),
+                ),
+                PromocodeActivation.activated_at >= latest.c.completed_at,
+            )
+            .exists()
+        )
+        stmt = select(latest.c.paid).where(
+            or_(latest.c.fulfilled_at.is_(None), latest.c.fulfilled_at >= subscription_created_at),
+            ~free_replacement,
+        )
+        return bool(await self.session.scalar(stmt))
 
     async def get_all(self, limit: int = 100, offset: int = 0) -> list[TransactionDto]:
         stmt = (

@@ -432,6 +432,12 @@ msg-tobevpn-broadcast-content =
 
     Send one message with a title on the first line and the text on the following lines. Use up to 100 characters for the title and 3,000 for the text.
 msg-tobevpn-broadcast-invalid = Enter a title of up to 100 characters and a body of up to 3,000 characters on the following lines.
+msg-tobevpn-broadcast-schedule =
+    <b>Send time</b>
+
+    Enter the date and time as <code>DD.MM.YYYY HH:MM</code>. The default is Novosibirsk time (UTC+07:00). To use another time zone, add its offset after a space, such as <code>+03:00</code> for Moscow.
+msg-tobevpn-broadcast-schedule-invalid = Enter the date and time as DD.MM.YYYY HH:MM. Add an offset after a space in +HH:MM format if needed.
+msg-tobevpn-broadcast-schedule-past = That time has passed. Enter a future date and time.
 msg-tobevpn-broadcast-preview =
     <b>TobeVPN broadcast preview</b>
 
@@ -446,20 +452,31 @@ msg-tobevpn-broadcast-preview =
         [1] TobeVPN inbox and Android push
        *[0] TobeVPN inbox
     }
+    { $has_schedule ->
+        [1] Sends at { $scheduled_at }
+       *[0] Sends immediately after publishing
+    }
 
     <b>{ $title }</b>
     { $body }
 msg-tobevpn-broadcast-published = ✅ The notification is published in TobeVPN.
+msg-tobevpn-broadcast-scheduled = ✅ Broadcast scheduled for { $scheduled_at }.
 msg-tobevpn-broadcast-view =
     <b>🔔 ToBeVPN broadcast</b>
 
     <blockquote>
-    • <b>Published</b> { $published_at }
+    • { $is_scheduled ->
+        [1] <b>Scheduled</b>
+       *[0] <b>Published</b>
+    } { $published_at }
     • <b>Audience</b> { $guests_only ->
         [1] Without sign-in
        *[0] { $is_public ->
             [1] All installations
-           *[0] Selected accounts ({ $recipient_count })
+           *[0] { $is_scheduled ->
+                [1] { audience-type }
+               *[0] Selected accounts ({ $recipient_count })
+            }
         }
     }
     • <b>Read receipts</b> { $read_count }
@@ -472,6 +489,7 @@ msg-tobevpn-broadcast-confirm-delete =
     Delete <b>{ $title }</b> for everyone?
 
     The announcement will disappear from recipients' inboxes and the broadcast list.
+msg-tobevpn-broadcast-confirm-cancel = Cancel the scheduled broadcast <b>{ $title }</b>?
 msg-tobevpn-broadcast-deleted = The broadcast was deleted for everyone.
 
 msg-broadcast-list = <b>📄 Broadcast list</b>
@@ -1982,6 +2000,8 @@ msg-promocode-input =
     <b>🎟 Promo code</b>
 
     Enter a promo code.
+
+msg-promocode-reset-traffic = 🔄 Activating this code also resets used traffic.
 
 msg-promocode-confirm =
     <b>🎟 Promo code <code>{ $promo_code }</code></b>

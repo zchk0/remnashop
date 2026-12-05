@@ -201,7 +201,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
                     ),
                 ),
                 max_activations=promo.max_activations,
-                is_reusable=promo.is_reusable,
+                is_reusable=promo.is_reusable and promo.yearly_reward_key is None,
             )
             await self.uow.commit()
 
@@ -235,6 +235,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
             reward_type=activation.reward_type_snapshot,
             reward=activation.reward_snapshot,
             plan_snapshot=activation.plan_snapshot,
+            reset_traffic=activation.reset_traffic,
         )
 
     async def _apply_reserved_activation(
@@ -309,7 +310,12 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         reference = subscription_ref(subscription)
         match activation.reward_type_snapshot:
             case PromocodeRewardType.DURATION:
-                return await self.remnawave.update_user_expire_at(reference, subscription.expire_at)
+                remna_user = await self.remnawave.update_user_expire_at(
+                    reference, subscription.expire_at
+                )
+                if activation.reset_traffic:
+                    return await self._reset_traffic_after_extension(subscription, activation)
+                return remna_user
             case PromocodeRewardType.TRAFFIC:
                 return await self.remnawave.update_user_traffic_limit(
                     reference, gb_to_bytes(subscription.traffic_limit)
@@ -326,6 +332,38 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
                 )
             case _:
                 raise _PermanentActivationError("Promocode reward cannot update a subscription")
+
+    async def _reset_traffic_after_extension(
+        self, subscription: SubscriptionDto, activation: PromocodeActivationDto
+    ) -> RemnaUserDto:
+        request_id = activation.request_id
+        if request_id is None:
+            raise _PermanentActivationError("Traffic reset requires a reserved activation")
+
+        # A reset with an unknown result cannot be replayed after a timeout or restart.
+        await self.promocode_dao.record_activation_failure(
+            request_id=request_id,
+            error="Traffic reset awaiting confirmation",
+            status=PromocodeActivationStatus.REQUIRES_REVIEW,
+            attempt_count=activation.attempt_count,
+            next_retry_at=None,
+        )
+        await self.uow.commit()
+
+        reference = subscription_ref(subscription)
+        current = await self.subscription_dao.get_current(subscription.user_id)
+        if (
+            current is None
+            or current.id != subscription.id
+            or subscription_ref(current) != reference
+            or current.status in (SubscriptionStatus.DISABLED, SubscriptionStatus.DELETED)
+        ):
+            raise PromocodeNotAvailableError("Subscription changed before traffic reset")
+
+        remna_user = await self.remnawave.reset_traffic(reference)
+        if remna_user is None:
+            raise PromocodeNotAvailableError("Traffic reset could not be confirmed")
+        return remna_user
 
     async def _create_reserved_subscription(
         self,
@@ -378,7 +416,10 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
                     request_id,
                     for_update=True,
                 )
-                if activation is None or activation.status != PromocodeActivationStatus.PENDING:
+                if activation is None or activation.status not in (
+                    PromocodeActivationStatus.PENDING,
+                    PromocodeActivationStatus.REQUIRES_REVIEW,
+                ):
                     await self.uow.rollback()
                     return
 
@@ -449,6 +490,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         return _PendingReward(
             subscription_update=subscription,
             remote_action=PromocodeRemoteAction.UPDATE_SUBSCRIPTION,
+            reset_traffic=promo.reset_traffic,
         )
 
     @staticmethod

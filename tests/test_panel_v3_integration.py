@@ -403,7 +403,7 @@ async def test_promocode_duration_keeps_numeric_target_and_partial_update():
         update_user_expire_at=AsyncMock(return_value=User.model_validate(_user()))
     )
     await use_case._update_reserved_subscription(
-        sub, SimpleNamespace(reward_type_snapshot=PromocodeRewardType.DURATION)
+        sub, SimpleNamespace(reward_type_snapshot=PromocodeRewardType.DURATION, reset_traffic=False)
     )
     use_case.remnawave.update_user_expire_at.assert_awaited_once_with(42, sub.expire_at)
 

@@ -87,6 +87,7 @@ class DashboardBroadcast(StatesGroup):
     TOBEVPN_PLAN = State()
     TOBEVPN_CONTENT = State()
     TOBEVPN_PREVIEW = State()
+    TOBEVPN_SCHEDULE = State()
     TOBEVPN_PUBLISHED = State()
     TOBEVPN_VIEW = State()
     TOBEVPN_DELETE = State()

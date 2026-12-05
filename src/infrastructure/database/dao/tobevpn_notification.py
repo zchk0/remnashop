@@ -32,6 +32,7 @@ from src.infrastructure.database.models import (
     ToBeVpnPushDelivery,
     User,
 )
+from src.infrastructure.database.models.tobevpn_notification import ScheduledNotificationDelivery
 
 NOTIFICATION_LIFETIME = timedelta(days=30)
 PUSH_LIFETIME = timedelta(days=1)
@@ -48,6 +49,7 @@ class NotificationDraft:
     action: str | None
     guests_only: bool = False
     telegram_linked_only: bool = False
+    scheduled_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -77,10 +79,20 @@ class ToBeVpnNotificationDao:
 
     async def publish(self, draft: NotificationDraft, *, queue_push: bool) -> bool:
         now = datetime.now(UTC)
-        # Older servers hide nonpublic announcements with no account recipients.
+        published_at = draft.scheduled_at or now
         is_public = draft.audience == BroadcastAudience.ALL and not (
             draft.guests_only or draft.telegram_linked_only
         )
+        scheduled_delivery: ScheduledNotificationDelivery | None = None
+        if draft.scheduled_at is not None:
+            scheduled_delivery = {
+                "audience": draft.audience.value,
+                "plan_id": draft.plan_id,
+                "is_public": is_public,
+                "guests_only": draft.guests_only,
+                "telegram_linked_only": draft.telegram_linked_only,
+                "queue_push": queue_push,
+            }
         published_id = await self.session.scalar(
             insert(ToBeVpnNotification)
             .values(
@@ -88,17 +100,61 @@ class ToBeVpnNotificationDao:
                 title=draft.title,
                 body=draft.body,
                 action=draft.action,
-                is_public=is_public,
-                guests_only=draft.guests_only,
-                published_at=now,
-                expires_at=now + NOTIFICATION_LIFETIME,
+                # Older servers hide nonpublic announcements with no account recipients.
+                is_public=is_public and scheduled_delivery is None,
+                guests_only=draft.guests_only and scheduled_delivery is None,
+                scheduled_delivery=scheduled_delivery,
+                published_at=published_at,
+                expires_at=published_at + NOTIFICATION_LIFETIME,
             )
             .on_conflict_do_nothing()
             .returning(ToBeVpnNotification.id)
         )
         if published_id is None:
             return False
+        if scheduled_delivery is None:
+            await self._prepare_delivery(draft, is_public=is_public, queue_push=queue_push, now=now)
+        return True
 
+    async def publish_due(self, limit: int) -> None:
+        now = datetime.now(UTC)
+        stmt = (
+            select(ToBeVpnNotification)
+            .where(
+                ToBeVpnNotification.scheduled_delivery.is_not(None),
+                ToBeVpnNotification.published_at <= now,
+                ToBeVpnNotification.expires_at > now,
+            )
+            .order_by(ToBeVpnNotification.published_at, ToBeVpnNotification.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        for notification in await self.session.scalars(stmt):
+            delivery = notification.scheduled_delivery
+            if delivery is None:
+                continue
+            draft = NotificationDraft(
+                id=notification.id,
+                title=notification.title,
+                body=notification.body,
+                audience=BroadcastAudience(delivery["audience"]),
+                plan_id=delivery["plan_id"],
+                action=notification.action,
+                guests_only=delivery["guests_only"],
+                telegram_linked_only=delivery["telegram_linked_only"],
+            )
+            await self._prepare_delivery(
+                draft, is_public=delivery["is_public"], queue_push=delivery["queue_push"], now=now
+            )
+            notification.is_public = delivery["is_public"]
+            notification.guests_only = delivery["guests_only"]
+            notification.scheduled_delivery = None
+            notification.published_at = now
+            notification.expires_at = now + NOTIFICATION_LIFETIME
+
+    async def _prepare_delivery(
+        self, draft: NotificationDraft, *, is_public: bool, queue_push: bool, now: datetime
+    ) -> None:
         if not (is_public or draft.guests_only):
             await self.session.execute(
                 insert(ToBeVpnNotificationRecipient).from_select(
@@ -129,14 +185,14 @@ class ToBeVpnNotificationDao:
                     targets,
                 )
             )
-        return True
 
-    async def list_published(self) -> list[tuple[UUID, str, datetime]]:
+    async def list_published(self) -> list[tuple[UUID, str, datetime, bool]]:
         stmt = (
             select(
                 ToBeVpnNotification.id,
                 ToBeVpnNotification.title,
                 ToBeVpnNotification.published_at,
+                ToBeVpnNotification.scheduled_delivery.is_not(None).label("is_scheduled"),
             )
             .where(ToBeVpnNotification.expires_at > func.now())
             .order_by(ToBeVpnNotification.published_at.desc(), ToBeVpnNotification.id.desc())
@@ -228,7 +284,12 @@ class ToBeVpnNotificationDao:
                     ToBeVpnNotificationRead.reader == reader.key,
                 ),
             )
-            .where(visible, ToBeVpnNotification.expires_at > func.now())
+            .where(
+                visible,
+                ToBeVpnNotification.scheduled_delivery.is_(None),
+                ToBeVpnNotification.published_at <= func.now(),
+                ToBeVpnNotification.expires_at > func.now(),
+            )
         )
 
     async def list_visible(

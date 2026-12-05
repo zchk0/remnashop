@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -31,6 +32,9 @@ from .timestamp import TimestampMixin
 
 class Promocode(BaseSql, TimestampMixin):
     __tablename__ = "promocodes"
+    __table_args__ = (
+        UniqueConstraint("yearly_reward_key", name="uq_promocodes_yearly_reward_key"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(unique=True, index=True, nullable=False)
@@ -48,12 +52,27 @@ class Promocode(BaseSql, TimestampMixin):
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     max_activations: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     is_reusable: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
+    reset_traffic: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
+    yearly_reward_key: Mapped[str | None] = mapped_column(String(32))
 
     activations: Mapped[list["PromocodeActivation"]] = relationship(
         back_populates="promocode",
         lazy="noload",
         passive_deletes=True,
     )
+
+
+class YearlyRewardGrant(BaseSql):
+    __tablename__ = "yearly_reward_grants"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    campaign_year: Mapped[int] = mapped_column(primary_key=True)
+    promocode_id: Mapped[int] = mapped_column(
+        ForeignKey("promocodes.id", ondelete="RESTRICT"), index=True
+    )
+    issued_at: Mapped[datetime] = mapped_column(server_default=text("now()"))
 
 
 class PromocodeActivation(BaseSql):

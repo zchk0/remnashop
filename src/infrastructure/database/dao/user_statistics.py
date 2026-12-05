@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Numeric, func, select
+from sqlalchemy import Numeric, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao.user_statistics import UserStatisticsDao
@@ -31,6 +31,7 @@ class UserStatisticsDaoImpl(UserStatisticsDao):
         amount = Transaction.pricing["final_amount"].as_string().cast(Numeric)
         paid_in_period = (
             Transaction.status == TransactionStatus.COMPLETED,
+            or_(Transaction.issued_by.is_(None), Transaction.paid_after_issue_at.is_not(None)),
             Transaction.is_test.is_(False),
             Transaction.created_at >= start,
             Transaction.created_at < end,

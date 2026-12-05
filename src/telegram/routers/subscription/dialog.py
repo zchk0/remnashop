@@ -320,6 +320,7 @@ promocode_window = Window(
         show_reset_warning=F["show_reset_warning"],
         will_replace_subscription=F["will_replace_subscription"],
     ),
+    I18nFormat("msg-promocode-reset-traffic", F["has_promo"] & F["reset_traffic"]),
     MessageInput(on_promocode_input),
     Row(
         Button(

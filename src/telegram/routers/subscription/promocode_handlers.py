@@ -80,6 +80,7 @@ async def on_promocode_input(
         "code": promo.code,
         "reward_type": promo.reward_type.value,
         "reward": promo.reward,
+        "reset_traffic": promo.reset_traffic,
     }
     dialog_manager.dialog_data[PENDING_PROMO_REPLACE_KEY] = will_replace
 
@@ -156,6 +157,7 @@ async def getter_promocode(dialog_manager: DialogManager, **kwargs: Any) -> dict
         "promo_code": promo_data.get("code", dialog_manager.dialog_data.get(PENDING_PROMO_KEY, "")),
         "promo_reward_type": reward_type,
         "promo_reward": promo_data.get("reward") or 0,
+        "reset_traffic": bool(promo_data.get("reset_traffic")),
         "show_reset_warning": reward_type
         in {PromocodeRewardType.TRAFFIC.value, PromocodeRewardType.DEVICES.value},
         "will_replace_subscription": bool(

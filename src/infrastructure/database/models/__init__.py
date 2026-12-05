@@ -8,7 +8,7 @@ from .earning import ChannelClaim, ChannelTask
 from .oauth_provider import UserOAuthProvider
 from .payment_gateway import PaymentGateway
 from .plan import Plan, PlanDuration, PlanPrice
-from .promocode import Promocode, PromocodeActivation
+from .promocode import Promocode, PromocodeActivation, YearlyRewardGrant
 from .recurring_payment import RecurringPayment, RecurringPaymentEvent
 from .referral import Referral, ReferralReward
 from .settings import Settings
@@ -35,6 +35,7 @@ __all__ = [
     "BaseSql",
     "Promocode",
     "PromocodeActivation",
+    "YearlyRewardGrant",
     "Broadcast",
     "BroadcastDelivery",
     "BroadcastMessage",

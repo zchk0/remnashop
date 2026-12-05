@@ -22,6 +22,12 @@ class CreatePromocodeDto:
     expires_at: Optional[datetime] = None
     max_activations: Optional[int] = None
     is_reusable: bool = False
+    reset_traffic: bool = False
+
+
+def _validate_reset_traffic(reward_type: PromocodeRewardType, reset_traffic: bool) -> None:
+    if reset_traffic and reward_type != PromocodeRewardType.DURATION:
+        raise ValueError("Traffic reset can only be configured for duration promocodes")
 
 
 class CreatePromocode(Interactor[CreatePromocodeDto, PromocodeDto]):
@@ -48,6 +54,7 @@ class CreatePromocode(Interactor[CreatePromocodeDto, PromocodeDto]):
     }
 
     async def _execute(self, actor: UserDto, data: CreatePromocodeDto) -> PromocodeDto:
+        _validate_reset_traffic(data.reward_type, data.reset_traffic)
         if data.reward_type in self._REWARD_REQUIRED:
             # DURATION/DEVICES accept 0 as "unlimited" (permanent subscription / unlimited
             # devices); other reward types require a strictly positive amount.
@@ -79,6 +86,7 @@ class CreatePromocode(Interactor[CreatePromocodeDto, PromocodeDto]):
             expires_at=data.expires_at,
             max_activations=data.max_activations,
             is_reusable=data.is_reusable,
+            reset_traffic=data.reset_traffic,
         )
 
         async with self.uow:
@@ -97,6 +105,7 @@ class UpdatePromocode(Interactor[PromocodeDto, Optional[PromocodeDto]]):
         self.promocode_dao = promocode_dao
 
     async def _execute(self, actor: UserDto, data: PromocodeDto) -> Optional[PromocodeDto]:
+        _validate_reset_traffic(data.reward_type, data.reset_traffic)
         async with self.uow:
             updated = await self.promocode_dao.update(data.as_fully_changed())
             await self.uow.commit()

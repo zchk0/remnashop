@@ -26,6 +26,8 @@ class PromocodeDto(BaseDto, TrackableMixin, TimestampMixin):
     expires_at: Optional[datetime] = None
     max_activations: Optional[int] = None
     is_reusable: bool = False
+    reset_traffic: bool = False
+    yearly_reward_key: Optional[str] = None
 
 
 @dataclass(kw_only=True)

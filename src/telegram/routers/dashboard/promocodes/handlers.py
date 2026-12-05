@@ -141,6 +141,7 @@ async def on_promo_confirm(
                     availability=promo.availability,
                     expires_at=promo.expires_at,
                     max_activations=promo.max_activations,
+                    reset_traffic=promo.reset_traffic,
                 ),
             )
         except ValueError:
@@ -178,6 +179,19 @@ async def on_toggle_reusable(
     promo = _load(dialog_manager, retort)
     promo.is_reusable = not promo.is_reusable
     _save(dialog_manager, retort, promo)
+
+
+@inject
+async def on_toggle_reset_traffic(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    retort: FromDishka[Retort],
+) -> None:
+    promo = _load(dialog_manager, retort)
+    if promo.reward_type == PromocodeRewardType.DURATION:
+        promo.reset_traffic = not promo.reset_traffic
+        _save(dialog_manager, retort, promo)
 
 
 @inject
@@ -249,6 +263,8 @@ async def on_type_select(
     reward_type = PromocodeRewardType(dialog_manager.item_id)  # type: ignore[attr-defined]
     promo = _load(dialog_manager, retort)
     promo.reward_type = reward_type
+    if reward_type != PromocodeRewardType.DURATION:
+        promo.reset_traffic = False
     if reward_type == PromocodeRewardType.SUBSCRIPTION:
         promo.reward = None
     else:

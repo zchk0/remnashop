@@ -4,7 +4,8 @@ from uuid import UUID
 
 from adaptix.conversion import ConversionRetort
 from loguru import logger
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import case, delete, exists, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,7 +25,11 @@ from src.core.enums import (
 from src.core.exceptions import PromocodeAlreadyActivatedError, PromocodeNotAvailableError
 from src.core.utils.time import datetime_now
 from src.infrastructure.database.models import User
-from src.infrastructure.database.models.promocode import Promocode, PromocodeActivation
+from src.infrastructure.database.models.promocode import (
+    Promocode,
+    PromocodeActivation,
+    YearlyRewardGrant,
+)
 
 
 class PromocodeDaoImpl(PromocodeDao):
@@ -47,6 +52,7 @@ class PromocodeDaoImpl(PromocodeDao):
             expires_at=promocode.expires_at,
             max_activations=promocode.max_activations,
             is_reusable=promocode.is_reusable,
+            reset_traffic=promocode.reset_traffic,
         )
         self.session.add(db)
         try:
@@ -69,10 +75,13 @@ class PromocodeDaoImpl(PromocodeDao):
             logger.warning(f"Promocode id={promocode.id} not found for update")
             return None
         for key, value in promocode.changed_data.items():
-            if key != "deleted_at" and hasattr(db, key):
-                if key == "code":
-                    value = value.upper()
-                setattr(db, key, value)
+            if key in {"deleted_at", "yearly_reward_key"} or not hasattr(db, key):
+                continue
+            if db.yearly_reward_key is not None and key != "is_active":
+                continue
+            if key == "code":
+                value = value.upper()
+            setattr(db, key, value)
         await self.session.flush()
         # Reload eagerly: the server-side ``onupdate`` expires ``updated_at`` after the
         # UPDATE, and the sync DTO converter cannot lazy-load it inside the async session.
@@ -93,11 +102,11 @@ class PromocodeDaoImpl(PromocodeDao):
             .where(PromocodeActivation.promocode_id == promocode_id)
             .limit(1)
         )
-        if activation_id is not None:
+        if activation_id is not None or db.yearly_reward_key is not None:
             db.is_active = False
             db.deleted_at = datetime_now()
             await self.session.flush()
-            logger.debug(f"Promocode id={promocode_id} soft-deleted to preserve activation history")
+            logger.debug(f"Promocode id={promocode_id} soft-deleted")
             return True
 
         await self.session.execute(delete(Promocode).where(Promocode.id == promocode_id))
@@ -117,6 +126,47 @@ class PromocodeDaoImpl(PromocodeDao):
         stmt = select(Promocode).where(Promocode.code == code.strip().upper()).with_for_update()
         db = await self.session.scalar(stmt)
         return self._to_dto(db) if db else None
+
+    async def get_yearly_reward_promocode(self, key: str) -> PromocodeDto | None:
+        stmt = select(Promocode).where(Promocode.yearly_reward_key == key)
+        promo = await self.session.scalar(stmt)
+        return self._to_dto(promo) if promo else None
+
+    async def get_yearly_reward_grant(self, user_id: int, year: int) -> PromocodeDto | None:
+        stmt = (
+            select(Promocode)
+            .join(YearlyRewardGrant, YearlyRewardGrant.promocode_id == Promocode.id)
+            .where(YearlyRewardGrant.user_id == user_id, YearlyRewardGrant.campaign_year == year)
+        )
+        promo = await self.session.scalar(stmt)
+        return self._to_dto(promo) if promo else None
+
+    async def issue_yearly_reward(self, user_id: int, year: int, promocode_id: int) -> None:
+        # Match activation's lock order by locking the code before the user foreign key.
+        available_code = (
+            select(literal(user_id), literal(year), Promocode.id)
+            .where(
+                Promocode.id == promocode_id,
+                Promocode.is_active.is_(True),
+                Promocode.deleted_at.is_(None),
+            )
+            .with_for_update(read=True, key_share=True)
+        )
+        stmt = (
+            insert(YearlyRewardGrant)
+            .from_select(["user_id", "campaign_year", "promocode_id"], available_code)
+            .on_conflict_do_nothing(index_elements=["user_id", "campaign_year"])
+        )
+        await self.session.execute(stmt)
+
+    async def has_yearly_reward_grant(self, user_id: int, promocode_id: int) -> bool:
+        stmt = select(
+            exists().where(
+                YearlyRewardGrant.user_id == user_id,
+                YearlyRewardGrant.promocode_id == promocode_id,
+            )
+        )
+        return bool(await self.session.scalar(stmt))
 
     async def get_list(self, limit: int = 100, offset: int = 0) -> list[PromocodeDto]:
         stmt = (

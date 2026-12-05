@@ -65,6 +65,7 @@ from src.application.services.traffic import (
     get_subscription_traffic_reset_at,
 )
 from src.application.services.traffic_ranking import LifetimeTrafficRanking
+from src.application.services.yearly_rewards import YearlyRewardService
 from src.application.use_cases.plan.queries.match import MatchPlan, MatchPlanDto
 from src.application.use_cases.promocode.commands.activate import (
     ActivatePromocode,
@@ -96,6 +97,7 @@ from src.web.schemas import (
 from src.web.schemas.user_statistics import (
     ToBeVpnUserYearlyStatsData,
     ToBeVpnUserYearlyStatsResponse,
+    ToBeVpnYearlyReward,
 )
 
 
@@ -1346,11 +1348,13 @@ async def get_user_referrals(
 @router.get("/user/stats/yearly", response_model=ToBeVpnUserYearlyStatsResponse)
 @inject
 async def get_user_yearly_stats(
+    response: Response,
     auth: Annotated[DeviceAuthContext, Depends(get_device_auth_context)],
     user_dao: FromDishka[UserDao],
     statistics_dao: FromDishka[UserStatisticsDao],
     remnawave: FromDishka[Remnawave],
     traffic_ranking: FromDishka[LifetimeTrafficRanking],
+    yearly_rewards: FromDishka[YearlyRewardService],
     year: Annotated[
         int | None, Query(description="UTC calendar year from 2024 through the current year.")
     ] = None,
@@ -1392,6 +1396,8 @@ async def get_user_yearly_stats(
         if traffic_lifetime_bytes is not None
         else None
     )
+    reward = await yearly_rewards.get_reward(user, year, yearly, now)
+    response.headers["Cache-Control"] = "private, no-store"
 
     return ToBeVpnUserYearlyStatsResponse(
         data=ToBeVpnUserYearlyStatsData(
@@ -1402,6 +1408,7 @@ async def get_user_yearly_stats(
             days_since_registration=user.age_days,
             traffic_lifetime_bytes=traffic_lifetime_bytes,
             traffic_percentile=traffic_percentile,
+            reward=ToBeVpnYearlyReward(**asdict(reward)) if reward is not None else None,
         ),
     )
 
@@ -1768,6 +1775,7 @@ async def activate_promocode_for_device(
             "code": promo.code,
             "reward_type": promo.reward_type.value,
             "reward": promo.reward,
+            "reset_traffic": promo.reset_traffic,
             "plan_snapshot": _build_promocode_plan_snapshot(promo.plan_snapshot),
         },
     }

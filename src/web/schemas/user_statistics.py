@@ -1,9 +1,19 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from src.core.enums import Currency
+
+
+class ToBeVpnYearlyReward(BaseModel):
+    type: Literal["promocode"] = "promocode"
+    code: str
+    title: str
+    description: str
+    expires_at: datetime
+    claimed: bool
 
 
 class ToBeVpnUserYearlyStatsData(BaseModel):
@@ -35,6 +45,7 @@ class ToBeVpnUserYearlyStatsData(BaseModel):
             "(minimum 1%). Null when unavailable."
         ),
     )
+    reward: ToBeVpnYearlyReward | None = None
 
 
 class ToBeVpnUserYearlyStatsResponse(BaseModel):

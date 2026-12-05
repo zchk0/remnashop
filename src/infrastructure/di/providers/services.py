@@ -25,6 +25,7 @@ from src.application.services import (
     RemnaWebhookService,
 )
 from src.application.services.traffic_ranking import LifetimeTrafficRanking
+from src.application.services.yearly_rewards import YearlyRewardService
 from src.core.config import AppConfig
 from src.core.config.tobevpn import FcmServiceAccount
 from src.infrastructure.remnawave_v3.compat import PanelClient
@@ -66,6 +67,7 @@ class ServicesProvider(Provider):
     redirect = provide(source=RedirectImpl, provides=Redirect)
     pricing = provide(source=PricingService)
     lifetime_traffic_ranking = provide(source=LifetimeTrafficRanking)
+    yearly_rewards = provide(source=YearlyRewardService, scope=Scope.REQUEST)
     event_bus = provide(EventBusImpl)
     publisher = alias(source=EventBusImpl, provides=EventPublisher)
     subscriber = alias(source=EventBusImpl, provides=EventSubscriber)

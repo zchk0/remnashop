@@ -50,13 +50,16 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
 
         promo = await self.promocode_dao.get_by_code(code)
 
-        if not promo or not promo.is_active:
+        if not promo or not promo.is_active or promo.deleted_at is not None:
             logger.info(f"{actor.log} Promocode '{code}' not found or inactive")
             raise PromocodeNotFoundError(f"Promocode '{code}' not found")
 
         assert promo.id is not None
 
-        if promo.expires_at is not None and datetime_now() > promo.expires_at:
+        is_yearly_reward = promo.yearly_reward_key is not None
+        await self._check_yearly_reward_grant(user, promo)
+
+        if promo.expires_at is not None and datetime_now() >= promo.expires_at:
             logger.info(f"{actor.log} Promocode '{code}' expired")
             raise PromocodeExpiredError("Promocode has expired")
 
@@ -66,7 +69,7 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
                 logger.info(f"{actor.log} Promocode '{code}' max activations reached")
                 raise PromocodeNotAvailableError("Promocode activation limit reached")
 
-        if not promo.is_reusable:
+        if not promo.is_reusable or is_yearly_reward:
             existing = await self.promocode_dao.get_activation_by_user(promo.id, user.id)
             if existing:
                 logger.info(f"{actor.log} Promocode '{code}' already activated by user")
@@ -74,9 +77,14 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
 
         if promo.reward_type in SUBSCRIPTION_REQUIRED_REWARDS:
             current = await self.subscription_dao.get_current(user.id)
-            if current is None or not self._can_apply_to_subscription(
-                promo.reward_type,
-                current,
+            if (
+                current is None
+                or (is_yearly_reward and current.is_trial)
+                or not self._can_apply_to_subscription(
+                    promo.reward_type,
+                    current,
+                    reset_traffic=promo.reset_traffic,
+                )
             ):
                 logger.info(f"{actor.log} Promocode '{code}' requires an eligible subscription")
                 raise PromocodeNotAvailableError(
@@ -91,12 +99,23 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
         logger.info(f"{actor.log} Promocode '{code}' is valid for user")
         return promo
 
+    async def _check_yearly_reward_grant(self, user: UserDto, promo: PromocodeDto) -> None:
+        if promo.yearly_reward_key is not None and (
+            user.is_blocked
+            or not await self.promocode_dao.has_yearly_reward_grant(user.id, promo.id)
+        ):
+            raise PromocodeNotAvailableError("Yearly reward was not issued to this user")
+
     @staticmethod
     def _can_apply_to_subscription(
         reward_type: PromocodeRewardType,
         subscription: SubscriptionDto,
+        *,
+        reset_traffic: bool = False,
     ) -> bool:
         if reward_type == PromocodeRewardType.DURATION:
+            if subscription.status == SubscriptionStatus.LIMITED:
+                return reset_traffic
             return subscription.status in {
                 SubscriptionStatus.ACTIVE,
                 SubscriptionStatus.EXPIRED,

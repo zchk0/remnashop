@@ -277,6 +277,7 @@ btn-broadcast =
 btn-tobevpn-broadcast =
     .open = 🔔 TobeVPN
     .title = 🔔 ToBeVPN · { $title } · { $created_at }
+    .scheduled-title = 🕒 ToBeVPN · { $title } · { $created_at }
     .all = 👥 All installations
     .guests = Telegram not linked
     .telegram-linked = Telegram linked
@@ -292,8 +293,16 @@ btn-tobevpn-broadcast =
         [1] ☑️ Open year summary button
        *[0] ⬜ Open year summary button
     }
-    .publish = ✅ Publish to TobeVPN
-    .delete = 🗑️ Delete for everyone
+    .schedule = 🕒 Set send time
+    .clear-schedule = Clear schedule
+    .publish = { $has_schedule ->
+        [1] ✅ Schedule
+       *[0] ✅ Publish to TobeVPN
+    }
+    .delete = { $is_scheduled ->
+        [1] Cancel scheduled broadcast
+       *[0] 🗑️ Delete for everyone
+    }
 
 btn-goto =
     .subscription = 💳 Buy subscription
@@ -336,6 +345,10 @@ btn-promocodes =
     .reusable-toggle = 🔁 { $is_reusable ->
     [1] Repeat: yes
     *[0] Repeat: no
+    }
+    .reset-traffic-toggle = { $reset_traffic ->
+        [1] ☑️ Reset traffic
+       *[0] ⬜ Reset traffic
     }
 
 btn-access =

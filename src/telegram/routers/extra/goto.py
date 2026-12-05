@@ -302,6 +302,7 @@ async def on_goto_promocode(
                 "code": promo.code,
                 "reward_type": promo.reward_type.value,
                 "reward": promo.reward,
+                "reset_traffic": promo.reset_traffic,
             },
             "prefill_replace": will_replace,
         },

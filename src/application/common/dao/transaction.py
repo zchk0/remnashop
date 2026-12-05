@@ -17,6 +17,10 @@ class TransactionDao(Protocol):
 
     async def get_by_user(self, user_id: int) -> list[TransactionDto]: ...
 
+    async def has_paid_subscription(
+        self, user_id: int, subscription_id: int, plan_id: int, subscription_created_at: datetime
+    ) -> bool: ...
+
     async def get_all(self, limit: int = 100, offset: int = 0) -> list[TransactionDto]: ...
 
     async def list_valutix_order_refs(

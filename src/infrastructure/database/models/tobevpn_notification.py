@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import TypedDict
 from uuid import UUID
 
 from sqlalchemy import (
@@ -11,9 +12,19 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import BaseSql
+
+
+class ScheduledNotificationDelivery(TypedDict):
+    audience: str
+    plan_id: int | None
+    is_public: bool
+    guests_only: bool
+    telegram_linked_only: bool
+    queue_push: bool
 
 
 class ToBeVpnNotification(BaseSql):
@@ -31,6 +42,9 @@ class ToBeVpnNotification(BaseSql):
     action: Mapped[str | None] = mapped_column(String(16))
     is_public: Mapped[bool]
     guests_only: Mapped[bool] = mapped_column(server_default=false())
+    scheduled_delivery: Mapped[ScheduledNotificationDelivery | None] = mapped_column(
+        JSONB(none_as_null=True)
+    )
     published_at: Mapped[datetime] = mapped_column(index=True)
     expires_at: Mapped[datetime] = mapped_column(index=True)
 

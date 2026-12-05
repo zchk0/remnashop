@@ -21,7 +21,12 @@ async def send_tobevpn_pushes(
     uow: FromDishka[UnitOfWork],
     fcm: FromDishka[FcmClient],
 ) -> None:
-    if not config.tobevpn.is_enabled or fcm.account is None:
+    if not config.tobevpn.is_enabled:
+        return
+
+    await notifications.publish_due(limit=16)
+    await uow.commit()
+    if fcm.account is None:
         return
 
     deadline = time.monotonic() + 35

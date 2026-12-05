@@ -61,6 +61,7 @@ from .tobevpn import (
     tobevpn_delete,
     tobevpn_plan,
     tobevpn_published,
+    tobevpn_schedule,
     tobevpn_view,
 )
 
@@ -581,6 +582,7 @@ router = Dialog(
     tobevpn_plan,
     tobevpn_content,
     tobevpn_confirm,
+    tobevpn_schedule,
     tobevpn_published,
     tobevpn_view,
     tobevpn_delete,

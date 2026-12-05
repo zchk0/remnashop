@@ -1,4 +1,5 @@
 import html
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -20,6 +21,7 @@ from src.application.common.uow import UnitOfWork
 from src.core.config import AppConfig
 from src.core.constants import DATETIME_VIEW_FORMAT, USER_KEY
 from src.core.enums import BannerName, BroadcastAudience, ToBeVpnNotificationButton
+from src.core.utils.time import datetime_now, format_tobevpn_schedule, parse_tobevpn_schedule
 from src.infrastructure.database.dao.tobevpn_notification import (
     NotificationDraft,
     ToBeVpnNotificationDao,
@@ -117,6 +119,34 @@ async def toggle_action(
     draft["action"] = None if draft.get("action") == action else action
 
 
+@inject
+async def enter_schedule(
+    message: Message,
+    widget: MessageInput,
+    manager: DialogManager,
+    i18n: FromDishka[TranslatorRunner],
+) -> None:
+    try:
+        scheduled_at = parse_tobevpn_schedule(message.text or "")
+    except (ValueError, OverflowError):
+        manager.show_mode = ShowMode.NO_UPDATE
+        await message.answer(i18n.get("msg-tobevpn-broadcast-schedule-invalid"))
+        return
+    if scheduled_at <= datetime_now():
+        manager.show_mode = ShowMode.NO_UPDATE
+        await message.answer(i18n.get("msg-tobevpn-broadcast-schedule-past"))
+        return
+
+    manager.dialog_data["tobevpn"]["scheduled_at"] = scheduled_at.isoformat()
+    await manager.switch_to(DashboardBroadcast.TOBEVPN_PREVIEW, show_mode=ShowMode.DELETE_AND_SEND)
+
+
+async def clear_schedule(
+    callback: CallbackQuery, widget: DialogButton, manager: DialogManager
+) -> None:
+    manager.dialog_data["tobevpn"].pop("scheduled_at", None)
+
+
 async def tobevpn_preview(
     dialog_manager: DialogManager, config: AppConfig, **kwargs: Any
 ) -> dict[str, Any]:
@@ -124,6 +154,7 @@ async def tobevpn_preview(
     guests_only = draft.get("guests_only", False)
     telegram_linked_only = draft.get("telegram_linked_only", False)
     action = draft.get("action")
+    scheduled_at = draft.get("scheduled_at")
     return {
         "audience_type": TELEGRAM_LINKED_BUTTON if telegram_linked_only else draft["audience"],
         "is_public": draft["audience"] == BroadcastAudience.ALL
@@ -136,6 +167,10 @@ async def tobevpn_preview(
         "open_channel": action == ToBeVpnNotificationButton.CHANNEL,
         "open_year_summary": action == ToBeVpnNotificationButton.YEAR_SUMMARY,
         "fcm_enabled": config.tobevpn.fcm_service_account_json is not None,
+        "has_schedule": scheduled_at is not None,
+        "scheduled_at": (
+            format_tobevpn_schedule(datetime.fromisoformat(scheduled_at)) if scheduled_at else ""
+        ),
     }
 
 
@@ -151,15 +186,33 @@ async def tobevpn_view_getter(
         return {"publication_available": False}
 
     notification, read_count, recipient_count = publication
+    scheduled_delivery = notification.scheduled_delivery
+    audience_type = ""
+    if scheduled_delivery is not None:
+        audience_type = (
+            TELEGRAM_LINKED_BUTTON
+            if scheduled_delivery["telegram_linked_only"]
+            else scheduled_delivery["audience"]
+        )
     return {
         "publication_available": True,
         "can_delete": PermissionPolicy.has_permission(
             dialog_manager.middleware_data[USER_KEY], Permission.BROADCAST
         ),
         "notification_id": str(notification_id),
-        "published_at": notification.published_at.strftime(DATETIME_VIEW_FORMAT),
-        "is_public": notification.is_public,
-        "guests_only": notification.guests_only,
+        "is_scheduled": scheduled_delivery is not None,
+        "audience_type": audience_type,
+        "published_at": (
+            format_tobevpn_schedule(notification.published_at)
+            if scheduled_delivery is not None
+            else notification.published_at.strftime(DATETIME_VIEW_FORMAT)
+        ),
+        "is_public": (
+            scheduled_delivery["is_public"] if scheduled_delivery else notification.is_public
+        ),
+        "guests_only": (
+            scheduled_delivery["guests_only"] if scheduled_delivery else notification.guests_only
+        ),
         "read_count": read_count,
         "recipient_count": recipient_count,
         "title": html.escape(notification.title),
@@ -206,6 +259,11 @@ async def publish_tobevpn(
         await callback.answer(i18n.get("msg-tobevpn-broadcast-disabled"), show_alert=True)
         return
     values = manager.dialog_data["tobevpn"]
+    schedule = values.get("scheduled_at")
+    scheduled_at = datetime.fromisoformat(schedule) if schedule else None
+    if scheduled_at is not None and scheduled_at <= datetime_now():
+        await callback.answer(i18n.get("msg-tobevpn-broadcast-schedule-past"), show_alert=True)
+        return
     draft = NotificationDraft(
         id=UUID(values["id"]),
         title=values["title"],
@@ -215,11 +273,12 @@ async def publish_tobevpn(
         action=values.get("action"),
         guests_only=values.get("guests_only", False),
         telegram_linked_only=values.get("telegram_linked_only", False),
+        scheduled_at=scheduled_at,
     )
     queue_push = config.tobevpn.fcm_service_account_json is not None
     is_new = await notifications.publish(draft, queue_push=queue_push)
     await uow.commit()
-    if is_new and queue_push:
+    if is_new and queue_push and scheduled_at is None:
         await kick_push_worker()
     await manager.switch_to(DashboardBroadcast.TOBEVPN_PUBLISHED)
 
@@ -319,6 +378,17 @@ tobevpn_confirm = Window(
         id=ToBeVpnNotificationButton.YEAR_SUMMARY.value,
         on_click=toggle_action,
     ),
+    SwitchTo(
+        I18nFormat("btn-tobevpn-broadcast.schedule"),
+        id="schedule",
+        state=DashboardBroadcast.TOBEVPN_SCHEDULE,
+    ),
+    Button(
+        I18nFormat("btn-tobevpn-broadcast.clear-schedule"),
+        id="clear_schedule",
+        when="has_schedule",
+        on_click=clear_schedule,
+    ),
     Button(
         I18nFormat("btn-tobevpn-broadcast.publish"),
         id="publish",
@@ -331,11 +401,21 @@ tobevpn_confirm = Window(
     getter=tobevpn_preview,
 )
 
+tobevpn_schedule = Window(
+    I18nFormat("msg-tobevpn-broadcast-schedule"),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardBroadcast.TOBEVPN_PREVIEW),
+    MessageInput(enter_schedule, content_types=[ContentType.TEXT]),
+    IgnoreUpdate(),
+    state=DashboardBroadcast.TOBEVPN_SCHEDULE,
+)
+
 tobevpn_published = Window(
-    I18nFormat("msg-tobevpn-broadcast-published"),
+    I18nFormat("msg-tobevpn-broadcast-published", ~F["has_schedule"]),
+    I18nFormat("msg-tobevpn-broadcast-scheduled", F["has_schedule"]),
     SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardBroadcast.MAIN),
     IgnoreUpdate(),
     state=DashboardBroadcast.TOBEVPN_PUBLISHED,
+    getter=tobevpn_preview,
 )
 
 tobevpn_view = Window(
@@ -361,7 +441,12 @@ tobevpn_view = Window(
 )
 
 tobevpn_delete = Window(
-    I18nFormat("msg-tobevpn-broadcast-confirm-delete", F["publication_available"]),
+    I18nFormat(
+        "msg-tobevpn-broadcast-confirm-delete", F["publication_available"] & ~F["is_scheduled"]
+    ),
+    I18nFormat(
+        "msg-tobevpn-broadcast-confirm-cancel", F["publication_available"] & F["is_scheduled"]
+    ),
     I18nFormat("msg-tobevpn-broadcast-unavailable", ~F["publication_available"]),
     Select(
         I18nFormat("btn-common.confirm-delete"),

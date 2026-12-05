@@ -12,6 +12,7 @@ from src.application.common.dao import BroadcastDao, PlanDao, SettingsDao
 from src.application.dto import PlanDto
 from src.core.constants import DATETIME_VIEW_FORMAT, USER_KEY
 from src.core.enums import BroadcastStatus
+from src.core.utils.time import format_tobevpn_schedule
 from src.infrastructure.database.dao.tobevpn_notification import ToBeVpnNotificationDao
 from src.telegram.keyboards import CLOSE_BUTTON_ID, get_broadcast_buttons
 
@@ -201,18 +202,31 @@ async def list_getter(
             published_at,
             {
                 "id": f"{TOBEVPN_BROADCAST_ID_PREFIX}{notification_id}",
-                "label": "btn-tobevpn-broadcast.title",
+                "label": (
+                    "btn-tobevpn-broadcast.scheduled-title"
+                    if scheduled
+                    else "btn-tobevpn-broadcast.title"
+                ),
+                "is_scheduled": scheduled,
                 # Keep a title from being interpreted as custom emoji markup in the button.
                 "title": title.replace("<", "‹").replace(">", "›"),
             },
         )
-        for notification_id, title, published_at in await notifications.list_published()
+        for notification_id, title, published_at, scheduled in await notifications.list_published()
     )
     entries.sort(key=itemgetter(0), reverse=True)
 
     return {
         "broadcasts": [
-            {**entry, "created_at": date.strftime(DATETIME_VIEW_FORMAT)} for date, entry in entries
+            {
+                **entry,
+                "created_at": (
+                    format_tobevpn_schedule(date)
+                    if entry.get("is_scheduled")
+                    else date.strftime(DATETIME_VIEW_FORMAT)
+                ),
+            }
+            for date, entry in entries
         ]
     }
 

@@ -10,6 +10,7 @@ from aiogram_dialog import ShowMode
 from fastapi import HTTPException, Response
 from pydantic import SecretStr
 from sqlalchemy import create_engine
+from sqlalchemy.dialects import postgresql
 
 from src.application.common import Notifier, TranslatorRunner
 from src.application.common.dao import BroadcastDao
@@ -20,6 +21,7 @@ from src.core.config import AppConfig
 from src.core.config.tobevpn import FcmServiceAccount
 from src.core.constants import ASSETS_DIR, CONFIG_KEY, CONTAINER_KEY, USER_KEY
 from src.core.enums import BroadcastAudience, BroadcastStatus, Role
+from src.core.utils.time import parse_tobevpn_schedule
 from src.infrastructure.database.dao.tobevpn_notification import (
     NotificationDraft,
     NotificationReader,
@@ -35,6 +37,7 @@ from src.telegram.routers.dashboard.broadcast.tobevpn import (
     GUESTS_ONLY_BUTTON,
     TELEGRAM_LINKED_BUTTON,
     enter_content,
+    enter_schedule,
     publish_tobevpn,
     select_audience,
     tobevpn_audience,
@@ -165,7 +168,19 @@ async def test_publishing_broadcast_saves_audience_and_action(
     assert manager.switch_to.await_args.args == (DashboardBroadcast.TOBEVPN_PUBLISHED,)
 
 
-async def test_linked_telegram_broadcast_targets_linked_accounts_and_verified_android_sessions():
+@pytest.mark.parametrize("scheduled", [False, True])
+async def test_linked_telegram_broadcast_targets_linked_accounts_and_verified_android_sessions(
+    scheduled, monkeypatch
+):
+    now = datetime(2026, 12, 5, tzinfo=UTC)
+    send_at = datetime(2027, 1, 1, 3, tzinfo=UTC)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr("src.infrastructure.database.dao.tobevpn_notification.datetime", Clock)
     draft = NotificationDraft(
         id=uuid4(),
         title="Title",
@@ -174,10 +189,34 @@ async def test_linked_telegram_broadcast_targets_linked_accounts_and_verified_an
         plan_id=None,
         action="year_summary",
         telegram_linked_only=True,
+        scheduled_at=send_at if scheduled else None,
     )
     session = SimpleNamespace(scalar=AsyncMock(return_value=draft.id), execute=AsyncMock())
-    assert await ToBeVpnNotificationDao(session).publish(draft, queue_push=True)
-    assert session.scalar.await_args.args[0].compile().params["is_public"] is False
+    dao = ToBeVpnNotificationDao(session)
+    assert await dao.publish(draft, queue_push=True)
+    values = session.scalar.await_args.args[0].compile().params
+    assert values["is_public"] is False
+    if scheduled:
+        session.execute.assert_not_awaited()
+        assert values["published_at"] == send_at
+        notification = SimpleNamespace(**values)
+        session.scalars = AsyncMock(return_value=[])
+        await dao.publish_due(limit=16)
+        session.execute.assert_not_awaited()
+        due = session.scalars.await_args.args[0].compile(dialect=postgresql.dialect())
+        assert "published_at <=" in str(due)
+        assert "FOR UPDATE SKIP LOCKED" in str(due)
+        assert now in due.params.values()
+
+        now = send_at
+        session.scalars.return_value = [notification]
+        await dao.publish_due(limit=16)
+        assert notification.scheduled_delivery is None
+        assert notification.published_at == send_at
+
+    visible = str(dao._visible(NotificationReader(key="u:1", user_id=1, is_guest=False)))
+    assert "scheduled_delivery IS NULL" in visible
+    assert "published_at <= now()" in visible
 
     with create_engine("sqlite://").begin() as connection:
         for statement in (
@@ -214,6 +253,78 @@ async def test_linked_telegram_broadcast_targets_linked_accounts_and_verified_an
         assert list(pushes) == ["phone"]
 
 
+def test_tobevpn_schedule_uses_novosibirsk_time_or_the_explicit_offset():
+    assert parse_tobevpn_schedule("01.01.2027 10:00") == datetime(2027, 1, 1, 3, tzinfo=UTC)
+    assert parse_tobevpn_schedule("01.01.2027 10:00 +03:00") == datetime(2027, 1, 1, 7, tzinfo=UTC)
+
+
+async def test_scheduling_broadcast_shows_the_time_and_waits_for_the_worker(monkeypatch):
+    kick_worker = AsyncMock()
+    monkeypatch.setattr(
+        "src.telegram.routers.dashboard.broadcast.tobevpn.kick_push_worker", kick_worker
+    )
+    monkeypatch.setattr(
+        "src.telegram.routers.dashboard.broadcast.tobevpn.datetime_now",
+        lambda: datetime(2026, 12, 5, tzinfo=UTC),
+    )
+    config = SimpleNamespace(
+        tobevpn=SimpleNamespace(is_enabled=True, fcm_service_account_json=SecretStr("test"))
+    )
+    translator = SimpleNamespace(get=lambda key, **kwargs: key)
+    notifications = SimpleNamespace(publish=AsyncMock(return_value=True))
+    uow = SimpleNamespace(commit=AsyncMock())
+    dependencies = {
+        AppConfig: config,
+        TranslatorRunner: translator,
+        ToBeVpnNotificationDao: notifications,
+        UnitOfWork: uow,
+    }
+    manager = SimpleNamespace(
+        dialog_data={"tobevpn": {"id": str(uuid4()), "title": "Title", "body": "Body"}},
+        switch_to=AsyncMock(),
+        is_preview=lambda: False,
+        middleware_data={
+            USER_KEY: UserDto(id=1, telegram_id=1, name="Admin", role=Role.OWNER),
+            CONFIG_KEY: config,
+            CONTAINER_KEY: SimpleNamespace(
+                get=AsyncMock(side_effect=lambda dependency, **kwargs: dependencies[dependency])
+            ),
+        },
+    )
+    manager.middleware_data["dialog_manager"] = manager
+    await select_audience(None, tobevpn_audience.keyboard.find(TELEGRAM_LINKED_BUTTON), manager)
+    manager.switch_to.reset_mock()
+    message = SimpleNamespace(text="32.12.2026 10:00", answer=AsyncMock())
+    await enter_schedule(message, None, manager)
+    message.answer.assert_awaited_once_with("msg-tobevpn-broadcast-schedule-invalid")
+    message.answer.reset_mock()
+    message.text = "04.12.2026 10:00"
+    await enter_schedule(message, None, manager)
+    message.answer.assert_awaited_once_with("msg-tobevpn-broadcast-schedule-past")
+    manager.switch_to.assert_not_awaited()
+
+    message.text = "01.01.2027 10:00"
+    await enter_schedule(message, None, manager)
+    manager.switch_to.assert_awaited_once_with(
+        DashboardBroadcast.TOBEVPN_PREVIEW, show_mode=ShowMode.DELETE_AND_SEND
+    )
+    dialog = SimpleNamespace(load_data=AsyncMock(return_value={}))
+    preview = await tobevpn_confirm.load_data(dialog, manager)
+    assert preview["has_schedule"] is True
+    assert preview["scheduled_at"] == "01.01.2027 10:00 UTC+07:00"
+    buttons = await tobevpn_confirm.keyboard.render_keyboard(preview, manager)
+    assert any(button.callback_data == "clear_schedule" for row in buttons for button in row)
+
+    await publish_tobevpn(None, None, manager)
+    draft = notifications.publish.await_args.args[0]
+    assert draft.telegram_linked_only is True
+    assert draft.scheduled_at == datetime(2027, 1, 1, 3, tzinfo=UTC)
+    assert notifications.publish.await_args.kwargs == {"queue_push": True}
+    uow.commit.assert_awaited_once()
+    kick_worker.assert_not_awaited()
+    assert manager.switch_to.await_args.args == (DashboardBroadcast.TOBEVPN_PUBLISHED,)
+
+
 @pytest.mark.parametrize(
     ("button", "action"),
     [(None, None), ("plans", "plans"), ("channel", "url"), ("year_summary", "year_summary")],
@@ -240,18 +351,32 @@ async def test_notification_details_use_a_generic_url_action_for_external_button
         assert "action_label" not in result["data"]
 
 
-async def test_broadcast_history_opens_tobevpn_and_telegram_entries():
+@pytest.mark.parametrize("scheduled", [False, True])
+async def test_broadcast_history_opens_tobevpn_and_telegram_entries(scheduled):
     now = datetime.now(UTC)
+    published_at = now + timedelta(days=1) if scheduled else now
     publication_id, task_id = uuid4(), uuid4()
     publication = SimpleNamespace(
         title="Title <test>",
         body="Body & details",
-        published_at=now,
+        published_at=published_at,
         is_public=False,
         guests_only=False,
+        scheduled_delivery=(
+            {
+                "audience": BroadcastAudience.ALL.value,
+                "is_public": True,
+                "guests_only": False,
+                "telegram_linked_only": False,
+            }
+            if scheduled
+            else None
+        ),
     )
     notifications = SimpleNamespace(
-        list_published=AsyncMock(return_value=[(publication_id, publication.title, now)]),
+        list_published=AsyncMock(
+            return_value=[(publication_id, publication.title, published_at, scheduled)]
+        ),
         get_publication=AsyncMock(return_value=(publication, 2, 3)),
     )
     telegram = SimpleNamespace(get_all=AsyncMock(return_value=[]))
@@ -288,7 +413,7 @@ async def test_broadcast_history_opens_tobevpn_and_telegram_entries():
     assert picker is not None
     buttons = [button for row in await picker.render_keyboard(data, manager) for button in row]
     assert [button.text for button in buttons] == [
-        "btn-tobevpn-broadcast.title",
+        "btn-tobevpn-broadcast.scheduled-title" if scheduled else "btn-tobevpn-broadcast.title",
         "btn-broadcast.title",
     ]
     await broadcast_list.process_callback(
@@ -297,6 +422,8 @@ async def test_broadcast_history_opens_tobevpn_and_telegram_entries():
     manager.switch_to.assert_awaited_with(state=DashboardBroadcast.TOBEVPN_VIEW)
     view = await tobevpn_view.load_data(dialog, manager)
     notifications.get_publication.assert_awaited_once_with(publication_id)
+    assert view["is_scheduled"] is scheduled
+    assert view["is_public"] is scheduled
     assert view["read_count"] == 2
     assert view["recipient_count"] == 3
     assert view["title"] == "Title &lt;test&gt;"
@@ -324,6 +451,7 @@ async def test_tobevpn_delete_confirms_the_selected_publication_and_checks_permi
         published_at=datetime.now(UTC),
         is_public=True,
         guests_only=False,
+        scheduled_delivery=None,
     )
     notifications = SimpleNamespace(
         get_publication=AsyncMock(return_value=(publication, 0, 0)),
