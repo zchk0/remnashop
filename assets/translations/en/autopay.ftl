@@ -38,6 +38,10 @@ msg-autopay-confirm =
 
     • Plan: <b>{ $ap_plan_name }</b>
     • Recurring payment: <b>{ $ap_amount } ₽</b>
+    { $ap_markup ->
+        [0] { empty }
+       *[charged] Each charge includes a markup of { $ap_markup } ₽.
+    }
     • Billing period: <b>{ $ap_period }</b>
 
     Once account linking is confirmed, Platega will automatically charge this amount each billing period. The first charge may occur immediately; the paid period will be added to the remaining time on the same plan.

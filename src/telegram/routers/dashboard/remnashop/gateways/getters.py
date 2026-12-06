@@ -7,7 +7,6 @@ from dishka.integrations.aiogram_dialog import inject
 from src.application.common.dao import PaymentGatewayDao, SettingsDao
 from src.application.dto import PaymentGatewayDto
 from src.core.config import AppConfig
-from src.core.constants import DEFAULT_FLIPPAY_PAYMENT_TIMEOUT_MINUTES
 from src.core.enums import Currency, PaymentGatewayType
 
 
@@ -15,6 +14,7 @@ from src.core.enums import Currency, PaymentGatewayType
 async def gateways_getter(
     dialog_manager: DialogManager,
     payment_gateway_dao: FromDishka[PaymentGatewayDao],
+    settings_dao: FromDishka[SettingsDao],
     **kwargs: Any,
 ) -> dict[str, Any]:
     gateways: list[PaymentGatewayDto] = await payment_gateway_dao.get_all(sorted=False)
@@ -28,8 +28,10 @@ async def gateways_getter(
         for gateway in gateways
     ]
 
+    settings = (await settings_dao.get_fresh()).extra
     return {
         "gateways": formatted_gateways,
+        "payment_markups_enabled": int(settings.payment_markups_enabled),
     }
 
 
@@ -52,9 +54,8 @@ async def gateway_getter(
     settings = gateway.settings.as_list
     display_name_field = [s for s in settings if s["field"] == "display_name"]
     other_settings = [s for s in settings if s["field"] not in {"display_name", "autopay_enabled"}]
-    is_flippay = gateway.type == PaymentGatewayType.FLIPPAY
     is_rivara = gateway.type == PaymentGatewayType.RIVARAPAY
-    if is_flippay or is_rivara:
+    if is_rivara:
         display_name_field = []
         other_settings = [
             s for s in other_settings if s["field"] not in {"methods", "payment_method"}
@@ -66,7 +67,6 @@ async def gateway_getter(
         "is_active": gateway.is_active,
         "display_name_field": display_name_field,
         "settings": other_settings,
-        "is_flippay": is_flippay,
         "is_rivara": is_rivara,
         "has_autopay": gateway.type in {PaymentGatewayType.PLATEGA, PaymentGatewayType.YOOKASSA},
         "autopay_enabled": getattr(gateway.settings, "autopay_enabled", False),
@@ -96,9 +96,6 @@ async def field_getter(
         "gateway_type": gateway.type,
         "field": selected_field,
         "is_empty": getattr(gateway.settings, selected_field, None) is None,
-        "payment_timeout_minutes": getattr(
-            gateway.settings, "payment_timeout_minutes", DEFAULT_FLIPPAY_PAYMENT_TIMEOUT_MINUTES
-        ),
     }
 
 

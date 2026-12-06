@@ -1255,6 +1255,10 @@ yookassa-method = { $method ->
 
 msg-yookassa-autopay-consent =
     После первой оплаты ЮKassa сохранит способ оплаты. При окончании подписки будем списывать { $price } { $currency } за каждый следующий период в { $days } дн.
+    { $markup ->
+        [0] { empty }
+       *[charged] В сумму каждого платежа входит наценка { $markup } { $currency }.
+    }
 
     Отключить списания можно в меню подписки в разделе «Автопродление ЮKassa».
 
@@ -1271,6 +1275,20 @@ msg-user-order-issued = Подписку выдал оператор <code>{ $is
 msg-user-refund-order = Подтвердите полный возврат { $final_amount } { $currency } по заказу <code>{ $payment_id }</code>.
 
 msg-gateways-main = <b>🌐 Платежные системы</b>
+msg-gateways-recommended = Выберите один способ. Он будет показан первым, когда доступен покупателю.
+msg-gateways-markups =
+    <b>Наценки · { gateway-type }</b>
+
+    <pre>{ $markups }</pre>
+
+    { $is_yookassa ->
+        [1] Отправьте каждое правило отдельной строкой, например <code>default=5</code> или <code>bank_card=2.5</code>. <code>default</code> относится к общей кнопке ЮKassa. Коды методов — <code>sbp</code>, <code>bank_card</code>, <code>sberbank</code>, <code>tinkoff_bank</code>, <code>alfa_pay</code>, <code>yoo_money</code>.
+       *[0] Отправьте процент наценки на шлюз, например <code>2.5</code>.
+    }
+
+    Новые значения заменят текущие. Отправьте <code>0</code>, чтобы удалить наценки этого шлюза.
+
+msg-subscription-payment-markup = В итоговую сумму входит наценка { $payment_markup } { $currency }.
 msg-gateways-settings = <b>🌐 Конфигурация { gateway-type }</b>
 msg-gateways-default-currency = <b>💸 Валюта по умолчанию</b>
 msg-gateways-placement = <b>🔢 Изменить позиционирование</b>
@@ -1287,52 +1305,9 @@ msg-gateways-field =
         [access_token] токена API ЮMoney для сверки операций
         [web_shop_id] ID магазина ЮKassa для веб-оплаты
         [web_api_key] ключа магазина ЮKassa для веб-оплаты
-        [payment_timeout_minutes] времени ожидания оплаты в минутах (целое число больше нуля)
        *[other] { $field }
     }.
 
-    { $field ->
-        [payment_timeout_minutes] Текущее значение: { $payment_timeout_minutes } мин.
-            Значение по умолчанию: 60 мин. По истечении срока ожидающая оплата отменяется при очередной проверке.
-            Срок действия платёжной ссылки задаёт FlipPay.
-       *[other] { empty }
-    }
-
-msg-flippay-methods =
-    <b>💳 Методы оплаты FlipPay</b>
-
-    Выберите метод, чтобы изменить название для покупателя или включить его отдельно.
-    🟢 Включён · 🔴 Выключен · ⚪ Недоступен в кассе
-
-    «Обновить из FlipPay» загружает методы вашей кассы. Новые методы появляются выключенными; ваши названия и переключатели сохраняются.
-    { $methods_loaded ->
-        [0] Список ещё не загружен. Пока используется ранее настроенный метод.
-       *[other] { empty }
-    }
-
-msg-flippay-method =
-    <b>💳 Метод оплаты FlipPay</b>
-
-    Метод: { $method_name }
-    Название для покупателя: { $method_title }
-    Минимальная сумма: { $minimum } ₽
-    ID: <code>{ $method_id }</code> · Код: <code>{ $method_code }</code>
-    { $available ->
-        [1] { $enabled ->
-            [1] 🟢 Включён
-           *[other] 🔴 Выключен
-            }
-       *[other] ⚪ Недоступен в кассе. Обновите список после подключения метода в FlipPay.
-    }
-
-    Выключение скрывает метод для новых покупок. Уже созданные платежи продолжают обрабатываться.
-
-msg-flippay-method-name =
-    <b>🏷️ Название способа оплаты</b>
-
-    Метод: { $method_name }
-    Текущее название: { $method_title }
-    Отправьте новое название для покупателя. «Сбросить» вернёт название из FlipPay.
 
 msg-rivara-methods =
     <b>💳 Методы оплаты Rivara Pay</b>

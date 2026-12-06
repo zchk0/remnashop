@@ -34,7 +34,10 @@ from src.application.dto import (
 )
 from src.application.dto.payment_gateway import RivaraGatewaySettingsDto
 from src.application.dto.plan import PlanDurationDto, PlanPriceDto
+from src.application.dto.settings import ExtraSettingsDto, SettingsDto
 from src.application.dto.user import TelegramUserDto, UserDto
+from src.application.services import PricingService
+from src.application.services.checkout import checkout_options
 from src.application.use_cases.gateways.commands.payment import (
     CreateDefaultPaymentGateway,
     CreatePayment,
@@ -330,6 +333,14 @@ def create_service(instance, transactions, cls=CreatePayment):
         SimpleNamespace(system=AsyncMock(return_value=instance)),
         SimpleNamespace(
             get_translator_by_locale=lambda _: SimpleNamespace(get=lambda *a, **kw: "Тариф")
+        ),
+        **(
+            {
+                "settings_dao": SimpleNamespace(get_fresh=AsyncMock(return_value=SettingsDto())),
+                "pricing_service": PricingService(),
+            }
+            if cls is CreatePayment
+            else {}
         ),
     )
 
@@ -699,11 +710,21 @@ async def test_checkout_buttons_cache_confirmation_and_stale_method(gateway):
     pricing = SimpleNamespace(
         calculate=lambda *a, **kw: money(),
         calculate_for_duration=lambda *a, **kw: money(),
+        apply_payment_markup=PricingService().apply_payment_markup,
         get_effective_discount=lambda _: 0,
         is_largest_discount_personal=lambda _: False,
     )
     data = await payment_method_getter.__dishka_orig_func__(
-        manager, user, retort, i18n, None, None, dao, None, pricing
+        manager,
+        user,
+        retort,
+        i18n,
+        None,
+        None,
+        dao,
+        SimpleNamespace(get_fresh=AsyncMock(return_value=SettingsDto())),
+        None,
+        pricing,
     )
     keyboard = await checkout_window.find(f"{PAYMENT_PREFIX}select_payment_method").render_keyboard(
         data, manager
@@ -717,7 +738,9 @@ async def test_checkout_buttons_cache_confirmation_and_stale_method(gateway):
     add_intent_id(keyboard, "12345678")
     assert all(len(button.callback_data.encode()) <= 64 for row in keyboard for button in row)
     create = AsyncMock(
-        side_effect=lambda *a: SimpleNamespace(id=uuid4(), url="https://pay.rivarapay.io/test")
+        side_effect=lambda *a: SimpleNamespace(
+            id=uuid4(), url="https://pay.rivarapay.io/test", pricing=None
+        )
     )
     notifier = SimpleNamespace(notify_user=AsyncMock())
     select = on_payment_method_select.__dishka_orig_func__
@@ -737,9 +760,11 @@ async def test_checkout_buttons_cache_confirmation_and_stale_method(gateway):
     await select(None, None, manager, "RIVARAPAY:SBP", retort, dao, notifier, pricing, create)
     assert create.await_count == 4
     notifier.notify_user.assert_awaited_once()
-    assert _get_payment_options(i18n, instance.data, money()) == [
-        ("RIVARAPAY:ALL", "Rivara Pay — все способы")
-    ]
+    options = checkout_options(instance.data, money(), ExtraSettingsDto(), PricingService())
+    assert [
+        (row["option_id"], row["gateway_title"])
+        for row in _get_payment_options(i18n, instance.data, options)
+    ] == [("RIVARAPAY:ALL", "Rivara Pay — все способы")]
 
 
 async def test_admin_keyboard_and_translations(gateway):
@@ -799,7 +824,7 @@ async def test_web_purchase_passes_selected_method_and_account_email(gateway, me
         user=user,
         subscription_dao=SimpleNamespace(get_current=AsyncMock(return_value=None)),
         payment_gateway_dao=SimpleNamespace(get_by_type=AsyncMock(return_value=instance.data)),
-        pricing_service=SimpleNamespace(calculate=lambda *a, **kw: money()),
+        pricing_service=PricingService(),
         get_available_plans=SimpleNamespace(system=AsyncMock(return_value=[plan])),
         create_payment=create_service(instance, transactions),
         process_payment=AsyncMock(),

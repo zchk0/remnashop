@@ -106,7 +106,6 @@ class PaymentHarness:
         self.sweep = CancelOldTransactions(
             self.process.uow,
             self.dao,
-            SimpleNamespace(get_by_type=AsyncMock(return_value=None)),
             self.provider,
             self.process,
         )

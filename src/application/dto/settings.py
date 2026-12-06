@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Optional
 
 from aiogram.enums import ButtonStyle
@@ -10,6 +11,7 @@ from src.core.enums import (
     ButtonType,
     Currency,
     MediaType,
+    PaymentGatewayType,
     ReferralAccrualStrategy,
     ReferralLevel,
     ReferralRewardStrategy,
@@ -221,6 +223,12 @@ class ResetFeatureSettingsDto(TrackableMixin):
     cooldown_hours: int = 0
 
 
+@dataclass(frozen=True, kw_only=True)
+class RecommendedPaymentDto:
+    gateway_type: PaymentGatewayType
+    method_id: str | None = None
+
+
 @dataclass(kw_only=True)
 class ExtraSettingsDto(TrackableMixin):
     device_single_reset: ResetFeatureSettingsDto = field(default_factory=ResetFeatureSettingsDto)
@@ -229,6 +237,17 @@ class ExtraSettingsDto(TrackableMixin):
     referral_reset: ResetFeatureSettingsDto = field(default_factory=ResetFeatureSettingsDto)
     trial_channel_guard: bool = False
     mini_app_reserve: bool = False
+    recommended_payment: RecommendedPaymentDto | None = None
+    payment_markups_enabled: bool = False
+    payment_markups: dict[PaymentGatewayType, dict[str, Decimal]] = field(default_factory=dict)
+
+    def payment_markup_for(
+        self, gateway_type: PaymentGatewayType, method_id: int | str | None = None
+    ) -> Decimal:
+        if not self.payment_markups_enabled:
+            return Decimal(0)
+        key = str(method_id) if gateway_type == PaymentGatewayType.YOOKASSA and method_id else ""
+        return self.payment_markups.get(gateway_type, {}).get(key, Decimal(0))
 
 
 @dataclass(kw_only=True)

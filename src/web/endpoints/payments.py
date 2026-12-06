@@ -17,7 +17,7 @@ from src.core.config import AppConfig
 from src.core.constants import API_V1, PAYMENTS_WEBHOOK_PATH
 from src.core.enums import PaymentGatewayType, TransactionStatus
 from src.core.exceptions import GatewayNotConfiguredError
-from src.infrastructure.payment_gateways import FlippayGateway, PlategaGateway, RivaraGateway
+from src.infrastructure.payment_gateways import PlategaGateway, RivaraGateway
 from src.infrastructure.payment_gateways.base import BasePaymentGateway
 from src.infrastructure.services.platega_autopay import PlategaAutopayService
 from src.infrastructure.taskiq.tasks.payments import (
@@ -46,7 +46,7 @@ async def _handle_gateway_webhook(
     uow: UnitOfWork,
 ) -> Optional[tuple[UUID, TransactionStatus]]:
     result = await gateway.handle_webhook(request)
-    if isinstance(gateway, (FlippayGateway, RivaraGateway)) and result is not None:
+    if isinstance(gateway, RivaraGateway) and result is not None:
         async with uow:
             transaction = await transaction_dao.get_by_payment_id(result[0])
             if transaction is None:
@@ -62,7 +62,7 @@ async def _build_error_response(
     gateway_type: str,
     error: Exception,
 ) -> Response:
-    if isinstance(gateway, (FlippayGateway, RivaraGateway)):
+    if isinstance(gateway, RivaraGateway):
         code = (
             status.HTTP_400_BAD_REQUEST
             if isinstance(error, ValueError)

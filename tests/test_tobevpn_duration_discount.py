@@ -7,14 +7,17 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.application.common import BotService
-from src.application.common.dao import PaymentGatewayDao, SubscriptionDao, UserDao
+from src.application.common.dao import PaymentGatewayDao, SettingsDao, SubscriptionDao, UserDao
 from src.application.dto import (
     PaymentGatewayDto,
     PlanDto,
     PlanDurationDto,
     PlanPriceDto,
+    SettingsDto,
     TelegramUserDto,
 )
+from src.application.dto.payment_gateway import YooKassaGatewaySettingsDto
+from src.application.dto.settings import ExtraSettingsDto, RecommendedPaymentDto
 from src.application.services import PricingService
 from src.application.use_cases.plan.queries.match import MatchPlan
 from src.application.use_cases.user.queries.plans import GetAvailablePlans
@@ -77,6 +80,7 @@ def test_purchase_api_exposes_combined_discount_per_currency(
         MatchPlan: SimpleNamespace(system=AsyncMock(return_value=None)),
         BotService: SimpleNamespace(get_purchase_url=AsyncMock(return_value="https://t.me/test")),
         PricingService: pricing,
+        SettingsDao: SimpleNamespace(get_fresh=AsyncMock(return_value=SettingsDto())),
     }
 
     class FakeContainer:
@@ -153,3 +157,40 @@ async def test_rounding_payable_amount_does_not_inflate_api_discount(currency: C
     assert method["final_amount"] == "12"
     assert method["discount_percent"] == 15
     assert offer["prices"][0]["discount_percent"] == 0
+
+
+@pytest.mark.parametrize("channel", ["telegram", "web"])
+async def test_tobevpn_offer_only_recommends_methods_available_in_bot(channel):
+    kind = PaymentGatewayType.YOOKASSA
+    duration = PlanDurationDto(
+        days=30, prices=[PlanPriceDto(currency=Currency.RUB, price=Decimal(100))]
+    )
+    offer = await _build_duration_data(
+        plan=PlanDto(id=10, durations=[duration]),
+        duration=duration,
+        user=TelegramUserDto(id=1, telegram_id=123, name="User"),
+        gateways=[
+            PaymentGatewayDto(type=PaymentGatewayType.PLATEGA, currency=Currency.RUB),
+            PaymentGatewayDto(
+                type=kind,
+                currency=Currency.RUB,
+                settings=YooKassaGatewaySettingsDto(channel=channel, method_order="sbp,bank_card"),
+            ),
+        ],
+        pricing_service=PricingService(),
+        bot_service=SimpleNamespace(get_purchase_url=AsyncMock(return_value="https://t.me/test")),
+        checkout=ExtraSettingsDto(
+            payment_markups_enabled=True,
+            payment_markups={kind: {"bank_card": Decimal(10)}},
+            recommended_payment=RecommendedPaymentDto(gateway_type=kind, method_id="bank_card"),
+        ),
+    )
+    methods = offer["payment_methods"]
+    if channel == "web":
+        assert [method["gateway_type"] for method in methods] == [PaymentGatewayType.PLATEGA]
+        assert not methods[0]["is_recommended"]
+    else:
+        assert [method["gateway_type"] for method in methods] == [kind, PaymentGatewayType.PLATEGA]
+        card = methods[0]["options"][0]
+        assert card["payment_method"] == "bank_card" and card["is_recommended"]
+        assert card["plan_amount"] == "100" and card["final_amount"] == "110"

@@ -9,7 +9,7 @@ from dishka.integrations.aiogram_dialog import inject
 from httpx import HTTPError
 
 from src.application.common import Notifier
-from src.application.common.dao import PaymentGatewayDao, TransactionDao
+from src.application.common.dao import PaymentGatewayDao, SettingsDao, TransactionDao
 from src.application.dto import PaymentResultDto, PlanDto, PlanSnapshotDto, TelegramUserDto
 from src.application.dto.payment_gateway import YooKassaGatewaySettingsDto
 from src.application.services import PricingService
@@ -28,6 +28,7 @@ async def on_yookassa_autopay_consent(
     manager: DialogManager,
     retort: FromDishka[Retort],
     gateway_dao: FromDishka[PaymentGatewayDao],
+    settings_dao: FromDishka[SettingsDao],
     pricing: FromDishka[PricingService],
     create_payment: FromDishka[CreatePayment],
     autopay: FromDishka[YooKassaAutopayService],
@@ -55,7 +56,17 @@ async def on_yookassa_autopay_consent(
         return
     snapshot = PlanSnapshotDto.from_plan(plan, days)
     price = pricing.calculate_for_duration(user, duration, gateway.currency)
-    if price.is_free or (str(price.final_amount), days, gateway.currency.value) != tuple(quote):
+    settings = (await settings_dao.get_fresh()).extra
+    final_price = pricing.apply_payment_markup(
+        price, gateway.currency, settings.payment_markup_for(gateway_type, "bank_card")
+    )
+    confirmed_quote = (
+        str(final_price.final_amount),
+        days,
+        gateway.currency.value,
+        str(final_price.method_markup_percent),
+    )
+    if price.is_free or confirmed_quote != tuple(quote):
         await notifier.notify_user(user, i18n_key="ntf-yookassa-autopay-unavailable")
         await manager.switch_to(Subscription.PAYMENT_METHOD)
         return
@@ -70,6 +81,7 @@ async def on_yookassa_autopay_consent(
                 purchase_type=purchase_type,
                 gateway_type=gateway_type,
                 save_payment_method=True,
+                expected_final_amount=final_price.final_amount,
             ),
         )
 
@@ -85,7 +97,7 @@ async def on_yookassa_autopay_consent(
         only_single_payment_method=False,
         payment_id=str(result.id),
         payment_url=result.url,
-        final_pricing=retort.dump(price),
+        final_pricing=retort.dump(result.pricing or final_price),
     )
     await manager.switch_to(Subscription.CONFIRM)
 

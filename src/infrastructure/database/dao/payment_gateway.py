@@ -41,6 +41,8 @@ class PaymentGatewayDaoImpl(PaymentGatewayDao, BaseDaoImpl):
         )
 
     async def create(self, gateway: PaymentGatewayDto) -> PaymentGatewayDto:
+        if gateway.type.is_retired:
+            raise ValueError(f"Gateway '{gateway.type}' has been retired")
         stmt = select(func.max(PaymentGateway.order_index))
         max_index = await self.session.scalar(stmt) or 0
 
@@ -56,7 +58,9 @@ class PaymentGatewayDaoImpl(PaymentGatewayDao, BaseDaoImpl):
         return self._convert_to_dto(db_gateway)
 
     async def get_by_id(self, gateway_id: int) -> Optional[PaymentGatewayDto]:
-        stmt = select(PaymentGateway).where(PaymentGateway.id == gateway_id)
+        stmt = select(PaymentGateway).where(
+            PaymentGateway.id == gateway_id, PaymentGateway.type != PaymentGatewayType.FLIPPAY
+        )
         db_gateway = await self.session.scalar(stmt)
 
         if db_gateway:
@@ -67,6 +71,8 @@ class PaymentGatewayDaoImpl(PaymentGatewayDao, BaseDaoImpl):
         return None
 
     async def get_by_type(self, gateway_type: PaymentGatewayType) -> Optional[PaymentGatewayDto]:
+        if gateway_type.is_retired:
+            return None
         stmt = select(PaymentGateway).where(PaymentGateway.type == gateway_type)
         db_gateway = await self.session.scalar(stmt)
 
@@ -80,8 +86,11 @@ class PaymentGatewayDaoImpl(PaymentGatewayDao, BaseDaoImpl):
     async def get_active(self) -> list[PaymentGatewayDto]:
         stmt = (
             select(PaymentGateway)
-            .where(PaymentGateway.is_active.is_(True))
-            .order_by(PaymentGateway.order_index.asc())
+            .where(
+                PaymentGateway.is_active.is_(True),
+                PaymentGateway.type != PaymentGatewayType.FLIPPAY,
+            )
+            .order_by(PaymentGateway.order_index.asc(), PaymentGateway.id.asc())
         )
         result = await self.session.scalars(stmt)
         db_gateways = cast(list, result.all())
@@ -93,15 +102,19 @@ class PaymentGatewayDaoImpl(PaymentGatewayDao, BaseDaoImpl):
         self,
         only_active: bool = False,
         sorted: bool = True,
+        *,
+        for_update: bool = False,
     ) -> list[PaymentGatewayDto]:
-        stmt = select(PaymentGateway)
+        stmt = select(PaymentGateway).where(PaymentGateway.type != PaymentGatewayType.FLIPPAY)
 
         if sorted:
-            stmt = stmt.order_by(PaymentGateway.order_index.asc())
+            stmt = stmt.order_by(PaymentGateway.order_index.asc(), PaymentGateway.id.asc())
         else:
             stmt = stmt.order_by(PaymentGateway.id.asc())
         if only_active:
             stmt = stmt.where(PaymentGateway.is_active.is_(True))
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
 
         result = await self.session.scalars(stmt)
         db_gateways = cast(list, result.all())
@@ -139,6 +152,8 @@ class PaymentGatewayDaoImpl(PaymentGatewayDao, BaseDaoImpl):
         return self._convert_to_dto(db_settings)
 
     async def set_active_status(self, gateway_type: PaymentGatewayType, is_active: bool) -> None:
+        if gateway_type.is_retired:
+            return
         stmt = (
             update(PaymentGateway)
             .where(PaymentGateway.type == gateway_type)
@@ -151,7 +166,10 @@ class PaymentGatewayDaoImpl(PaymentGatewayDao, BaseDaoImpl):
         stmt = (
             select(func.count())
             .select_from(PaymentGateway)
-            .where(PaymentGateway.is_active.is_(True))
+            .where(
+                PaymentGateway.is_active.is_(True),
+                PaymentGateway.type != PaymentGatewayType.FLIPPAY,
+            )
         )
         count = await self.session.scalar(stmt) or 0
 

@@ -12,7 +12,7 @@ from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
 
 from src.application.common import TranslatorRunner
-from src.application.common.dao import PaymentGatewayDao, SubscriptionDao
+from src.application.common.dao import PaymentGatewayDao, SettingsDao, SubscriptionDao
 from src.application.dto import PlanDto, PlanSnapshotDto, PriceDetailsDto, TelegramUserDto
 from src.application.dto.payment_gateway import PlategaGatewaySettingsDto
 from src.application.services import PricingService
@@ -35,6 +35,7 @@ async def _prepare(
     retort: Retort,
     pricing_service: PricingService,
     autopay: PlategaAutopayService,
+    settings_dao: SettingsDao,
 ) -> None:
     duration = plan.get_duration(days)
     if not duration or plan.is_trial:
@@ -46,6 +47,10 @@ async def _prepare(
     if pricing.is_free:
         raise ValueError("Autopay is unavailable for free subscriptions")
     await autopay.gateway(for_creation=True)
+    checkout = (await settings_dao.get_fresh()).extra
+    pricing = pricing_service.apply_payment_markup(
+        pricing, Currency.RUB, checkout.payment_markup_for(PaymentGatewayType.PLATEGA)
+    )
     manager.dialog_data.update(
         {
             "ap_plan": retort.dump(PlanSnapshotDto.from_plan(plan, days)),
@@ -64,6 +69,7 @@ async def on_autopay_checkout(
     retort: FromDishka[Retort],
     pricing_service: FromDishka[PricingService],
     autopay: FromDishka[PlategaAutopayService],
+    settings_dao: FromDishka[SettingsDao],
     i18n: FromDishka[TranslatorRunner],
 ) -> None:
     user = dialog_manager.middleware_data[USER_KEY]
@@ -77,6 +83,7 @@ async def on_autopay_checkout(
             retort,
             pricing_service,
             autopay,
+            settings_dao,
         )
     except AutopayDisabledError as error:
         logger.warning(f"Autopay checkout unavailable: {error}")
@@ -95,6 +102,7 @@ async def on_autopay_enable(
     retort: FromDishka[Retort],
     subscription_dao: FromDishka[SubscriptionDao],
     available_plans: FromDishka[GetAvailablePlans],
+    settings_dao: FromDishka[SettingsDao],
     pricing_service: FromDishka[PricingService],
     autopay: FromDishka[PlategaAutopayService],
     i18n: FromDishka[TranslatorRunner],
@@ -119,6 +127,7 @@ async def on_autopay_enable(
             retort,
             pricing_service,
             autopay,
+            settings_dao,
         )
     except AutopayDisabledError as error:
         logger.warning(f"Autopay enable unavailable: {error}")
@@ -203,6 +212,7 @@ async def autopay_confirm_getter(
     return {
         "ap_plan_name": escape(i18n.get(plan.name)),
         "ap_amount": pricing.final_amount,
+        "ap_markup": pricing.method_markup_amount,
         "ap_period": i18n.get(key, **kw),
     }
 

@@ -455,14 +455,8 @@ btn-menu-editor =
         *[0] 👥 Everyone
     }
 
-btn-flippay-methods = 💳 Payment methods
 btn-rivara-methods = 💳 Payment methods
 btn-rivara-method-toggle = { $enabled ->
-    [1] 🔴 Disable method
-   *[other] 🟢 Enable method
-    }
-btn-flippay-methods-refresh = 🔄 Refresh from FlipPay
-btn-flippay-method-toggle = { $enabled ->
     [1] 🔴 Disable method
    *[other] 🟢 Enable method
     }
@@ -471,7 +465,6 @@ btn-gateway =
     .title = { gateway-type }
     .setting = { $field ->
         [AUTOPAY_DISPLAY_NAME] 🏷️ Auto-payment name
-        [PAYMENT_TIMEOUT_MINUTES] ⏳ Timeout: { $timeout_minutes } min.
         *[other] { $field }
         }
     .display-name = 🏷️ Display name
@@ -664,7 +657,10 @@ btn-subscription =
     .back-payment-method = ⬅️ Change payment method
     .connect = 🚀 Connect
 
-    .payment-method = { $gateway_title } | { $final_amount ->
+    .payment-method = { $is_recommended ->
+        [1] ⭐ { $gateway_title }
+       *[0] { $gateway_title }
+    } | { $final_amount ->
     [0] 🎁
     *[HAS] { $final_amount }{ $currency }
     }
@@ -676,6 +672,18 @@ btn-subscription =
     [0] { space }
     *[HAS] { space }(-{ $duration_discount_percent }%)
     }
+
+btn-gateway-recommended = ⭐ Recommended payment method
+btn-gateway-recommendation-item = { $selected ->
+    [1] ✅ { $title }
+   *[0] { $title }
+}
+btn-gateway-recommendation-clear = Clear recommendation
+btn-gateway-markups = Payment method markups
+btn-gateway-markups-toggle = { $enabled ->
+    [1] Markups enabled
+   *[0] Markups disabled
+}
 
 btn-ad-links =
     .save = ✅ Save

@@ -186,6 +186,7 @@ payment_method = Window(
             text=I18nFormat(
                 "btn-subscription.payment-method",
                 gateway_title=F["item"]["gateway_title"],
+                is_recommended=F["item"]["is_recommended"],
                 final_amount=F["item"]["final_amount"],
                 original_amount=F["item"]["original_amount"],
                 discount_percent=F["item"]["discount_percent"],
@@ -237,6 +238,7 @@ payment_method = Window(
 confirm = Window(
     Banner(BannerName.SUBSCRIPTION),
     I18nFormat("msg-subscription-confirm"),
+    I18nFormat("msg-subscription-payment-markup", when=F["payment_markup"]),
     Row(
         Url(
             text=I18nFormat("btn-subscription.pay"),
@@ -392,6 +394,7 @@ yookassa_consent_window = Window(
         price=F["yookassa_autopay"]["price"],
         currency=F["yookassa_autopay"]["currency"],
         days=F["yookassa_autopay"]["days"],
+        markup=F["yookassa_autopay"]["markup"],
     ),
     I18nFormat("ntf-yookassa-autopay-unavailable", when=~F["yookassa_autopay"]),
     Button(

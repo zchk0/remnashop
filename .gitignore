@@ -6,8 +6,7 @@ data/*
 tests/*
 !tests/test_platega_autopay.py
 !tests/test_payment_recheck.py
-!tests/test_flippay.py
-!tests/test_flippay_methods.py
+!tests/test_payment_checkout.py
 !tests/test_rivarapay.py
 !tests/test_payment_timeouts.py
 !tests/test_payment_gateway_diagnostics.py
@@ -52,7 +51,6 @@ logs/*
 CLAUDE.md
 docs/*
 !docs/platega-autopay.md
-!docs/flippay.md
 !docs/rivarapay.md
 !docs/tobevpn-notifications.md
 

@@ -363,6 +363,7 @@ class TransactionDaoImpl(TransactionDao):
 
         final_amount = Transaction.pricing["final_amount"].as_float()
         original_amount = Transaction.pricing["original_amount"].as_float()
+        plan_amount = func.coalesce(Transaction.pricing["plan_amount"].as_float(), final_amount)
         is_free = final_amount == 0
         is_completed = Transaction.status == TransactionStatus.COMPLETED
         received = _RECEIVED_PAYMENT
@@ -414,7 +415,7 @@ class TransactionDaoImpl(TransactionDao):
                 )
             ).label("last_month_income"),
             func.sum(case((and_(received, ~is_free), 1), else_=0)).label("paid_count"),
-            func.sum(case((received, original_amount - final_amount), else_=0.0)).label(
+            func.sum(case((received, original_amount - plan_amount), else_=0.0)).label(
                 "total_discounts"
             ),
         ).group_by(Transaction.gateway_type)

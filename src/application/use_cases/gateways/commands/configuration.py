@@ -13,7 +13,6 @@ from src.application.dto.payment_gateway import (
     HeleketGatewaySettingsDto,
     YooKassaGatewaySettingsDto,
 )
-from src.core.constants import DEFAULT_FLIPPAY_PAYMENT_TIMEOUT_MINUTES
 from src.core.enums import PaymentGatewayType
 from src.core.exceptions import GatewayNotConfiguredError
 
@@ -27,8 +26,8 @@ class MovePaymentGatewayUp(Interactor[int, None]):
 
     async def _execute(self, actor: UserDto, gateway_id: int) -> None:
         async with self.uow:
-            gateways = await self.gateway_dao.get_all()
-            gateways.sort(key=lambda g: g.order_index)
+            gateways = await self.gateway_dao.get_all(sorted=False, for_update=True)
+            gateways.sort(key=lambda g: (g.order_index, g.id))
 
             index = next((i for i, g in enumerate(gateways) if g.id == gateway_id), None)
 
@@ -165,13 +164,6 @@ class UpdatePaymentGatewaySettings(Interactor[UpdatePaymentGatewaySettingsDto, N
             if set(methods) - set(gateway.settings.METHODS) or len(methods) != len(set(methods)):
                 raise ValueError("Expected a comma-separated list of distinct method codes")
             new_value = ",".join(methods)
-        elif gateway.type == PaymentGatewayType.FLIPPAY and data.field_name in {
-            "payment_method",
-            "payment_timeout_minutes",
-        }:
-            new_value = int(data.value)
-            if new_value <= 0:
-                raise ValueError("Expected a positive integer for the FlipPay setting")
         else:
             new_value = self.retort.load(data.value, field_type)
         return new_value
@@ -204,7 +196,6 @@ class ResetPaymentGatewaySettingsField(Interactor[ResetPaymentGatewaySettingsDto
             defaults = {
                 "autopay_enabled": False,
                 "autopay_display_name": "🔄 СБП — автоплатёж",
-                "payment_timeout_minutes": DEFAULT_FLIPPAY_PAYMENT_TIMEOUT_MINUTES,
             }
             setattr(gateway.settings, data.field_name, defaults.get(data.field_name))
 

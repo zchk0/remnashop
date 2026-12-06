@@ -10,9 +10,22 @@ from src.application.common.dao import (
     SettingsDao,
     SubscriptionDao,
 )
-from src.application.dto import PaymentGatewayDto, PlanDto, PlanSnapshotDto, UserDto
-from src.application.dto.payment_gateway import RivaraGatewaySettingsDto, YooKassaGatewaySettingsDto
+from src.application.dto import (
+    PaymentGatewayDto,
+    PaymentResultDto,
+    PlanDto,
+    PlanDurationDto,
+    PlanSnapshotDto,
+    PriceDetailsDto,
+    UserDto,
+)
+from src.application.dto.payment_gateway import (
+    RivaraGatewaySettingsDto,
+    YooKassaGatewaySettingsDto,
+)
+from src.application.dto.settings import ExtraSettingsDto
 from src.application.services import PricingService
+from src.application.services.checkout import CheckoutOption, checkout_methods, checkout_options
 from src.application.use_cases.gateways.commands.payment import (
     CreatePayment,
     CreatePaymentDto,
@@ -41,7 +54,9 @@ from src.core.enums import (
     TransactionStatus,
 )
 from src.core.exceptions import (
+    CheckoutPriceChangedError,
     CooldownError,
+    PriceNotFoundError,
     PromocodeAlreadyActivatedError,
     PromocodeExpiredError,
     PromocodeNotAvailableError,
@@ -70,7 +85,7 @@ from src.web.schemas import (
     TrialActivateResponse,
     TrialPurchaseRequest,
 )
-from src.web.schemas.subscription import GatewayPaymentMethodResponse
+from src.web.schemas.subscription import CheckoutPriceResponse, GatewayPaymentMethodResponse
 
 from ._common import CurrentUser
 
@@ -88,6 +103,8 @@ def _to_device_response(device: RemnaDeviceDto) -> DeviceResponse:
 
 
 def _assert_web_gateway(gateway_type: PaymentGatewayType) -> None:
+    if gateway_type.is_retired:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gateway not found")
     if gateway_type == PaymentGatewayType.TELEGRAM_STARS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -114,11 +131,20 @@ async def _get_available_plan_by_code(
     return next((plan for plan in plans if plan.public_code == plan_code), None)
 
 
+def _is_web_gateway_available(gateway: PaymentGatewayDto) -> bool:
+    return bool(
+        gateway.type != PaymentGatewayType.TELEGRAM_STARS
+        and gateway.available_in("web")
+        and gateway.settings
+        and gateway.settings.is_configured
+    )
+
+
 async def _validate_gateway_for_web(
     gateway_type: PaymentGatewayType,
     payment_gateway_dao: PaymentGatewayDao,
     payment_method: Optional[str] = None,
-) -> None:
+) -> tuple[PaymentGatewayDto, int | str | None]:
     _assert_web_gateway(gateway_type)
     gateway = await payment_gateway_dao.get_by_type(gateway_type)
     if not gateway or not gateway.is_active or not gateway.available_in("web"):
@@ -144,24 +170,113 @@ async def _validate_gateway_for_web(
             gateway.settings.shop_for("web")
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
+    return gateway, payment_method
+
+
+def _checkout_price(pricing: PriceDetailsDto) -> CheckoutPriceResponse:
+    return CheckoutPriceResponse(
+        final_amount=str(pricing.final_amount),
+        plan_amount=str(pricing.amount_for_plan),
+        markup_amount=str(pricing.method_markup_amount),
+        markup_percent=str(pricing.method_markup_percent),
+    )
 
 
 def _web_payment_methods(
-    gateway: PaymentGatewayDto, i18n: TranslatorRunner | None = None
+    gateway: PaymentGatewayDto,
+    i18n: TranslatorRunner | None = None,
+    options: list[CheckoutOption] | None = None,
 ) -> list[GatewayPaymentMethodResponse]:
-    if isinstance(gateway.settings, RivaraGatewaySettingsDto):
-        return [
-            GatewayPaymentMethodResponse(id=method.id, title=method.title)
-            for method in gateway.settings.enabled_methods
-        ]
-    if isinstance(gateway.settings, YooKassaGatewaySettingsDto) and i18n:
-        return [
+    methods = (
+        checkout_methods(gateway) if options is None else [option.method for option in options]
+    )
+    prices = {option.method.id: option for option in options or []}
+    result = []
+    for method in methods:
+        if method.id is None:
+            continue
+        title = method.title or method.id
+        if i18n and gateway.type == PaymentGatewayType.YOOKASSA:
+            title = i18n.get("yookassa-method", method=method.id)
+        option = prices.get(method.id)
+        result.append(
             GatewayPaymentMethodResponse(
-                id=method, title=i18n.get("yookassa-method", method=method)
+                id=method.id,
+                title=title,
+                checkout_price=_checkout_price(option.pricing) if option else None,
+                is_recommended=option.recommended if option else False,
             )
-            for method in gateway.settings.enabled_methods
-        ]
-    return []
+        )
+    return result
+
+
+def _gateway_price(
+    gateway: PaymentGatewayDto,
+    duration: PlanDurationDto,
+    user: UserDto,
+    i18n: TranslatorRunner,
+    checkout: ExtraSettingsDto,
+    pricing_service: PricingService,
+    *,
+    apply_discount: bool,
+) -> DurationGatewayPriceResponse | None:
+    try:
+        pricing = pricing_service.calculate_for_duration(
+            user, duration, gateway.currency, apply_discount=apply_discount
+        )
+    except PriceNotFoundError:
+        return None
+    options = checkout_options(gateway, pricing, checkout, pricing_service)
+    if not options:
+        return None
+    default = next((option for option in options if option.method.id is None), None)
+    if default is None and len(checkout_methods(gateway)) == 1:
+        default = options[0]
+    return DurationGatewayPriceResponse(
+        gateway_type=gateway.type,
+        currency=gateway.currency.value,
+        currency_symbol=gateway.currency.symbol,
+        payment_methods=_web_payment_methods(gateway, i18n, options),
+        original_amount=str(pricing.original_amount),
+        discount_percent=pricing.discount_percent,
+        final_amount=str(pricing.final_amount),
+        is_free=pricing.is_free,
+        is_recommended=any(option.recommended for option in options),
+        default_checkout_price=_checkout_price(default.pricing) if default else None,
+    )
+
+
+def _web_base_price(
+    pricing_service: PricingService,
+    user: UserDto,
+    duration: PlanDurationDto,
+    gateway: PaymentGatewayDto,
+    *,
+    apply_discount: bool,
+) -> PriceDetailsDto:
+    try:
+        return pricing_service.calculate_for_duration(
+            user, duration, gateway.currency, apply_discount=apply_discount
+        )
+    except PriceNotFoundError as error:
+        raise HTTPException(
+            status_code=400, detail="Price for this gateway is unavailable"
+        ) from error
+
+
+async def _create_web_payment(
+    create_payment: CreatePayment, user: UserDto, data: CreatePaymentDto
+) -> PaymentResultDto:
+    try:
+        return await create_payment(user, data)
+    except CheckoutPriceChangedError as error:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "CHECKOUT_PRICE_CHANGED",
+                "message": "Refresh the payment options and confirm the final amount",
+            },
+        ) from error
 
 
 @router.get("/current", response_model=Optional[SubscriptionInfoResponse])
@@ -318,36 +433,19 @@ async def activate_trial_web(
     # Paid trial: report the available gateways and their prices. The actual
     # payment is created via POST /trial/purchase once the user picks a gateway.
     i18n = translator_hub.get_translator_by_locale(user.language)
-    active_gateways = [
-        gateway for gateway in await payment_gateway_dao.get_active() if gateway.available_in("web")
-    ]
-    gateways: list[DurationGatewayPriceResponse] = []
-    for gateway in active_gateways:
+    checkout = (await settings_dao.get_fresh()).extra
+    gateways = [
+        offer
+        for gateway in await payment_gateway_dao.get_active()
+        if _is_web_gateway_available(gateway)
         if (
-            gateway.type == PaymentGatewayType.TELEGRAM_STARS
-            or not gateway.settings
-            or not gateway.settings.is_configured
-        ):
-            continue
-
-        pricing = pricing_service.calculate_for_duration(
-            user,
-            duration,
-            gateway.currency,
-            apply_discount=False,
-        )
-        gateways.append(
-            DurationGatewayPriceResponse(
-                gateway_type=gateway.type,
-                currency=gateway.currency.value,
-                currency_symbol=gateway.currency.symbol,
-                payment_methods=_web_payment_methods(gateway, i18n),
-                original_amount=str(pricing.original_amount),
-                discount_percent=pricing.discount_percent,
-                final_amount=str(pricing.final_amount),
-                is_free=pricing.is_free,
+            offer := _gateway_price(
+                gateway, duration, user, i18n, checkout, pricing_service, apply_discount=False
             )
         )
+        is not None
+    ]
+    gateways.sort(key=lambda offer: not offer.is_recommended)
 
     return TrialActivateResponse(
         is_free=False,
@@ -370,7 +468,9 @@ async def purchase_trial_web(
     process_payment: FromDishka[ProcessPayment],
 ) -> PaymentInitResponse:
     _assert_web_purchase_email_verified(user)
-    await _validate_gateway_for_web(body.gateway_type, payment_gateway_dao, body.payment_method)
+    gateway, method_id = await _validate_gateway_for_web(
+        body.gateway_type, payment_gateway_dao, body.payment_method
+    )
 
     plan = await get_available_trial.system(user)
     if not plan or not plan.durations:
@@ -384,29 +484,23 @@ async def purchase_trial_web(
             detail="Trial is free, use POST /subscription/trial to activate it",
         )
 
-    gateway = await payment_gateway_dao.get_by_type(body.gateway_type)
-    if not gateway:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gateway not found")
-
-    pricing = pricing_service.calculate_for_duration(
-        user,
-        duration,
-        gateway.currency,
-        apply_discount=False,
-    )
+    pricing = _web_base_price(pricing_service, user, duration, gateway, apply_discount=False)
     plan_snapshot = PlanSnapshotDto.from_plan(plan, duration.days)
-    payment = await create_payment(
+    payment = await _create_web_payment(
+        create_payment,
         user,
         CreatePaymentDto(
             plan_snapshot=plan_snapshot,
             pricing=pricing,
             purchase_type=PurchaseType.NEW,
             gateway_type=body.gateway_type,
-            payment_method=body.payment_method,
+            payment_method=method_id,
             channel="web",
+            expected_final_amount=body.expected_final_amount,
         ),
     )
 
+    pricing = payment.pricing or pricing
     tx_status = TransactionStatus.PENDING
     if pricing.is_free:
         await process_payment.system(
@@ -442,7 +536,9 @@ async def purchase_subscription(
     process_payment: FromDishka[ProcessPayment],
 ) -> PaymentInitResponse:
     _assert_web_purchase_email_verified(user)
-    await _validate_gateway_for_web(body.gateway_type, payment_gateway_dao, body.payment_method)
+    gateway, method_id = await _validate_gateway_for_web(
+        body.gateway_type, payment_gateway_dao, body.payment_method
+    )
 
     plan = await _get_available_plan_by_code(user, body.plan_code, get_available_plans)
     if not plan:
@@ -455,31 +551,28 @@ async def purchase_subscription(
             detail="Plan duration not found",
         )
 
-    gateway = await payment_gateway_dao.get_by_type(body.gateway_type)
-    if not gateway:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gateway not found")
-
     current_subscription = await subscription_dao.get_current(user.id)
     purchase_type = PurchaseType.CHANGE if current_subscription else PurchaseType.NEW
     plan_snapshot = PlanSnapshotDto.from_plan(plan, duration.days)
-    pricing = pricing_service.calculate(
-        user,
-        duration.get_price(gateway.currency),
-        gateway.currency,
+    pricing = _web_base_price(
+        pricing_service, user, duration, gateway, apply_discount=not plan.is_trial
     )
 
-    payment = await create_payment(
+    payment = await _create_web_payment(
+        create_payment,
         user,
         CreatePaymentDto(
             plan_snapshot=plan_snapshot,
             pricing=pricing,
             purchase_type=purchase_type,
             gateway_type=body.gateway_type,
-            payment_method=body.payment_method,
+            payment_method=method_id,
             channel="web",
+            expected_final_amount=body.expected_final_amount,
         ),
     )
 
+    pricing = payment.pricing or pricing
     tx_status = TransactionStatus.PENDING
     if pricing.is_free:
         await process_payment.system(
@@ -516,7 +609,9 @@ async def extend_subscription(
     process_payment: FromDishka[ProcessPayment],
 ) -> PaymentInitResponse:
     _assert_web_purchase_email_verified(user)
-    await _validate_gateway_for_web(body.gateway_type, payment_gateway_dao, body.payment_method)
+    gateway, method_id = await _validate_gateway_for_web(
+        body.gateway_type, payment_gateway_dao, body.payment_method
+    )
 
     current_subscription = await subscription_dao.get_current(user.id)
     if not current_subscription:
@@ -539,28 +634,25 @@ async def extend_subscription(
             detail="Plan duration not found",
         )
 
-    gateway = await payment_gateway_dao.get_by_type(body.gateway_type)
-    if not gateway:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gateway not found")
-
-    pricing = pricing_service.calculate(
-        user,
-        duration.get_price(gateway.currency),
-        gateway.currency,
+    pricing = _web_base_price(
+        pricing_service, user, duration, gateway, apply_discount=not matched_plan.is_trial
     )
     plan_snapshot = PlanSnapshotDto.from_plan(matched_plan, duration.days)
-    payment = await create_payment(
+    payment = await _create_web_payment(
+        create_payment,
         user,
         CreatePaymentDto(
             plan_snapshot=plan_snapshot,
             pricing=pricing,
             purchase_type=PurchaseType.RENEW,
             gateway_type=body.gateway_type,
-            payment_method=body.payment_method,
+            payment_method=method_id,
             channel="web",
+            expected_final_amount=body.expected_final_amount,
         ),
     )
 
+    pricing = payment.pricing or pricing
     tx_status = TransactionStatus.PENDING
     if pricing.is_free:
         await process_payment.system(
@@ -589,21 +681,18 @@ async def get_subscription_offers(
     user: CurrentUser,
     translator_hub: FromDishka[TranslatorHub],
     subscription_dao: FromDishka[SubscriptionDao],
+    settings_dao: FromDishka[SettingsDao],
     payment_gateway_dao: FromDishka[PaymentGatewayDao],
     pricing_service: FromDishka[PricingService],
     get_available_plans: FromDishka[GetAvailablePlans],
     match_plan: FromDishka[MatchPlan],
 ) -> SubscriptionOffersResponse:
     i18n = translator_hub.get_translator_by_locale(user.language)
-    active_gateways = [
-        gateway for gateway in await payment_gateway_dao.get_active() if gateway.available_in("web")
-    ]
+    checkout = (await settings_dao.get_fresh()).extra
     web_gateways = [
         gateway
-        for gateway in active_gateways
-        if gateway.type != PaymentGatewayType.TELEGRAM_STARS
-        and gateway.settings
-        and gateway.settings.is_configured
+        for gateway in await payment_gateway_dao.get_active()
+        if _is_web_gateway_available(gateway)
     ]
 
     available_plans = await get_available_plans.system(user)
@@ -625,25 +714,23 @@ async def get_subscription_offers(
 
         duration_offers: list[DurationOfferResponse] = []
         for duration in plan.durations:
-            prices: list[DurationGatewayPriceResponse] = []
-            for gateway in web_gateways:
-                pricing = pricing_service.calculate(
-                    user=user,
-                    price=duration.get_price(gateway.currency),
-                    currency=gateway.currency,
-                )
-                prices.append(
-                    DurationGatewayPriceResponse(
-                        gateway_type=gateway.type,
-                        currency=gateway.currency.value,
-                        currency_symbol=gateway.currency.symbol,
-                        payment_methods=_web_payment_methods(gateway, i18n),
-                        original_amount=str(pricing.original_amount),
-                        discount_percent=pricing.discount_percent,
-                        final_amount=str(pricing.final_amount),
-                        is_free=pricing.is_free,
+            prices = [
+                offer
+                for gateway in web_gateways
+                if (
+                    offer := _gateway_price(
+                        gateway,
+                        duration,
+                        user,
+                        i18n,
+                        checkout,
+                        pricing_service,
+                        apply_discount=not plan.is_trial,
                     )
                 )
+                is not None
+            ]
+            prices.sort(key=lambda offer: not offer.is_recommended)
 
             duration_offers.append(DurationOfferResponse(days=duration.days, prices=prices))
 
@@ -673,15 +760,27 @@ async def get_subscription_offers(
             )
         )
 
+    recommended_gateway = next(
+        (
+            offer.gateway_type
+            for plan in plan_offers
+            for duration in plan.durations
+            for offer in duration.prices
+            if offer.is_recommended
+        ),
+        None,
+    )
     gateway_offers = [
         GatewayOfferResponse(
             gateway_type=gateway.type,
             currency=gateway.currency.value,
             currency_symbol=gateway.currency.symbol,
             payment_methods=_web_payment_methods(gateway, i18n),
+            is_recommended=gateway.type == recommended_gateway,
         )
         for gateway in web_gateways
     ]
+    gateway_offers.sort(key=lambda offer: not offer.is_recommended)
 
     return SubscriptionOffersResponse(
         gateways=gateway_offers,

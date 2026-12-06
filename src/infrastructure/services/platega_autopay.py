@@ -183,7 +183,7 @@ class PlategaAutopayService:
                     if (
                         existing.status == "Pending"
                         and existing.plan_snapshot == self.retort.dump(plan)
-                        and existing.pricing == self.retort.dump(pricing)
+                        and self.retort.load(existing.pricing, PriceDetailsDto) == pricing
                     ):
                         return existing
                     raise ValueError("Disable the existing autopay before creating another")

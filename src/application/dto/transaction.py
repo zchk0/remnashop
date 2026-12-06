@@ -15,10 +15,20 @@ class PriceDetailsDto(TrackableMixin):
     original_amount: Decimal
     discount_percent: int
     final_amount: Decimal
+    plan_amount: Decimal | None = None
+    method_markup_percent: Decimal = Decimal(0)
 
     @property
     def is_free(self) -> bool:
         return self.final_amount == 0
+
+    @property
+    def amount_for_plan(self) -> Decimal:
+        return self.final_amount if self.plan_amount is None else self.plan_amount
+
+    @property
+    def method_markup_amount(self) -> Decimal:
+        return self.final_amount - self.amount_for_plan
 
     @classmethod
     def test(cls) -> Self:

@@ -58,7 +58,9 @@ from src.application.dto.device import (
     LinkedDeviceDto,
     TvPairingCodeDto,
 )
+from src.application.dto.settings import ExtraSettingsDto
 from src.application.services import PricingService
+from src.application.services.checkout import checkout_options
 from src.application.services.device_binding import bind_linked_device
 from src.application.services.traffic import (
     get_panel_traffic_reset_at,
@@ -449,6 +451,7 @@ async def _build_duration_data(
     gateways: list[PaymentGatewayDto],
     pricing_service: PricingService,
     bot_service: BotService,
+    checkout: ExtraSettingsDto | None = None,
 ) -> dict:
     plan_id = plan.id
     if plan_id is None:
@@ -460,14 +463,21 @@ async def _build_duration_data(
         for price in duration.prices
     }
     payment_methods = []
+    checkout = checkout or ExtraSettingsDto()
     bot_start_param = f"{Deeplink.BUY.with_underscore}{plan_id}_{duration.days}"
 
     for gateway in gateways:
         price = prices_by_currency.get(gateway.currency)
-        if price is None:
+        if price is None or not gateway.available_in("telegram"):
             continue
 
-        pricing = pricing_service.calculate(user, price.price, gateway.currency)
+        pricing = pricing_service.calculate(
+            user, price.price, gateway.currency, apply_discount=not plan.is_trial
+        )
+        options = checkout_options(gateway, pricing, checkout, pricing_service)
+        if not options:
+            continue
+        default = next((option for option in options if option.method.id is None), options[0])
         discount_percent = max(
             pricing.discount_percent,
             pricing_service.get_duration_discount(
@@ -482,11 +492,25 @@ async def _build_duration_data(
                 "gateway_type": gateway.type.value,
                 "currency": gateway.currency.value,
                 "original_amount": str(pricing.original_amount),
-                "final_amount": str(pricing.final_amount),
+                "final_amount": str(default.pricing.final_amount),
                 "discount_percent": discount_percent,
+                "is_recommended": any(option.recommended for option in options),
+                "options": [
+                    {
+                        "payment_method": option.method.id,
+                        "title": option.method.title,
+                        "is_recommended": option.recommended,
+                        "final_amount": str(option.pricing.final_amount),
+                        "plan_amount": str(option.pricing.amount_for_plan),
+                        "markup_amount": str(option.pricing.method_markup_amount),
+                        "markup_percent": str(option.pricing.method_markup_percent),
+                    }
+                    for option in options
+                ],
             }
         )
 
+    payment_methods.sort(key=lambda method: not method["is_recommended"])
     return {
         "id": duration.id,
         "days": duration.days,
@@ -513,6 +537,7 @@ async def _build_purchase_plan_data(
     gateways: list[PaymentGatewayDto],
     pricing_service: PricingService,
     bot_service: BotService,
+    checkout: ExtraSettingsDto | None = None,
 ) -> dict:
     purchase_type = _get_plan_purchase_type(plan, current_subscription, renewable_plan_id)
 
@@ -539,6 +564,7 @@ async def _build_purchase_plan_data(
                 gateways=gateways,
                 pricing_service=pricing_service,
                 bot_service=bot_service,
+                checkout=checkout,
             )
             for duration in sorted(plan.durations, key=lambda item: item.order_index)
         ],
@@ -1560,6 +1586,7 @@ async def get_available_purchase_plans(
     user_dao: FromDishka[UserDao],
     subscription_dao: FromDishka[SubscriptionDao],
     payment_gateway_dao: FromDishka[PaymentGatewayDao],
+    settings_dao: FromDishka[SettingsDao],
     get_available_plans: FromDishka[GetAvailablePlans],
     match_plan: FromDishka[MatchPlan],
     pricing_service: FromDishka[PricingService],
@@ -1574,6 +1601,7 @@ async def get_available_purchase_plans(
     plans = await get_available_plans.system(user)
     current_subscription = await subscription_dao.get_current(user.id)
     gateways = await payment_gateway_dao.get_active()
+    checkout = (await settings_dao.get_fresh()).extra
     renewable_plan_id = None
 
     if current_subscription and not current_subscription.is_unlimited and plans:
@@ -1596,6 +1624,7 @@ async def get_available_purchase_plans(
                     gateways=gateways,
                     pricing_service=pricing_service,
                     bot_service=bot_service,
+                    checkout=checkout,
                 )
                 for plan in sorted(plans, key=lambda item: item.order_index)
             ],

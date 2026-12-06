@@ -50,7 +50,12 @@ class SettingsDaoImpl(SettingsDao, BaseDaoImpl):
 
     @provide_cache(prefix=SETTINGS_PREFIX, ttl=TTL_6H)
     async def get(self) -> SettingsDto:
-        stmt = select(Settings).limit(1)
+        return await self.get_fresh()
+
+    async def get_fresh(self, *, for_update: bool = False) -> SettingsDto:
+        stmt = select(Settings).limit(1).execution_options(populate_existing=True)
+        if for_update:
+            stmt = stmt.with_for_update()
         db_settings = await self.session.scalar(stmt)
 
         if not db_settings:

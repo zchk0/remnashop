@@ -106,8 +106,12 @@ class PaymentGatewayType(UpperStrEnum):
     ROBOKASSA = auto()
     URLPAY = auto()
     WATA = auto()
-    FLIPPAY = auto()
+    FLIPPAY = auto()  # Historical transactions use this persisted enum value.
     RIVARAPAY = auto()
+
+    @property
+    def is_retired(self) -> bool:
+        return self == PaymentGatewayType.FLIPPAY
 
 
 class PurchaseType(UpperStrEnum):

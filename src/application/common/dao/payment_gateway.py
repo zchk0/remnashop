@@ -21,6 +21,8 @@ class PaymentGatewayDao(Protocol):
         self,
         only_active: bool = False,
         sorted: bool = True,
+        *,
+        for_update: bool = False,
     ) -> list[PaymentGatewayDto]: ...
 
     async def update(self, gateway: PaymentGatewayDto) -> Optional[PaymentGatewayDto]: ...

@@ -36,8 +36,6 @@ from src.application.dto.earning import EarningSettingsDto
 from src.application.dto.payment_gateway import (
     CryptomusGatewaySettingsDto,
     CryptoPayGatewaySettingsDto,
-    FlippayGatewaySettingsDto,
-    FlippayPaymentMethodDto,
     FreeKassaGatewaySettingsDto,
     HeleketGatewaySettingsDto,
     MulenPayGatewaySettingsDto,
@@ -122,7 +120,6 @@ class RetortProvider(Provider):
                 PaymentGatewayType.URLPAY: UrlPayGatewaySettingsDto,
                 PaymentGatewayType.VALUTIX: ValutixGatewaySettingsDto,
                 PaymentGatewayType.WATA: WataGatewaySettingsDto,
-                PaymentGatewayType.FLIPPAY: FlippayGatewaySettingsDto,
                 PaymentGatewayType.RIVARAPAY: RivaraGatewaySettingsDto,
             }
 
@@ -131,10 +128,6 @@ class RetortProvider(Provider):
                 raise ValueError(f"Unknown gateway type: {pg_type}")
 
             settings_dict = cryptographer.decrypt_recursive(settings_dict)
-            if pg_type == PaymentGatewayType.FLIPPAY and settings_dict.get("methods") is not None:
-                settings_dict["methods"] = retort.load(
-                    settings_dict["methods"], list[FlippayPaymentMethodDto]
-                )
             if pg_type == PaymentGatewayType.RIVARAPAY and settings_dict.get("methods") is not None:
                 settings_dict["methods"] = retort.load(
                     settings_dict["methods"], list[RivaraPaymentMethodDto]
@@ -188,7 +181,6 @@ class RetortProvider(Provider):
                         UrlPayGatewaySettingsDto,
                         ValutixGatewaySettingsDto,
                         WataGatewaySettingsDto,
-                        FlippayGatewaySettingsDto,
                         RivaraGatewaySettingsDto,
                     ]
                 ],

@@ -150,7 +150,10 @@ async def on_goto_buy(
 
     gateways = await payment_gateway_dao.get_active()
     available_gateways = [
-        gateway for gateway in gateways if _has_gateway_price(duration.prices, gateway.currency)
+        gateway
+        for gateway in gateways
+        if gateway.available_in("telegram")
+        and _has_gateway_price(duration.prices, gateway.currency)
     ]
 
     if not available_gateways:

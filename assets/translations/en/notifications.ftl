@@ -132,7 +132,11 @@ ntf-gateway =
     .field-reset = ✅ <i>Field value cleared.</i>
     .field-reset-deactivated = ✅ <i>Field value cleared. The gateway has been disabled because required settings are missing.</i>
 
+ntf-gateway-recommendation-unavailable = This payment method is no longer available. Choose another.
+ntf-gateway-markup-invalid = Enter a percentage from 0 to 500 with up to two decimal places. List each method once.
+
 ntf-subscription =
+    .checkout-price-changed = The total has changed. Choose a payment method again.
     .plans-unavailable = ❌ <i>No plans are currently available.</i>
     .gateways-unavailable = ❌ <i>No payment methods are currently available.</i>
     .renew-plan-unavailable = ❌ <i>The current plan is outdated and cannot be renewed.</i>
@@ -240,9 +244,6 @@ ntf-promocode =
     .plans-empty = ❌ <i>No plans available.</i>
     .updated = ✅ <i>Promo code updated.</i>
 
-ntf-flippay-methods-refreshed = ✅ <i>FlipPay payment methods updated.</i>
-ntf-flippay-methods-refresh-failed = ❌ <i>Could not retrieve FlipPay payment methods. Check your merchant keys and try again.</i>
-ntf-flippay-method-unavailable = ❌ <i>This payment method is currently unavailable. Choose another one.</i>
 ntf-rivara-method-unavailable = ❌ <i>This payment method is currently unavailable. Choose another one.</i>
 
 ntf-ad-link =

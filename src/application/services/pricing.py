@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 
 from loguru import logger
@@ -142,6 +143,20 @@ class PricingService:
         final_price = self.apply_currency_rules(price, currency)
         logger.debug(f"Parsed price '{final_price}' after applying currency rules")
         return final_price
+
+    def apply_payment_markup(
+        self, pricing: PriceDetailsDto, currency: Currency, percent: Decimal
+    ) -> PriceDetailsDto:
+        if pricing.is_free or not percent:
+            return pricing
+        plan_amount = pricing.amount_for_plan
+        total = self.apply_currency_rules(plan_amount * (1 + percent / 100), currency)
+        return replace(
+            pricing,
+            plan_amount=plan_amount,
+            method_markup_percent=percent,
+            final_amount=total,
+        )
 
     def apply_currency_rules(self, amount: Decimal, currency: Currency) -> Decimal:
         logger.debug(f"Applying currency rules for amount '{amount}' and currency '{currency}'")

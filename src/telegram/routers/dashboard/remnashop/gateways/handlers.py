@@ -38,7 +38,8 @@ async def on_gateway_select(
     gateway = await payment_gateway_dao.get_by_id(gateway_id)
 
     if not gateway:
-        raise ValueError(f"Attempted to select non-existent gateway '{gateway_id}'")
+        await notifier.notify_user(user, i18n_key="ntf-subscription.gateways-unavailable")
+        return
 
     logger.info(f"{user.log} Gateway '{gateway_id}' selected")
 
@@ -64,7 +65,8 @@ async def on_gateway_test(
     gateway = await payment_gateway_dao.get_by_id(gateway_id)
 
     if not gateway:
-        raise ValueError(f"Attempted to test non-existent gateway '{gateway_id}'")
+        await notifier.notify_user(user, i18n_key="ntf-subscription.gateways-unavailable")
+        return
 
     if gateway.settings and not gateway.settings.is_configured:
         logger.warning(f"{user.log} Gateway '{gateway_id}' is not configured")

@@ -132,7 +132,11 @@ ntf-gateway =
     .field-reset = ✅ <i>Значение поля очищено.</i>
     .field-reset-deactivated = ✅ <i>Значение поля очищено. Шлюз отключён: не хватает обязательных настроек.</i>
 
+ntf-gateway-recommendation-unavailable = Способ оплаты больше недоступен. Выберите другой.
+ntf-gateway-markup-invalid = Введите процент от 0 до 500 с точностью до двух знаков. Укажите каждый метод один раз.
+
 ntf-subscription =
+    .checkout-price-changed = Итоговая сумма изменилась. Выберите способ оплаты ещё раз.
     .plans-unavailable = ❌ <i>В данный момент нет доступных планов.</i>
     .gateways-unavailable = ❌ <i>В данный момент нет доступных платежных систем.</i>
     .renew-plan-unavailable = ❌ <i>Текущий план устарел и недоступен для продления.</i>
@@ -240,9 +244,6 @@ ntf-promocode =
     .plans-empty = ❌ <i>Нет доступных планов.</i>
     .updated = ✅ <i>Промокод обновлен.</i>
 
-ntf-flippay-methods-refreshed = ✅ <i>Список методов FlipPay обновлён.</i>
-ntf-flippay-methods-refresh-failed = ❌ <i>Не удалось получить методы FlipPay. Проверьте ключи кассы и повторите попытку.</i>
-ntf-flippay-method-unavailable = ❌ <i>Этот метод оплаты сейчас недоступен. Выберите другой.</i>
 ntf-rivara-method-unavailable = ❌ <i>Этот метод оплаты сейчас недоступен. Выберите другой.</i>
 
 ntf-ad-link =

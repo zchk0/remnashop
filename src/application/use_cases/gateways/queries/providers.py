@@ -25,6 +25,8 @@ class GetPaymentGatewayInstance(Interactor[PaymentGatewayType, BasePaymentGatewa
         actor: UserDto,
         gateway_type: PaymentGatewayType,
     ) -> BasePaymentGateway:
+        if gateway_type.is_retired:
+            raise GatewayNotConfiguredError(f"Gateway '{gateway_type}' has been retired")
         gateway = await self.payment_gateway_dao.get_by_type(gateway_type)
 
         if not gateway:
@@ -40,6 +42,8 @@ class GetPaymentGatewayInstance(Interactor[PaymentGatewayType, BasePaymentGatewa
 
     async def for_webhook(self, gateway_type: PaymentGatewayType) -> BasePaymentGateway:
         # Disabling new checkouts must not discard already paid transactions or cancellations.
+        if gateway_type.is_retired:
+            raise GatewayNotConfiguredError(f"Gateway '{gateway_type}' has been retired")
         gateway = await self.payment_gateway_dao.get_by_type(gateway_type)
         if not gateway or (gateway.settings and not gateway.settings.is_configured):
             raise GatewayNotConfiguredError(f"Gateway '{gateway_type}' is not configured")

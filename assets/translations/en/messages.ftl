@@ -1255,6 +1255,10 @@ yookassa-method = { $method ->
 
 msg-yookassa-autopay-consent =
     YooKassa will save your payment method after the initial payment. When the subscription expires, we will charge { $price } { $currency } for each new { $days }-day period.
+    { $markup ->
+        [0] { empty }
+       *[charged] Each charge includes a markup of { $markup } { $currency }.
+    }
 
     You can disable future charges under YooKassa automatic renewal in the subscription menu.
 
@@ -1271,6 +1275,20 @@ msg-user-order-issued = Operator <code>{ $issued_by }</code> granted the subscri
 msg-user-refund-order = Confirm a full refund of { $final_amount } { $currency } for order <code>{ $payment_id }</code>.
 
 msg-gateways-main = <b>🌐 Payment providers</b>
+msg-gateways-recommended = Choose one payment method to list first when it is available to the customer.
+msg-gateways-markups =
+    <b>Markups · { gateway-type }</b>
+
+    <pre>{ $markups }</pre>
+
+    { $is_yookassa ->
+        [1] Send one rule per line, such as <code>default=5</code> or <code>bank_card=2.5</code>. <code>default</code> applies to the general YooKassa button. Method codes are <code>sbp</code>, <code>bank_card</code>, <code>sberbank</code>, <code>tinkoff_bank</code>, <code>alfa_pay</code> and <code>yoo_money</code>.
+       *[0] Send the gateway's markup percentage, such as <code>2.5</code>.
+    }
+
+    The new values replace the current ones. Send <code>0</code> to clear this gateway's markups.
+
+msg-subscription-payment-markup = The total includes a markup of { $payment_markup } { $currency }.
 msg-gateways-settings = <b>🌐 { gateway-type } configuration</b>
 msg-gateways-default-currency = <b>💸 Default currency</b>
 msg-gateways-placement = <b>🔢 Change order</b>
@@ -1287,52 +1305,9 @@ msg-gateways-field =
         [access_token] the YooMoney API access token for verification
         [web_shop_id] the YooKassa shop ID for web checkout
         [web_api_key] the YooKassa API key for web checkout
-        [payment_timeout_minutes] the payment timeout in minutes (a positive integer)
        *[other] { $field }
     }.
 
-    { $field ->
-        [payment_timeout_minutes] Current value: { $payment_timeout_minutes } min.
-            Default: 60 min. After the timeout, a pending payment is canceled during the next status check.
-            The payment link's validity period is set by FlipPay.
-       *[other] { empty }
-    }
-
-msg-flippay-methods =
-    <b>💳 FlipPay payment methods</b>
-
-    Select a method to change its customer-facing name or enable it individually.
-    🟢 Enabled · 🔴 Disabled · ⚪ Unavailable for this merchant
-
-    “Refresh from FlipPay” loads your merchant's payment methods. New methods are disabled by default; your custom names and toggles are retained.
-    { $methods_loaded ->
-        [0] The list has not been loaded yet. The previously configured method is still being used.
-       *[other] { empty }
-    }
-
-msg-flippay-method =
-    <b>💳 FlipPay payment method</b>
-
-    Method: { $method_name }
-    Customer-facing name: { $method_title }
-    Minimum amount: { $minimum } ₽
-    ID: <code>{ $method_id }</code> · Code: <code>{ $method_code }</code>
-    { $available ->
-        [1] { $enabled ->
-            [1] 🟢 Enabled
-           *[other] 🔴 Disabled
-            }
-       *[other] ⚪ Unavailable for this merchant. Refresh the list after enabling the method in FlipPay.
-    }
-
-    Disabling hides the method for new purchases. Existing payments continue to be processed.
-
-msg-flippay-method-name =
-    <b>🏷️ Payment method name</b>
-
-    Method: { $method_name }
-    Current name: { $method_title }
-    Send a new customer-facing name. “Reset value” restores the name from FlipPay.
 
 msg-rivara-methods =
     <b>💳 Rivara Pay payment methods</b>

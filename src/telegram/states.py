@@ -200,14 +200,13 @@ class RemnashopGateways(StatesGroup):
     MAIN = State()
     SETTINGS = State()
     FIELD = State()
-    FLIPPAY_METHODS = State()
-    FLIPPAY_METHOD = State()
-    FLIPPAY_METHOD_NAME = State()
     RIVARA_METHODS = State()
     RIVARA_METHOD = State()
     RIVARA_METHOD_NAME = State()
     CURRENCY = State()
     PLACEMENT = State()
+    RECOMMENDED = State()
+    MARKUPS = State()
 
 
 class RemnashopNotifications(StatesGroup):

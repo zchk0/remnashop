@@ -2,10 +2,9 @@ from httpx import HTTPError
 from loguru import logger
 
 from src.application.common import Interactor
-from src.application.common.dao import BroadcastDao, PaymentGatewayDao, TransactionDao
+from src.application.common.dao import BroadcastDao, TransactionDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import TransactionDto, UserDto
-from src.application.dto.payment_gateway import FlippayGatewaySettingsDto
 from src.application.use_cases.gateways.commands.payment import ProcessPayment, ProcessPaymentDto
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
 from src.core.enums import PaymentGatewayType, TransactionStatus
@@ -24,24 +23,17 @@ class CancelOldTransactions(Interactor[None, None]):
         self,
         uow: UnitOfWork,
         transaction_dao: TransactionDao,
-        gateway_dao: PaymentGatewayDao,
         get_payment_gateway_instance: GetPaymentGatewayInstance,
         process_payment: ProcessPayment,
     ) -> None:
         self.uow = uow
         self.transaction_dao = transaction_dao
-        self.gateway_dao = gateway_dao
         self.get_payment_gateway_instance = get_payment_gateway_instance
         self.process_payment = process_payment
 
     async def _execute(self, actor: UserDto, data: None) -> None:
         async with self.uow:
-            gateway_timeouts = {}
-            gateway = await self.gateway_dao.get_by_type(PaymentGatewayType.FLIPPAY)
-            if gateway and isinstance(gateway.settings, FlippayGatewaySettingsDto):
-                gateway_timeouts[gateway.type] = gateway.settings.payment_timeout_minutes
             await self.transaction_dao.cancel_old(
-                gateway_timeouts=gateway_timeouts,
                 excluded_gateway=PaymentGatewayType.PLATEGA,
                 excluded_gateways=STATUS_CHECK_GATEWAYS,
             )

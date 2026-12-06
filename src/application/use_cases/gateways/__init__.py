@@ -2,13 +2,17 @@ from typing import Final
 
 from src.application.common.interactor import Interactor
 
+from .commands.checkout_settings import (
+    SetGatewayMarkups,
+    SetPaymentMarkupsEnabled,
+    SetRecommendedPayment,
+)
 from .commands.configuration import (
     MovePaymentGatewayUp,
     ResetPaymentGatewaySettingsField,
     TogglePaymentGatewayActive,
     UpdatePaymentGatewaySettings,
 )
-from .commands.flippay_methods import RefreshFlippayPaymentMethods, UpdateFlippayPaymentMethod
 from .commands.operations import IssueOrder, RefundOrder
 from .commands.payment import (
     CreateDefaultPaymentGateway,
@@ -33,7 +37,8 @@ GATEWAYS_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     RecheckPayment,
     IssueOrder,
     RefundOrder,
-    RefreshFlippayPaymentMethods,
-    UpdateFlippayPaymentMethod,
     UpdateRivaraPaymentMethod,
+    SetRecommendedPayment,
+    SetPaymentMarkupsEnabled,
+    SetGatewayMarkups,
 )

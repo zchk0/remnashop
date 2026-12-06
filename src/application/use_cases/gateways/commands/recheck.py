@@ -11,7 +11,7 @@ from src.application.use_cases.gateways.commands.payment import ProcessPayment, 
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
 from src.core.enums import PaymentGatewayType, TransactionStatus
 from src.core.exceptions import PurchaseError
-from src.infrastructure.payment_gateways import FlippayGateway, PlategaGateway, RivaraGateway
+from src.infrastructure.payment_gateways import PlategaGateway, RivaraGateway
 from src.infrastructure.payment_gateways.base import (
     BasePaymentGateway,
     PaymentStatus,
@@ -26,8 +26,7 @@ def can_recheck_payment(transaction: TransactionDto) -> bool:
         and (
             transaction.is_platega_one_time_payment
             or has_payment_status_lookup(transaction)
-            or transaction.gateway_type
-            in {PaymentGatewayType.FLIPPAY, PaymentGatewayType.RIVARAPAY}
+            or transaction.gateway_type == PaymentGatewayType.RIVARAPAY
         )
     )
 
@@ -54,19 +53,7 @@ async def _get_payment_status(
         if not isinstance(status, str) or not status.strip():
             raise ValueError("Rivara Pay payment status is missing")
         return PaymentStatus(status, TransactionStatus.COMPLETED if status == "SUCCEEDED" else None)
-    if not isinstance(gateway, FlippayGateway):
-        return await gateway.check_payment(transaction)
-    payment = await gateway.get_payment(transaction.payment_id)
-    if UUID(str(payment.get("order_id"))) != transaction.payment_id:
-        raise ValueError("Payment recheck transaction ID mismatch")
-    status = payment.get("status")
-    if not isinstance(status, str) or not status.strip():
-        raise ValueError("Payment recheck transaction status is missing")
-    status = status.strip().upper()
-    is_paid = status == "SUCCESS"
-    if is_paid:
-        FlippayGateway.validate_payment_data(payment, transaction)
-    return PaymentStatus(status, TransactionStatus.COMPLETED if is_paid else None)
+    return await gateway.check_payment(transaction)
 
 
 class RecheckPayment(Interactor[UUID, RecheckPaymentResultDto]):

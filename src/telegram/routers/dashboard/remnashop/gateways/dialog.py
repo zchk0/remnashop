@@ -1,3 +1,4 @@
+from aiogram.enums import ContentType
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.text import Format
@@ -20,13 +21,13 @@ from src.telegram.widgets.kbd import (
     SwitchTo,
 )
 
-from .flippay_methods import (
-    flippay_methods_getter,
-    on_flippay_method_name_input,
-    on_flippay_method_name_reset,
-    on_flippay_method_select,
-    on_flippay_method_toggle,
-    on_flippay_methods_refresh,
+from .checkout import (
+    gateway_markups_getter,
+    on_gateway_markups_input,
+    on_payment_markups_toggle,
+    on_recommendation_clear,
+    on_recommended_method_select,
+    recommendation_getter,
 )
 from .getters import (
     currency_getter,
@@ -92,6 +93,16 @@ gateways = Window(
             state=RemnashopGateways.PLACEMENT,
         ),
     ),
+    SwitchTo(
+        I18nFormat("btn-gateway-recommended"),
+        id="recommended",
+        state=RemnashopGateways.RECOMMENDED,
+    ),
+    Button(
+        I18nFormat("btn-gateway-markups-toggle", enabled=F["payment_markups_enabled"]),
+        id="toggle_markups",
+        on_click=on_payment_markups_toggle,
+    ),
     Row(
         SwitchTo(
             text=I18nFormat("btn-gateway.default-currency"),
@@ -117,12 +128,7 @@ gateway_settings = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-gateways-settings", gateway_type=F["gateway_type"]),
     I18nFormat("msg-gateways-autopay-note", F["has_autopay"]),
-    SwitchTo(
-        text=I18nFormat("btn-flippay-methods"),
-        id="flippay_methods",
-        state=RemnashopGateways.FLIPPAY_METHODS,
-        when=F["is_flippay"],
-    ),
+    SwitchTo(I18nFormat("btn-gateway-markups"), id="markups", state=RemnashopGateways.MARKUPS),
     SwitchTo(
         text=I18nFormat("btn-rivara-methods"),
         id="rivara_methods",
@@ -152,7 +158,6 @@ gateway_settings = Window(
             text=I18nFormat(
                 "btn-gateway.setting",
                 field=F["item"]["field"].upper(),
-                timeout_minutes=F["item"]["value"],
             ),
             id="setting",
             item_id_getter=lambda item: item["field"],
@@ -266,69 +271,6 @@ placement = Window(
     getter=placement_getter,
 )
 
-flippay_methods = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-flippay-methods"),
-    Column(
-        Select(
-            text=Format("{item[status]} {item[title]}"),
-            id="flippay_method",
-            item_id_getter=lambda item: item["id"],
-            items="methods",
-            type_factory=int,
-            on_click=on_flippay_method_select,
-        ),
-    ),
-    Button(
-        text=I18nFormat("btn-flippay-methods-refresh"),
-        id="flippay_refresh",
-        on_click=on_flippay_methods_refresh,
-    ),
-    SwitchTo(text=I18nFormat("btn-back.general"), id="back", state=RemnashopGateways.SETTINGS),
-    IgnoreUpdate(),
-    state=RemnashopGateways.FLIPPAY_METHODS,
-    getter=flippay_methods_getter,
-)
-
-flippay_method = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-flippay-method"),
-    Button(
-        text=I18nFormat("btn-flippay-method-toggle"),
-        id="flippay_method_toggle",
-        on_click=on_flippay_method_toggle,
-        when=F["available"] | F["enabled"],
-    ),
-    SwitchTo(
-        text=I18nFormat("btn-gateway.display-name"),
-        id="flippay_method_name",
-        state=RemnashopGateways.FLIPPAY_METHOD_NAME,
-    ),
-    SwitchTo(
-        text=I18nFormat("btn-back.general"), id="back", state=RemnashopGateways.FLIPPAY_METHODS
-    ),
-    IgnoreUpdate(),
-    state=RemnashopGateways.FLIPPAY_METHOD,
-    getter=flippay_methods_getter,
-)
-
-flippay_method_name = Window(
-    Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-flippay-method-name"),
-    MessageInput(on_flippay_method_name_input),
-    Button(
-        text=I18nFormat("btn-gateway.field-reset"),
-        id="flippay_name_reset",
-        on_click=on_flippay_method_name_reset,
-    ),
-    SwitchTo(
-        text=I18nFormat("btn-back.general"), id="back", state=RemnashopGateways.FLIPPAY_METHOD
-    ),
-    IgnoreUpdate(),
-    state=RemnashopGateways.FLIPPAY_METHOD_NAME,
-    getter=flippay_methods_getter,
-)
-
 rivara_methods = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-rivara-methods"),
@@ -384,15 +326,57 @@ rivara_method_name = Window(
     getter=rivara_methods_getter,
 )
 
+recommended = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-gateways-recommended"),
+    ScrollingGroup(
+        Select(
+            I18nFormat(
+                "btn-gateway-recommendation-item",
+                title=F["item"]["title"],
+                selected=F["item"]["selected"],
+            ),
+            id="rec",
+            item_id_getter=lambda item: item["id"],
+            items="recommendation_methods",
+            type_factory=str,
+            on_click=on_recommended_method_select,
+        ),
+        id="scroll",
+        width=1,
+        height=8,
+        hide_on_single_page=True,
+    ),
+    Button(
+        I18nFormat("btn-gateway-recommendation-clear"),
+        id="clear",
+        on_click=on_recommendation_clear,
+        when=F["has_recommendation"],
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopGateways.MAIN),
+    IgnoreUpdate(),
+    state=RemnashopGateways.RECOMMENDED,
+    getter=recommendation_getter,
+)
+
+markups = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-gateways-markups"),
+    MessageInput(on_gateway_markups_input, content_types=[ContentType.TEXT]),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopGateways.SETTINGS),
+    IgnoreUpdate(),
+    state=RemnashopGateways.MARKUPS,
+    getter=gateway_markups_getter,
+)
+
 router = Dialog(
     gateways,
     gateway_settings,
     gateway_field,
     default_currency,
     placement,
-    flippay_methods,
-    flippay_method,
-    flippay_method_name,
+    recommended,
+    markups,
     rivara_methods,
     rivara_method,
     rivara_method_name,

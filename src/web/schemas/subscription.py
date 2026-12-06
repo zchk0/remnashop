@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -57,6 +58,7 @@ class PromocodeActivateResponse(BaseModel):
 class TrialPurchaseRequest(BaseModel):
     gateway_type: PaymentGatewayType
     payment_method: Optional[str] = Field(default=None, max_length=32)
+    expected_final_amount: Decimal | None = Field(default=None, ge=0)
 
 
 class ReissueResponse(BaseModel):
@@ -70,12 +72,14 @@ class PurchaseRequest(BaseModel):
     duration_days: int = Field(ge=0)
     gateway_type: PaymentGatewayType
     payment_method: Optional[str] = Field(default=None, max_length=32)
+    expected_final_amount: Decimal | None = Field(default=None, ge=0)
 
 
 class ExtendRequest(BaseModel):
     duration_days: int = Field(ge=0)
     gateway_type: PaymentGatewayType
     payment_method: Optional[str] = Field(default=None, max_length=32)
+    expected_final_amount: Decimal | None = Field(default=None, ge=0)
 
 
 class PaymentInitResponse(BaseModel):
@@ -88,9 +92,18 @@ class PaymentInitResponse(BaseModel):
     currency: str
 
 
+class CheckoutPriceResponse(BaseModel):
+    final_amount: str
+    plan_amount: str
+    markup_amount: str
+    markup_percent: str
+
+
 class GatewayPaymentMethodResponse(BaseModel):
     id: str
     title: str
+    is_recommended: bool = False
+    checkout_price: CheckoutPriceResponse | None = None
 
 
 class GatewayOfferResponse(BaseModel):
@@ -98,6 +111,7 @@ class GatewayOfferResponse(BaseModel):
     currency: str
     currency_symbol: str
     payment_methods: list[GatewayPaymentMethodResponse] = Field(default_factory=list)
+    is_recommended: bool = False
 
 
 class DurationGatewayPriceResponse(BaseModel):
@@ -109,6 +123,8 @@ class DurationGatewayPriceResponse(BaseModel):
     discount_percent: int
     final_amount: str
     is_free: bool
+    is_recommended: bool = False
+    default_checkout_price: CheckoutPriceResponse | None = None
 
 
 class DurationOfferResponse(BaseModel):

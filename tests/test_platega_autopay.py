@@ -34,6 +34,7 @@ from src.application.dto import (
     UserDto,
 )
 from src.application.dto.payment_gateway import PlategaGatewaySettingsDto
+from src.application.dto.settings import ExtraSettingsDto, SettingsDto
 from src.application.services import PricingService
 from src.application.use_cases.gateways.commands.configuration import (
     UpdatePaymentGatewaySettings,
@@ -214,6 +215,28 @@ def _service():
     return service
 
 
+async def test_pending_autopay_with_legacy_price_is_reused():
+    service = _service()
+    gateway = _gateway()
+    gateway.create_subscription = AsyncMock()
+    service.gateway = AsyncMock(return_value=gateway)
+    service.redis = SimpleNamespace(lock=Mock(return_value=AsyncMock()))
+    service.refresh = AsyncMock()
+    plan = replace(PlanSnapshotDto.test(), duration=30)
+    pricing = PriceDetailsDto.test()
+    pending = SimpleNamespace(
+        status="Pending",
+        plan_snapshot=service.retort.dump(plan),
+        pricing={"original_amount": "2", "final_amount": "2", "discount_percent": 0},
+    )
+    service.current.return_value = pending
+
+    assert (
+        await service.create(UserDto(id=1, name="User"), plan, pricing, PurchaseType.NEW) is pending
+    )
+    gateway.create_subscription.assert_not_awaited()
+
+
 async def test_panel_email_takes_precedence_and_supplied_email_updates_only_billing():
     service = _service()
     user = UserDto(id=1, name="User", email="login@example.org", is_email_verified=True)
@@ -251,6 +274,12 @@ async def test_connecting_autopay_skips_email_screen_and_lookup():
         ],
     )
     manager = SimpleNamespace(dialog_data={}, switch_to=AsyncMock())
+    settings = SettingsDto(
+        extra=ExtraSettingsDto(
+            payment_markups_enabled=True,
+            payment_markups={PaymentGatewayType.PLATEGA: {"": Decimal(10)}},
+        )
+    )
     await autopay_handlers._prepare(
         manager,
         UserDto(id=1, name="User"),
@@ -260,7 +289,11 @@ async def test_connecting_autopay_skips_email_screen_and_lookup():
         service.retort,
         PricingService(),
         service,
+        SimpleNamespace(get_fresh=AsyncMock(return_value=settings)),
     )
+    consent_price = service.retort.load(manager.dialog_data["ap_pricing"], PriceDetailsDto)
+    assert consent_price.final_amount == Decimal(495)
+    assert consent_price.amount_for_plan == Decimal(450)
     manager.switch_to.assert_awaited_once_with(Subscription.AUTOPAY_CONFIRM)
     service.email.assert_not_awaited()
     assert "ap_email" not in manager.dialog_data

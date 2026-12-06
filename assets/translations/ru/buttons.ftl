@@ -455,14 +455,8 @@ btn-menu-editor =
         *[0] 👥 Всем
     }
 
-btn-flippay-methods = 💳 Методы оплаты
 btn-rivara-methods = 💳 Методы оплаты
 btn-rivara-method-toggle = { $enabled ->
-    [1] 🔴 Выключить метод
-   *[other] 🟢 Включить метод
-    }
-btn-flippay-methods-refresh = 🔄 Обновить из FlipPay
-btn-flippay-method-toggle = { $enabled ->
     [1] 🔴 Выключить метод
    *[other] 🟢 Включить метод
     }
@@ -471,7 +465,6 @@ btn-gateway =
     .title = { gateway-type }
     .setting = { $field ->
         [AUTOPAY_DISPLAY_NAME] 🏷️ Название автоплатежа
-        [PAYMENT_TIMEOUT_MINUTES] ⏳ Ожидание: { $timeout_minutes } мин.
         *[other] { $field }
         }
     .display-name = 🏷️ Отображаемое название
@@ -664,7 +657,10 @@ btn-subscription =
     .back-payment-method = ⬅️ Изменить способ оплаты
     .connect = 🚀 Подключиться
 
-    .payment-method = { $gateway_title } | { $final_amount ->
+    .payment-method = { $is_recommended ->
+        [1] ⭐ { $gateway_title }
+       *[0] { $gateway_title }
+    } | { $final_amount ->
     [0] 🎁
     *[HAS] { $final_amount }{ $currency }
     }
@@ -676,6 +672,18 @@ btn-subscription =
     [0] { space }
     *[HAS] { space }(-{ $duration_discount_percent }%)
     }
+
+btn-gateway-recommended = ⭐ Рекомендуемый способ
+btn-gateway-recommendation-item = { $selected ->
+    [1] ✅ { $title }
+   *[0] { $title }
+}
+btn-gateway-recommendation-clear = Снять рекомендацию
+btn-gateway-markups = Наценки способа оплаты
+btn-gateway-markups-toggle = { $enabled ->
+    [1] Наценки включены
+   *[0] Наценки выключены
+}
 
 btn-ad-links =
     .save = ✅ Сохранить
