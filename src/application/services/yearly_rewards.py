@@ -12,8 +12,9 @@ from src.core.enums import (
 )
 
 _CAMPAIGN_YEAR = 2026
-_ISSUE_START = datetime(2027, 1, 1, tzinfo=timezone.utc)
-_ISSUE_END = datetime(2027, 1, 14, 17, tzinfo=timezone.utc)
+# Cover local January 1–14 in time zones from UTC+14 to UTC−12.
+_ISSUE_START = datetime(2026, 12, 31, 10, tzinfo=timezone.utc)
+_ISSUE_END = datetime(2027, 1, 15, 12, tzinfo=timezone.utc)
 _REDEEM_END = datetime(2027, 1, 31, 17, tzinfo=timezone.utc)
 _LOYALTY_CUTOFF = datetime(2026, 9, 1, tzinfo=timezone.utc)
 

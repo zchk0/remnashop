@@ -33,6 +33,9 @@ from src.web.endpoints.devices import DeviceAuthContext, get_device_auth_context
 NOW = datetime(2026, 12, 4, tzinfo=UTC)
 START = datetime(2026, 1, 1, tzinfo=UTC)
 AFTER_NEW_YEAR = datetime(2027, 1, 2, tzinfo=UTC)
+CAMPAIGN_START = datetime(2026, 12, 31, 10, tzinfo=UTC)
+ISSUE_END = datetime(2027, 1, 15, 12, tzinfo=UTC)
+REDEEM_END = datetime(2027, 1, 31, 17, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -173,19 +176,25 @@ def test_yearly_stats_uses_requested_year(
     get_yearly_stats.assert_awaited_once_with(7, start, end)
 
 
+@pytest.mark.parametrize(
+    ("now", "period_end"),
+    [(CAMPAIGN_START, CAMPAIGN_START), (AFTER_NEW_YEAR, datetime(2027, 1, 1, tzinfo=UTC))],
+)
 def test_yearly_stats_returns_reward_for_explicit_year(
     yearly_stats_app: tuple[FastAPI, AsyncMock, AsyncMock, AsyncMock],
     get_reward: AsyncMock,
     monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
+    period_end: datetime,
 ) -> None:
     app, get_user, get_yearly_stats, _ = yearly_stats_app
-    monkeypatch.setattr("src.web.endpoints.devices._utcnow", lambda: AFTER_NEW_YEAR)
+    monkeypatch.setattr("src.web.endpoints.devices._utcnow", lambda: now)
     get_reward.side_effect = [
         YearlyRewardDto(
             code="NY26-BIG-THANKS",
             title="👑 Легенда свободного интернета",
             description="+21 день к подписке и сброс использованного трафика",
-            expires_at=datetime(2027, 1, 31, 17, tzinfo=UTC),
+            expires_at=REDEEM_END,
             claimed=False,
         ),
         None,
@@ -195,7 +204,10 @@ def test_yearly_stats_returns_reward_for_explicit_year(
         response = client.get("/api/user/stats/yearly?year=2026")
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "private, no-store"
-        assert response.json()["data"]["reward"] == {
+        data = response.json()["data"]
+        assert datetime.fromisoformat(data["period_end"]) == period_end
+        get_yearly_stats.assert_awaited_once_with(7, START, period_end)
+        assert data["reward"] == {
             "type": "promocode",
             "code": "NY26-BIG-THANKS",
             "title": "👑 Легенда свободного интернета",
@@ -206,7 +218,7 @@ def test_yearly_stats_returns_reward_for_explicit_year(
         assert client.get("/api/user/stats/yearly").json()["data"]["reward"] is None
 
     assert get_reward.await_args_list == [
-        call(get_user.return_value, year, get_yearly_stats.return_value, AFTER_NEW_YEAR)
+        call(get_user.return_value, year, get_yearly_stats.return_value, now)
         for year in (2026, None)
     ]
 
@@ -296,9 +308,6 @@ def test_yearly_stats_returns_lifetime_traffic_when_ranking_is_unavailable(
     get_all_panel_users.assert_awaited_once()
 
 
-CAMPAIGN_START = datetime(2027, 1, 1, tzinfo=UTC)
-ISSUE_END = datetime(2027, 1, 14, 17, tzinfo=UTC)
-REDEEM_END = datetime(2027, 1, 31, 17, tzinfo=UTC)
 LOYALTY_CUTOFF = datetime(2026, 9, 1, tzinfo=UTC)
 NEW_USER = LOYALTY_CUTOFF + timedelta(seconds=1)
 
@@ -422,7 +431,12 @@ async def test_does_not_issue_without_an_eligible_paid_subscription(service, use
     service.promocode_dao.issue_yearly_reward.assert_not_awaited()
 
 
-async def test_concurrent_requests_use_saved_assignment_even_after_issue_window(service, user):
+@pytest.mark.parametrize(
+    "first_request_at", [CAMPAIGN_START, ISSUE_END - timedelta(microseconds=1)]
+)
+async def test_concurrent_requests_use_saved_assignment_even_after_issue_window(
+    service, user, first_request_at
+):
     candidate = _promo("NY26-BIG-THANKS", 21)
     saved = replace(_promo("NY26-GIFT", 3), id=27)
     service.promocode_dao.get_yearly_reward_promocode.return_value = candidate
@@ -433,7 +447,7 @@ async def test_concurrent_requests_use_saved_assignment_even_after_issue_window(
     ]
     service.subscription_dao.get_current.return_value.status = SubscriptionStatus.LIMITED
 
-    first = await service.get_reward(user, 2026, _stats("1500"), CAMPAIGN_START)
+    first = await service.get_reward(user, 2026, _stats("1500"), first_request_at)
     later = await service.get_reward(user, 2026, _stats("2000"), ISSUE_END)
 
     assert first is not None and later is not None
