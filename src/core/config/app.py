@@ -16,6 +16,7 @@ from src.core.enums import Locale, PaymentGatewayType
 from src.core.types import LocaleList, StringList
 from src.core.utils.validators import is_valid_domain
 
+from .backup import BackupS3Config
 from .base import BaseConfig
 from .bot import BotConfig
 from .build import BuildConfig
@@ -58,6 +59,7 @@ class AppConfig(BaseConfig, env_prefix="APP_"):
     email: EmailConfig = Field(default_factory=EmailConfig)
     build: BuildConfig = Field(default_factory=BuildConfig)
     log: LogConfig = Field(default_factory=LogConfig)
+    backup_s3: BackupS3Config = Field(default_factory=BackupS3Config)
 
     @property
     def default_assets_dir(self) -> Path:

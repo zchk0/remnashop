@@ -4,6 +4,7 @@
 .code-workspace
 data/*
 tests/*
+!tests/test_backups.py
 !tests/test_platega_autopay.py
 !tests/test_payment_recheck.py
 !tests/test_payment_checkout.py

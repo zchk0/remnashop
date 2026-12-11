@@ -20,14 +20,17 @@ from src.application.common import (
     Remnawave,
     XuiDbReader,
 )
+from src.application.common.backup import BackupStorage
 from src.application.services import (
     PricingService,
     RemnaWebhookService,
 )
 from src.application.services.traffic_ranking import LifetimeTrafficRanking
 from src.application.services.yearly_rewards import YearlyRewardService
+from src.application.use_cases.backup.commands.files import BackupFiles
 from src.core.config import AppConfig
 from src.core.config.tobevpn import FcmServiceAccount
+from src.infrastructure.backup_s3 import S3BackupStorage
 from src.infrastructure.remnawave_v3.compat import PanelClient
 from src.infrastructure.services import (
     AiogramFileDownloader,
@@ -58,6 +61,8 @@ from src.infrastructure.services.yookassa_autopay import YooKassaAutopayService
 class ServicesProvider(Provider):
     scope = Scope.APP
 
+    backup_files = provide(BackupFiles, scope=Scope.REQUEST)
+    backup_storage = provide(S3BackupStorage, provides=BackupStorage)
     bot = provide(source=BotServiceImpl, provides=BotService)
     health = provide(source=HealthService)
     cryptographer = provide(source=CryptographerImpl, provides=Cryptographer)

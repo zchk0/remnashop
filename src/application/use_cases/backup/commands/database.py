@@ -1,18 +1,23 @@
 import shutil
 import tempfile
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from loguru import logger
 
 from src.application.common import Interactor, Notifier
+from src.application.common.backup import BackupStorage
 from src.application.common.dao import SettingsDao
 from src.application.common.policy import Permission
 from src.application.dto import MediaDescriptorDto, MessagePayloadDto, UserDto
-from src.core.constants import BACKUP_DIR, DATETIME_FILE_FORMAT
+from src.application.dto.settings import BackupSettingsDto
+from src.core.backup import BackupKind
+from src.core.constants import BACKUP_DIR, DATETIME_FILE_FORMAT, TIMEZONE
 from src.core.enums import MediaType, Role
 from src.core.utils.time import datetime_now
 
 from .dump import CreateDatabaseDump
+from .files import BackupFiles
 
 
 class AutoBackupDatabase(Interactor[None, None]):
@@ -22,68 +27,69 @@ class AutoBackupDatabase(Interactor[None, None]):
         self,
         settings_dao: SettingsDao,
         notifier: Notifier,
-        create_database_dump: CreateDatabaseDump,
+        files: BackupFiles,
+        storage: BackupStorage,
     ) -> None:
         self.settings_dao = settings_dao
         self.notifier = notifier
-        self.create_database_dump = create_database_dump
+        self.files = files
+        self.storage = storage
 
     async def _execute(self, actor: UserDto, data: None) -> None:
         settings = await self.settings_dao.get()
-        backup_cfg = settings.backup
-
-        if not backup_cfg.enabled:
+        if not settings.backup.enabled:
             return
 
-        BACKUP_DIR.mkdir(exist_ok=True)
-        existing = sorted(BACKUP_DIR.glob("db_backup_*.sql"), key=lambda f: f.stat().st_mtime)
+        for kind in BackupKind:
+            if kind is BackupKind.DATABASE or self.storage.enabled_for(kind):
+                try:
+                    await self._backup_if_due(kind, settings.backup)
+                except Exception:
+                    logger.exception(f"Automatic {kind} backup failed")
 
+    async def _backup_if_due(self, kind: BackupKind, settings: BackupSettingsDto) -> None:
+        directory = BACKUP_DIR if kind is BackupKind.DATABASE else BACKUP_DIR / "assets"
+        existing = sorted(
+            (path.stat().st_mtime, path)
+            for path in directory.glob(kind.glob)
+            if not path.is_symlink() and path.is_file()
+        )
         if existing:
-            elapsed_hours = (datetime_now().timestamp() - existing[-1].stat().st_mtime) / 3600
-            if elapsed_hours < backup_cfg.interval_hours:
+            finished_at = datetime.fromtimestamp(existing[-1][0], TIMEZONE)
+            finished_hour = finished_at.replace(minute=0, second=0, microsecond=0)
+            if datetime_now() < finished_hour + timedelta(hours=settings.interval_hours):
                 return
 
-        timestamp = datetime_now().strftime(DATETIME_FILE_FORMAT)
-        tmp_dir = Path(tempfile.mkdtemp())
+        final_path = await self.files.create(directory, kind)
+        logger.info(f"Automatic {kind} backup created: {final_path.name}")
+        if self.storage.enabled_for(kind):
+            try:
+                await self.storage.upload(final_path, kind)
+            except Exception as error:
+                logger.warning(f"S3 upload failed for {final_path.name}: {error}")
 
-        try:
-            dump_file = tmp_dir / f"db_backup_{timestamp}.sql"
-            await self.create_database_dump.system(dump_file)
-
-            final_path = BACKUP_DIR / dump_file.name
-            shutil.copy2(dump_file, final_path)
-
-            self._rotate(existing, backup_cfg.max_files)
-            logger.info(f"Auto backup created: {final_path.name}")
-
-            if backup_cfg.send_to_chat:
-                try:
-                    await self.notifier.notify_admins(
-                        payload=MessagePayloadDto(
-                            i18n_key="",
-                            media=MediaDescriptorDto(
-                                kind="fs",
-                                value=str(final_path),
-                                filename=final_path.name,
-                            ),
-                            media_type=MediaType.DOCUMENT,
-                            delete_after=None,
-                            disable_default_markup=True,
+        if kind is BackupKind.DATABASE and settings.send_to_chat:
+            try:
+                await self.notifier.notify_admins(
+                    payload=MessagePayloadDto(
+                        i18n_key="",
+                        media=MediaDescriptorDto(
+                            kind="fs",
+                            value=str(final_path),
+                            filename=final_path.name,
                         ),
-                        roles=[Role.OWNER, Role.DEV],
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to send backup to admins: {e}")
+                        media_type=MediaType.DOCUMENT,
+                        delete_after=None,
+                        disable_default_markup=True,
+                    ),
+                    roles=[Role.OWNER, Role.DEV],
+                )
+            except Exception as error:
+                logger.warning(f"Failed to send backup to admins: {error}")
 
-        except Exception as e:
-            logger.exception(f"Auto backup failed: {e}")
-        finally:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-
-    @staticmethod
-    def _rotate(files: list[Path], max_files: int) -> None:
-        while len(files) >= max_files:
-            files.pop(0).unlink(missing_ok=True)
+        excess = len(existing) + 1 - max(settings.max_files, 1)
+        for _, stale in existing[: max(0, excess)]:
+            stale.unlink(missing_ok=True)
 
 
 class BackupDatabase(Interactor[None, None]):
