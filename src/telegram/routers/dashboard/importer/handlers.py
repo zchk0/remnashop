@@ -9,12 +9,14 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from src.application.common import Notifier
+from src.application.common.policy import Permission, PermissionPolicy
 from src.application.dto import MessagePayloadDto, TelegramUserDto
 from src.application.use_cases.importer.commands.processing import (
     ProcessImportFile,
     ProcessImportFileDto,
 )
 from src.core.constants import USER_KEY
+from src.core.exceptions import PermissionDeniedError
 from src.infrastructure.redis.keys import ImportRunningKey, SyncBotRunningKey, SyncPanelRunningKey
 from src.infrastructure.remnawave_v3.compat import PanelClient
 from src.infrastructure.taskiq.tasks.importer import (
@@ -217,27 +219,30 @@ async def on_sync_from_panel(
     notifier: FromDishka[Notifier],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if not PermissionPolicy.has_permission(user, Permission.IMPORTER):
+        raise PermissionDeniedError()
 
     # TODO: before check squads subscription_dao.get_all_active_internal_squads()
     key = retort.dump(SyncPanelRunningKey())
 
-    if await redis.get(key):
+    if not await redis.set(key, value=1, ex=600, nx=True):
         await notifier.notify_user(user, i18n_key="ntf-sync.already-running")
         return
 
-    await redis.set(key, value=1, ex=600)
-
-    notification = await notifier.notify_user(
-        user,
-        payload=MessagePayloadDto(i18n_key="ntf-sync.from-panel-started", delete_after=None),
-    )
-
     try:
-        task = await sync_all_users_from_panel_task.kiq()  # type: ignore[call-overload]
-        result = await task.wait_result()
-        result = result.return_value
-    finally:
+        notification = await notifier.notify_user(
+            user,
+            payload=MessagePayloadDto(i18n_key="ntf-sync.from-panel-started", delete_after=None),
+        )
+        task = await sync_all_users_from_panel_task.kiq(  # type: ignore[call-overload]
+            create_missing=widget.widget_id != "sync_panel_existing"
+        )
+    except Exception:
         await redis.delete(key)
+        raise
+
+    task_result = await task.wait_result()
+    result = task_result.return_value
 
     if not result:
         await notifier.notify_user(user, i18n_key="ntf-sync.users-not-found")

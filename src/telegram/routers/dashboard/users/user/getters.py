@@ -56,6 +56,7 @@ from src.core.utils.i18n_helpers import (
 from src.core.utils.i18n_keys import ByteUnitKey
 from src.core.utils.panel_identity import subscription_display_id
 from src.infrastructure.remnawave_v3.compat import PanelClient
+from src.telegram.utils import telegram_local_time
 
 
 @inject
@@ -147,6 +148,9 @@ async def subscription_getter(
         "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
         "device_limit": i18n_format_device_limit(subscription.device_limit),
         "expire_time": i18n_format_expire_time(subscription.expire_at),
+        "expire_at_local": telegram_local_time(subscription.expire_at)
+        if not subscription.is_unlimited
+        else "",
         #
         "internal_squads": user_profile_subscription.formatted_internal_squads or False,
         "external_squad": user_profile_subscription.formatted_external_squad or False,
@@ -185,6 +189,9 @@ async def devices_getter(
     formatted_devices = [
         {
             "short_hwid": device.hwid[:32],
+            "label": data.device_names.get(device.hwid)
+            or " - ".join(part for part in (device.platform, device.device_model) if part)
+            or device.hwid[:32],
             "hwid": device.hwid,
             "platform": device.platform,
             "device_model": device.device_model,

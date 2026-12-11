@@ -8,6 +8,7 @@ tests/*
 !tests/test_payment_recheck.py
 !tests/test_payment_checkout.py
 !tests/test_telegram_sections.py
+!tests/test_device_metadata.py
 !tests/test_rivarapay.py
 !tests/test_payment_timeouts.py
 !tests/test_payment_gateway_diagnostics.py

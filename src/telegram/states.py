@@ -7,6 +7,8 @@ class MainMenu(StatesGroup):
     MAIN = State()
     LANGUAGE = State()
     DEVICES = State()
+    DEVICE_DETAILS = State()
+    DEVICE_RENAME = State()
     DEVICE_CONFIRM_DELETE = State()
     DEVICE_CONFIRM_DELETE_ALL = State()
     DEVICE_CONFIRM_REISSUE = State()

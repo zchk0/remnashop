@@ -88,7 +88,12 @@ from src.core.utils.device_description import (
     append_device_id_to_description,
     append_saved_anon_traffic_to_description,
 )
-from src.core.utils.panel_identity import device_user_ref, panel_user_ref, remote_user_ref
+from src.core.utils.panel_identity import (
+    device_user_ref,
+    matches_panel_user,
+    panel_user_ref,
+    remote_user_ref,
+)
 from src.infrastructure.remnawave_v3.compat import PanelClient
 from src.web.schemas import (
     ToBeVpnReferralDataResponse,
@@ -722,17 +727,20 @@ def _build_panel_user_data(
     return data
 
 
-def _build_hwid_device_data(device: RemnaDeviceDto) -> dict:
+def _build_hwid_device_data(device: RemnaDeviceDto, name: str | None = None) -> dict:
     return {
         "device_id": device.hwid,
         "hwid": device.hwid,
-        "device_name": device.device_model,
+        "device_name": name or device.device_model,
+        "name": name,
         "device_type": "hwid",
         "platform": device.platform,
         "device_model": device.device_model,
         "user_agent": device.user_agent,
         "linked_at": None,
         "last_seen_at": None,
+        "created_at": getattr(device, "created_at", None),
+        "last_fetched_at": getattr(device, "updated_at", None),
     }
 
 
@@ -1556,6 +1564,8 @@ async def unlink_device(
 @inject
 async def get_devices(
     auth: Annotated[DeviceAuthContext, Depends(get_device_auth_context)],
+    user_dao: FromDishka[UserDao],
+    subscription_dao: FromDishka[SubscriptionDao],
     telegram_id: Optional[int] = Query(default=None),
     remnawave: FromDishka[Remnawave] = None,  # type: ignore[assignment]
 ) -> dict:
@@ -1568,12 +1578,21 @@ async def get_devices(
         )
 
     devices = await remnawave.get_devices(remote_user_ref(panel_user))
+    owner = await user_dao.get_by_telegram_id(resolved_telegram_id)
+    current = await subscription_dao.get_current(owner.id) if owner else None
+    names = (
+        await subscription_dao.get_device_names(current.id)
+        if current and matches_panel_user(current, panel_user)
+        else {}
+    )
     return {
         "success": True,
         "data": {
             "current_count": len(devices),
             "max_devices": _get_device_limit(panel_user),
-            "devices": [_build_hwid_device_data(device) for device in devices],
+            "devices": [
+                _build_hwid_device_data(device, names.get(device.hwid)) for device in devices
+            ],
         },
     }
 

@@ -27,8 +27,10 @@ from src.telegram.widgets.kbd import (
 )
 from src.telegram.window import Window
 
+from .device_names import on_device_name_clear, on_device_name_input
 from .getters import (
     device_confirm_delete_getter,
+    device_details_getter,
     devices_getter,
     invite_about_getter,
     invite_getter,
@@ -38,7 +40,7 @@ from .getters import (
 from .handlers import (
     on_device_delete_all_confirm,
     on_device_delete_confirm,
-    on_device_delete_request,
+    on_device_open,
     on_get_trial,
     on_invite,
     on_language_selected,
@@ -59,6 +61,7 @@ custom_buttons = (
 menu = Window(
     Banner(BannerName.MENU),
     I18nFormat("msg-main-menu"),
+    I18nFormat("msg-subscription-local-expiry", F["expire_at_local"]),
     *connect_buttons,
     Row(
         Button(
@@ -166,19 +169,7 @@ devices = Window(
         ),
     ),
     ListGroup(
-        Row(
-            Button(
-                text=Format("{item[label]}"),
-                id="device_item",
-                on_click=on_device_delete_request,
-                when=F["data"]["device_single_enabled"],
-            ),
-            Button(
-                text=Format("{item[label]}"),
-                id="device_item_display",
-                when=~F["data"]["device_single_enabled"],
-            ),
-        ),
+        Button(text=Format("{item[label]}"), id="device_item", on_click=on_device_open),
         id="devices_list",
         item_id_getter=lambda item: item["index"],
         items="devices",
@@ -212,6 +203,42 @@ devices = Window(
     IgnoreUpdate(),
     state=MainMenu.DEVICES,
     getter=devices_getter,
+)
+
+device_details = Window(
+    Banner(BannerName.DEVICES),
+    I18nFormat("msg-device-details"),
+    Row(
+        SwitchTo(I18nFormat("btn-device-rename"), id="rename", state=MainMenu.DEVICE_RENAME),
+        Button(
+            I18nFormat("btn-device-clear-name"),
+            id="clear_name",
+            on_click=on_device_name_clear,
+            when=F["has_custom_name"],
+        ),
+    ),
+    Row(
+        SwitchTo(
+            I18nFormat("btn-device-delete"),
+            id="delete",
+            state=MainMenu.DEVICE_CONFIRM_DELETE,
+            when=F["can_delete"],
+            style=Style(ButtonStyle.DANGER),
+        ),
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=MainMenu.DEVICES),
+    IgnoreUpdate(),
+    state=MainMenu.DEVICE_DETAILS,
+    getter=device_details_getter,
+)
+
+device_rename = Window(
+    Banner(BannerName.DEVICES),
+    I18nFormat("msg-device-rename"),
+    MessageInput(on_device_name_input),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=MainMenu.DEVICE_DETAILS),
+    IgnoreUpdate(),
+    state=MainMenu.DEVICE_RENAME,
 )
 
 device_confirm_delete = Window(
@@ -384,6 +411,8 @@ router = Dialog(
     menu,
     language,
     devices,
+    device_details,
+    device_rename,
     device_confirm_delete,
     device_confirm_delete_all,
     device_confirm_reissue,

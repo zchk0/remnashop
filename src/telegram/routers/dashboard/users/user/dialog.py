@@ -213,6 +213,7 @@ user = Window(
 subscription = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-user-subscription-info"),
+    I18nFormat("msg-subscription-local-expiry", F["expire_at_local"]),
     Row(
         SwitchTo(
             text=I18nFormat("btn-user.subscription-traffic-limit"),
@@ -465,7 +466,7 @@ devices_list = Window(
     ListGroup(
         Row(
             CopyText(
-                text=Format("{item[platform]} - {item[device_model]}"),
+                text=Format("{item[label]}"),
                 copy_text=Format("{item[hwid]}"),
             ),
             Button(

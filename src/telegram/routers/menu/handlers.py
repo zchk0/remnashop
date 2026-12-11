@@ -156,24 +156,25 @@ async def on_get_trial(
     )
 
 
-async def on_device_delete_request(
+async def on_device_open(
     callback: CallbackQuery,
     widget: Button,
     dialog_manager: DialogManager,
 ) -> None:
     selected_index = int(dialog_manager.item_id)  # type: ignore[attr-defined]
     hwid_map = dialog_manager.dialog_data.get("hwid_map", [])
-    device = hwid_map[selected_index] if selected_index < len(hwid_map) else None
+    device = hwid_map[selected_index] if 0 <= selected_index < len(hwid_map) else None
 
     if not device:
         raise ValueError(f"Device not found at index '{selected_index}'")
 
+    dialog_manager.dialog_data["selected_device"] = device
     dialog_manager.dialog_data["selected_hwid"] = device["hwid"]
     dialog_manager.dialog_data["selected_device_model"] = device["device_model"] or ""
     dialog_manager.dialog_data["selected_platform"] = device["platform"] or ""
     dialog_manager.dialog_data["selected_platform_icon"] = device["platform_icon"]
     dialog_manager.dialog_data["selected_created_at"] = device["created_at"]
-    await dialog_manager.switch_to(state=MainMenu.DEVICE_CONFIRM_DELETE)
+    await dialog_manager.switch_to(state=MainMenu.DEVICE_DETAILS)
 
 
 @inject

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from loguru import logger
@@ -144,6 +144,7 @@ class GetUserDevicesResultDto:
     current_count: int
     max_count: int
     subscription: SubscriptionDto
+    device_names: dict[str, str] = field(default_factory=dict)
 
 
 class GetUserDevices(Interactor[int, GetUserDevicesResultDto]):
@@ -177,4 +178,5 @@ class GetUserDevices(Interactor[int, GetUserDevicesResultDto]):
             current_count=len(devices),
             max_count=subscription.device_limit,
             subscription=subscription,
+            device_names=await self.subscription_dao.get_device_names(subscription.id),
         )

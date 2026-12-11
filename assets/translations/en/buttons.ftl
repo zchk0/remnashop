@@ -710,3 +710,9 @@ btn-ad-links =
 btn-reset-bot-menu = 🔄 Reset bot menu
 btn-menu-emoji = ⭐ Premium emoji
 btn-menu-emoji-clear = Remove icon
+
+btn-device-rename = Rename
+btn-device-clear-name = Clear name
+btn-device-delete = Delete device
+btn-sync-import-users = Sync and import missing users
+btn-sync-existing-users = Sync existing users

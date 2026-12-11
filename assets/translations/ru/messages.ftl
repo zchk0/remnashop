@@ -1845,6 +1845,7 @@ msg-importer-sync-panel-completed =
     Обновлены подписки: { $updated }
 
     Ошибки при синхронизации: { $errors }
+    Пропущено: { $skipped }
     </blockquote>
 
 msg-importer-sync-bot-completed =
@@ -2080,3 +2081,10 @@ msg-ad-link-stats =
 msg-start-welcome = Главное меню открыто ниже.
 msg-menu-emoji = Отправьте один premium emoji или ссылку на его набор с <code>https://t.me/addemoji/</code>.
 msg-menu-emoji-pack = Выберите значок для кнопки.
+
+msg-device-details =
+    <b>{ $device_title }</b>
+    Подключено: { $connected_at_local }
+    Последний запрос подписки: { $last_fetched_at_local }
+msg-device-rename = Отправьте имя устройства длиной до 32 символов.
+msg-subscription-local-expiry = <b>Действует до:</b> { $expire_at_local }

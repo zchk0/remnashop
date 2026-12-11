@@ -1845,6 +1845,7 @@ msg-importer-sync-panel-completed =
     Subscriptions updated: { $updated }
 
     Synchronization errors: { $errors }
+    Skipped: { $skipped }
     </blockquote>
 
 msg-importer-sync-bot-completed =
@@ -2080,3 +2081,10 @@ msg-ad-link-stats =
 msg-start-welcome = The main menu opens below.
 msg-menu-emoji = Send a single premium emoji or a pack link starting with <code>https://t.me/addemoji/</code>.
 msg-menu-emoji-pack = Choose an icon for this button.
+
+msg-device-details =
+    <b>{ $device_title }</b>
+    Connected: { $connected_at_local }
+    Last subscription request: { $last_fetched_at_local }
+msg-device-rename = Send a device name of up to 32 characters.
+msg-subscription-local-expiry = <b>Expires:</b> { $expire_at_local }

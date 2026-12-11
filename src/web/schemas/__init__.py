@@ -34,6 +34,7 @@ from .referral import (
 )
 from .subscription import (
     DeviceDeleteResponse,
+    DeviceRenameRequest,
     DeviceResponse,
     DevicesDeleteAllResponse,
     DevicesResponse,
@@ -89,6 +90,7 @@ __all__ = [
     "ToBeVpnReferralUserResponse",
     # subscription
     "DeviceDeleteResponse",
+    "DeviceRenameRequest",
     "DeviceResponse",
     "DevicesDeleteAllResponse",
     "DevicesResponse",

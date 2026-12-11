@@ -43,6 +43,11 @@ from src.application.use_cases.remnawave.commands.management import (
     DeleteUserDeviceDto,
     ReissueSubscription,
 )
+from src.application.use_cases.remnawave.commands.rename_device import (
+    DeviceUnavailableError,
+    RenameDevice,
+    RenameDeviceDto,
+)
 from src.application.use_cases.subscription.commands.purchase import (
     ActivateTrialSubscription,
     ActivateTrialSubscriptionDto,
@@ -67,6 +72,7 @@ from src.core.types import RemnaDeviceDto
 from src.core.utils.panel_identity import subscription_ref
 from src.web.schemas import (
     DeviceDeleteResponse,
+    DeviceRenameRequest,
     DeviceResponse,
     DevicesDeleteAllResponse,
     DevicesResponse,
@@ -92,9 +98,12 @@ from ._common import CurrentUser
 router = APIRouter(prefix="/subscription", tags=["Public - Subscription"])
 
 
-def _to_device_response(device: RemnaDeviceDto) -> DeviceResponse:
+def _to_device_response(device: RemnaDeviceDto, name: str | None = None) -> DeviceResponse:
     return DeviceResponse(
         hwid=device.hwid,
+        name=name,
+        created_at=getattr(device, "created_at", None),
+        last_fetched_at=getattr(device, "updated_at", None),
         platform=device.platform,
         device_model=device.device_model,
         os_version=device.os_version,
@@ -325,11 +334,28 @@ async def get_subscription_devices(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
 
     devices = await remnawave.get_devices(subscription_ref(current_subscription))
+    names = await subscription_dao.get_device_names(current_subscription.id)
     return DevicesResponse(
-        devices=[_to_device_response(device) for device in devices],
+        devices=[_to_device_response(device, names.get(device.hwid)) for device in devices],
         current_count=len(devices),
         max_count=current_subscription.device_limit,
     )
+
+
+@router.patch("/devices/{hwid}", status_code=status.HTTP_204_NO_CONTENT)
+@inject
+async def rename_subscription_device(
+    hwid: str,
+    body: DeviceRenameRequest,
+    user: CurrentUser,
+    rename_device: FromDishka[RenameDevice],
+) -> None:
+    try:
+        await rename_device(user, RenameDeviceDto(hwid=hwid, name=body.name))
+    except DeviceUnavailableError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @router.delete("/devices/{hwid}", response_model=DeviceDeleteResponse)

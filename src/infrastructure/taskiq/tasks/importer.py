@@ -53,10 +53,12 @@ async def sync_all_users_from_panel_task(
     retort: FromDishka[Retort],
     redis: FromDishka[Redis],
     sync_all_users: FromDishka[SyncAllUsersFromPanel],
+    *,
+    create_missing: bool = True,
 ) -> dict[str, int]:
     key = retort.dump(SyncPanelRunningKey())
     try:
-        return await sync_all_users.system()
+        return await sync_all_users.system(create_missing)
     finally:
         await redis.delete(key)
 

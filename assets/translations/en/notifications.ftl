@@ -256,3 +256,6 @@ ntf-language-unavailable = This language is currently unavailable. Choose a lang
 ntf-reset-bot-menu-unavailable = The bot menu is unavailable for this user.
 ntf-reset-bot-menu-requested = A Telegram menu reset was requested.
 ntf-menu-emoji-unavailable = The pack is unavailable. Send one premium emoji or a custom emoji pack link.
+
+ntf-device-unavailable = This device is no longer available.
+ntf-device-name-invalid = The name must have no more than 32 characters.

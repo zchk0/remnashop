@@ -69,8 +69,15 @@ sync_panel = Window(
     I18nFormat("msg-importer-sync-panel"),
     Row(
         Button(
-            text=I18nFormat("btn-importer.sync-start"),
+            text=I18nFormat("btn-sync-import-users"),
             id="sync_panel_start",
+            on_click=on_sync_from_panel,
+        ),
+    ),
+    Row(
+        Button(
+            text=I18nFormat("btn-sync-existing-users"),
+            id="sync_panel_existing",
             on_click=on_sync_from_panel,
         ),
     ),

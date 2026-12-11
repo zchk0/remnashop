@@ -31,6 +31,18 @@ def remote_user_ref(user: Any) -> PanelUserRef:
     return panel_user_ref(None, user.id)
 
 
+def matches_panel_user(subscription: Any, user: Any) -> bool:
+    saved_id: int | None = getattr(subscription, "panel_user_id", None)
+    panel_id: int | None = getattr(user, "id", None)
+    if saved_id is not None and panel_id is not None and saved_id != panel_id:
+        return False
+    legacy_uuid: UUID | None = getattr(subscription, "user_remna_id", None)
+    panel_uuid: UUID | None = getattr(user, "uuid", None)
+    if legacy_uuid is not None and panel_uuid is not None:
+        return legacy_uuid == panel_uuid
+    return saved_id is not None and saved_id == panel_id
+
+
 def device_user_ref(device: Any) -> PanelUserRef:
     return panel_user_ref(device.panel_user_uuid, getattr(device, "panel_user_id", None))
 

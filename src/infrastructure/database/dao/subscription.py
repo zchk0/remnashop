@@ -7,7 +7,8 @@ from adaptix import Retort
 from adaptix.conversion import ConversionRetort
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import Select, and_, case, func, select, update
+from sqlalchemy import Select, and_, case, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import SubscriptionDao, UserDao
@@ -16,6 +17,7 @@ from src.core.enums import SubscriptionStatus
 from src.core.utils.panel_identity import PanelUserRef
 from src.core.utils.time import datetime_now
 from src.infrastructure.database.models import Subscription, User
+from src.infrastructure.database.models.subscription import SubscriptionDeviceName
 
 from .base import BaseDaoImpl
 
@@ -56,6 +58,27 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
             f"for remna user '{subscription.user_remna_id}'"
         )
         return self._convert_to_dto(db_subscription)
+
+    async def get_device_names(self, subscription_id: int) -> dict[str, str]:
+        row = SubscriptionDeviceName
+        result = await self.session.execute(
+            select(row.hwid, row.name).where(row.subscription_id == subscription_id)
+        )
+        return dict(result.tuples().all())
+
+    async def set_device_name(self, subscription_id: int, hwid: str, name: str | None) -> None:
+        row = SubscriptionDeviceName
+        if name is None:
+            await self.session.execute(
+                delete(row).where(row.subscription_id == subscription_id, row.hwid == hwid)
+            )
+            return
+        stmt = insert(row).values(subscription_id=subscription_id, hwid=hwid, name=name)
+        await self.session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[row.subscription_id, row.hwid], set_={"name": stmt.excluded.name}
+            )
+        )
 
     async def get_by_id(self, subscription_id: int) -> Optional[SubscriptionDto]:
         stmt = select(Subscription).where(Subscription.id == subscription_id)
@@ -118,12 +141,17 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
         logger.debug(f"Retrieved '{len(db_subscriptions)}' subscriptions for user_id='{user_id}'")
         return self._convert_to_dto_list(db_subscriptions)
 
-    async def get_current(self, user_id: int) -> Optional[SubscriptionDto]:
+    async def get_current(
+        self, user_id: int, *, for_update: bool = False
+    ) -> Optional[SubscriptionDto]:
+        if for_update:
+            await self.session.execute(select(User.id).where(User.id == user_id).with_for_update())
         stmt = (
             select(Subscription)
             .join(User, User.current_subscription_id == Subscription.id)
             .where(User.id == user_id)
             .limit(1)
+            .execution_options(populate_existing=for_update)
         )
         db_subscription = await self.session.scalar(stmt)
 

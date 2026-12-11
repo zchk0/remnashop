@@ -1,9 +1,11 @@
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
+from enum import StrEnum
 
 from loguru import logger
 
 from src.application.common import Cryptographer, Interactor, Remnawave
-from src.application.common.dao import SubscriptionDao, UserDao
+from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, RemnaSubscriptionDto, SubscriptionDto, UserDto
@@ -12,7 +14,7 @@ from src.core.constants import IMPORTED_TAG
 from src.core.enums import Role, SubscriptionStatus
 from src.core.types import RemnaUserDto
 from src.core.utils.converters import limits_to_plan_type
-from src.core.utils.panel_identity import remote_user_ref, subscription_ref
+from src.core.utils.panel_identity import matches_panel_user, remote_user_ref, subscription_ref
 from src.core.utils.time import datetime_now
 
 
@@ -21,6 +23,16 @@ class SyncRemnaUserDto:
     remna_user: RemnaUserDto
     creating: bool
     allow_rebind: bool = False
+    match_telegram: bool = True
+    blocked_telegram_ids: frozenset[int] = frozenset()
+
+
+class PanelSyncOutcome(StrEnum):
+    ADDED_USER = "added_users"
+    ADDED_SUBSCRIPTION = "added_subscription"
+    UPDATED = "updated"
+    SKIPPED = "skipped"
+    UNCHANGED = "unchanged"
 
 
 class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
@@ -43,63 +55,75 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
         self.cryptographer = cryptographer
 
     async def _execute(self, actor: UserDto, data: SyncRemnaUserDto) -> bool:
+        return await self.sync_with_outcome(data) == PanelSyncOutcome.UPDATED
+
+    async def sync_with_outcome(self, data: SyncRemnaUserDto) -> PanelSyncOutcome:
         remna_user = data.remna_user
-
+        panel_ref = remote_user_ref(remna_user)
         async with self.uow:
-            user = await self.user_dao.get_by_remna_uuid(remote_user_ref(remna_user))
-
-            if not user and remna_user.telegram_id:
+            user = await self.user_dao.get_by_remna_uuid(panel_ref)
+            numeric_id = getattr(remna_user, "id", None)
+            if user is None and numeric_id and numeric_id != panel_ref:
+                user = await self.user_dao.get_by_remna_uuid(numeric_id)
+            if user is None and data.match_telegram and remna_user.telegram_id:
                 user = await self.user_dao.get_by_telegram_id(remna_user.telegram_id)
 
-            if not user and data.creating:
-                logger.debug(f"User '{remna_user.uuid}' not found in bot, creating new user")
+            added_user = user is None
+            if user is None:
+                user = await self._create_owner(data)
+            if user is None:
+                return PanelSyncOutcome.SKIPPED
 
-                async def persist(referral_code: str) -> UserDto:
-                    return await self.user_dao.create(
-                        self._create_user_dto(data.remna_user, referral_code)
-                    )
-
-                user = await self.uow.persist_with_unique_code(
-                    generate=lambda: self.cryptographer.generate_unique_code(
-                        self.user_dao.get_by_referral_code
-                    ),
-                    persist=persist,
-                    column="referral_code",
-                )
-
-            if not user:
-                logger.warning(
-                    f"Sync failed: user '{remna_user.uuid}' could not be found or created"
-                )
-                return False
-
-            subscription = await self.subscription_dao.get_current(user.id)
-            if subscription is not None and not data.creating and not data.allow_rebind:
-                same_identity = (
-                    subscription.panel_user_id == remna_user.id
-                    if subscription.panel_user_id is not None
-                    else subscription.user_remna_id is not None
-                    and subscription.user_remna_id == remna_user.uuid
-                )
-                if not same_identity:
-                    logger.warning("Skipping sync for a different current panel user")
-                    return False
+            subscription = await self.subscription_dao.get_current(user.id, for_update=True)
+            if (
+                subscription
+                and not data.allow_rebind
+                and not matches_panel_user(subscription, remna_user)
+            ):
+                logger.warning("Skipping sync for a different current panel user")
+                return PanelSyncOutcome.SKIPPED
             remna_subscription = RemnaSubscriptionDto.from_remna_user(remna_user)
-
-            if not subscription:
-                logger.info(
-                    f"No subscription found for user '{user.remna_name}', importing from panel"
-                )
+            if subscription is None:
                 await self._import_subscription(user.id, remna_subscription)
                 await self.uow.commit()
-                logger.info(f"Sync completed for user '{remna_user.telegram_id}'")
-                return False
-            else:
-                logger.info(f"Synchronizing existing subscription for user {user.log}")
-                changed = await self._update_subscription(subscription, remna_subscription)
-                await self.uow.commit()
-                logger.info(f"Sync completed for user '{remna_user.telegram_id}'")
-                return changed
+                return (
+                    PanelSyncOutcome.ADDED_USER
+                    if added_user
+                    else PanelSyncOutcome.ADDED_SUBSCRIPTION
+                )
+
+            if not data.allow_rebind:
+                remna_subscription = replace(
+                    remna_subscription,
+                    uuid=remna_subscription.uuid or subscription.user_remna_id,
+                    panel_user_id=remna_subscription.panel_user_id or subscription.panel_user_id,
+                )
+
+            changed = await self._update_subscription(subscription, remna_subscription)
+            await self.uow.commit()
+            return PanelSyncOutcome.UPDATED if changed else PanelSyncOutcome.UNCHANGED
+
+    async def _create_owner(self, data: SyncRemnaUserDto) -> UserDto | None:
+        remote = data.remna_user
+        telegram_id = remote.telegram_id
+        if not data.creating or not telegram_id or telegram_id <= 0:
+            return None
+        if telegram_id in data.blocked_telegram_ids:
+            return None
+        email = getattr(remote, "email", None)
+        if email and await self.user_dao.get_by_email(email.strip().lower()):
+            return None
+
+        async def persist(referral_code: str) -> UserDto:
+            return await self.user_dao.create(self._create_user_dto(remote, referral_code))
+
+        return await self.uow.persist_with_unique_code(
+            generate=lambda: self.cryptographer.generate_unique_code(
+                self.user_dao.get_by_referral_code
+            ),
+            persist=persist,
+            column="referral_code",
+        )
 
     def _create_user_dto(self, data: RemnaUserDto, referral_code: str) -> UserDto:
         return UserDto(
@@ -108,6 +132,7 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
             name=str(data.telegram_id) if data.telegram_id else str(remote_user_ref(data)),
             role=Role.USER,
             language=self.config.default_locale,
+            is_trial_available=False,
         )
 
     async def _import_subscription(
@@ -253,71 +278,57 @@ class SyncAllUsersFromBot(Interactor[None, dict[str, int]]):
         return all_users
 
 
-class SyncAllUsersFromPanel(Interactor[None, dict[str, int]]):
+class SyncAllUsersFromPanel(Interactor[bool | None, dict[str, int]]):
     required_permission = None
 
     def __init__(
         self,
         remnawave: Remnawave,
         user_dao: UserDao,
-        subscription_dao: SubscriptionDao,
+        settings_dao: SettingsDao,
         sync_remna_user: SyncRemnaUser,
     ) -> None:
         self.remnawave = remnawave
         self.user_dao = user_dao
-        self.subscription_dao = subscription_dao
+        self.settings_dao = settings_dao
         self.sync_remna_user = sync_remna_user
 
-    async def _execute(self, actor: UserDto, data: None) -> dict[str, int]:
+    async def _execute(self, actor: UserDto, data: bool | None) -> dict[str, int]:
         panel_users = await self._fetch_all_panel_users()
-        bot_users = await self._fetch_all_bot_users()
-        bot_users_map = {user.telegram_id: user for user in bot_users}
-
-        logger.info(f"Total users in panel: '{len(panel_users)}'")
-        logger.info(f"Total users in bot: '{len(bot_users)}'")
-
-        added_users = 0
-        added_subscription = 0
-        updated = 0
+        total_bot_users = len(await self._fetch_all_bot_users())
+        settings = await self.settings_dao.get_fresh()
+        blocked = frozenset(settings.blacklist.blocked_ids)
+        identities = Counter(user.telegram_id for user in panel_users if user.telegram_id)
+        counts: Counter[PanelSyncOutcome] = Counter()
         errors = 0
 
         for remna_user in panel_users:
             try:
-                if remna_user.telegram_id:
-                    user = bot_users_map.get(remna_user.telegram_id)
-                else:
-                    user = await self.user_dao.get_by_remna_uuid(remote_user_ref(remna_user))
-
-                if not user:
-                    await self.sync_remna_user.system(SyncRemnaUserDto(remna_user, True))
-                    added_users += 1
-                else:
-                    current_subscription = await self.subscription_dao.get_current(user.id)
-                    if not current_subscription:
-                        await self.sync_remna_user.system(SyncRemnaUserDto(remna_user, True))
-                        added_subscription += 1
-                    else:
-                        changed = await self.sync_remna_user.system(
-                            SyncRemnaUserDto(remna_user, True)
-                        )
-                        if changed:
-                            updated += 1
-
-            except Exception as exception:
-                logger.exception(
-                    f"Error syncing RemnaUser '{remna_user.uuid}' exception: {exception}"
+                match_telegram = (
+                    remna_user.telegram_id is not None and identities[remna_user.telegram_id] == 1
                 )
+                outcome = await self.sync_remna_user.sync_with_outcome(
+                    SyncRemnaUserDto(
+                        remna_user,
+                        creating=data is not False and match_telegram,
+                        match_telegram=match_telegram,
+                        blocked_telegram_ids=blocked,
+                    )
+                )
+                counts[outcome] += 1
+            except Exception:
+                logger.exception(f"Error syncing panel user '{remna_user.uuid}'")
                 errors += 1
 
         result = {
             "total_panel_users": len(panel_users),
-            "total_bot_users": len(bot_users),
-            "added_users": added_users,
-            "added_subscription": added_subscription,
-            "updated": updated,
+            "total_bot_users": total_bot_users,
+            "added_users": counts[PanelSyncOutcome.ADDED_USER],
+            "added_subscription": counts[PanelSyncOutcome.ADDED_SUBSCRIPTION],
+            "updated": counts[PanelSyncOutcome.UPDATED],
+            "skipped": counts[PanelSyncOutcome.SKIPPED],
             "errors": errors,
         }
-
         logger.info(f"Sync users summary: '{result}'")
         return result
 

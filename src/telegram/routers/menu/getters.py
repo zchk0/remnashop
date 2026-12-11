@@ -1,3 +1,4 @@
+from html import escape
 from typing import Any
 
 from aiogram_dialog import DialogManager
@@ -21,6 +22,7 @@ from src.core.utils.i18n_helpers import (
 )
 from src.core.utils.i18n_keys import UtilKey
 from src.core.utils.panel_identity import subscription_ref
+from src.telegram.utils import telegram_local_time
 
 
 @inject
@@ -110,6 +112,7 @@ async def menu_getter(
             "traffic_limit": None,
             "device_limit": None,
             "expire_time": None,
+            "expire_at_local": "",
             "reset_time": None,
             "next_reset_at": 0,
             "connection_url": None,
@@ -149,6 +152,9 @@ async def menu_getter(
                 "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
                 "device_limit": i18n_format_device_limit(subscription.device_limit),
                 "expire_time": i18n_format_expire_time(subscription.expire_at),
+                "expire_at_local": telegram_local_time(subscription.expire_at)
+                if not subscription.is_unlimited
+                else "",
                 "reset_time": i18n_format_expire_time(menu_data.traffic_reset_at)
                 if menu_data.traffic_reset_at is not None
                 else [(UtilKey.UNKNOWN, {})],
@@ -202,25 +208,38 @@ async def devices_getter(
 
     devices = await remnawave.get_devices(subscription_ref(current_subscription))
 
-    formatted_devices = [
-        {
-            "index": index,
-            "hwid": device.hwid,
-            "platform": device.platform or False,
-            "device_model": device.device_model or False,
-            "user_agent": device.user_agent,
-            "platform_icon": get_platform_icon(i18n, device.platform),
-            "created_at": device.created_at.strftime("%d.%m.%Y"),
-            "label": i18n.get(
+    names = await subscription_dao.get_device_names(current_subscription.id)
+    formatted_devices = []
+    for index, device in enumerate(devices):
+        platform_icon = get_platform_icon(i18n, device.platform)
+        name = names.get(device.hwid)
+        created_at = device.created_at.strftime("%d.%m.%Y")
+        label = (
+            f"{platform_icon} {name}"
+            if name
+            else i18n.get(
                 "btn-devices.item",
-                platform_icon=get_platform_icon(i18n, device.platform),
+                platform_icon=platform_icon,
                 platform=device.platform or False,
                 device_model=device.device_model or False,
-                created_at=device.created_at.strftime("%d.%m.%Y"),
-            ),
-        }
-        for index, device in enumerate(devices)
-    ]
+                created_at=created_at,
+            )
+        )
+        formatted_devices.append(
+            {
+                "index": index,
+                "hwid": device.hwid,
+                "platform": device.platform or "",
+                "device_model": device.device_model or "",
+                "platform_icon": platform_icon,
+                "created_at": created_at,
+                "connected_at_local": telegram_local_time(device.created_at),
+                "last_fetched_at_local": telegram_local_time(getattr(device, "updated_at", None)),
+                "name": name,
+                "label": label,
+                "subscription_id": current_subscription.id,
+            }
+        )
 
     dialog_manager.dialog_data["hwid_map"] = formatted_devices
 
@@ -239,14 +258,32 @@ async def devices_getter(
 
 
 @inject
+async def device_details_getter(
+    dialog_manager: DialogManager,
+    settings_dao: FromDishka[SettingsDao],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    device = dialog_manager.dialog_data["selected_device"]
+    title = device["name"] or device["device_model"] or device["platform"] or "HWID"
+    settings = await settings_dao.get()
+    return {
+        "device_title": escape(title),
+        "connected_at_local": device["connected_at_local"] or "\u2014",
+        "last_fetched_at_local": device["last_fetched_at_local"] or "\u2014",
+        "has_custom_name": bool(device["name"]),
+        "can_delete": settings.extra.device_single_reset.enabled,
+    }
+
+
+@inject
 async def device_confirm_delete_getter(
     dialog_manager: DialogManager,
     user: TelegramUserDto,
     **kwargs: Any,
 ) -> dict[str, Any]:
     return {
-        "device_model": dialog_manager.dialog_data.get("selected_device_model", ""),
-        "platform": dialog_manager.dialog_data.get("selected_platform", ""),
+        "device_model": escape(dialog_manager.dialog_data.get("selected_device_model", "")),
+        "platform": escape(dialog_manager.dialog_data.get("selected_platform", "")),
         "platform_icon": dialog_manager.dialog_data.get("selected_platform_icon", ""),
         "created_at": dialog_manager.dialog_data.get("selected_created_at", ""),
     }

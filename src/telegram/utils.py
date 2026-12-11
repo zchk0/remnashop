@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Callable, Optional
 
 from aiogram_dialog import DialogManager
@@ -45,3 +45,14 @@ def require_role(role: Role) -> Callable:
         return user.role >= role
 
     return checker
+
+
+def telegram_local_time(value: datetime | None) -> str:
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    value = value.astimezone(UTC)
+    return (
+        f'<tg-time unix="{int(value.timestamp())}" format="dT">{value:%d.%m.%Y %H:%M} UTC</tg-time>'
+    )

@@ -24,8 +24,15 @@ class SubscriptionInfoResponse(BaseModel):
     online_at: Optional[datetime] = None
 
 
+class DeviceRenameRequest(BaseModel):
+    name: str | None
+
+
 class DeviceResponse(BaseModel):
     hwid: str
+    name: str | None = None
+    created_at: datetime | None = None
+    last_fetched_at: datetime | None = None
     platform: Optional[str] = None
     device_model: Optional[str] = None
     os_version: Optional[str] = None

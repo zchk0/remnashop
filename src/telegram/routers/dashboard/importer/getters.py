@@ -61,7 +61,7 @@ async def sync_panel_completed_getter(
     **kwargs: Any,
 ) -> dict[str, Any]:
     completed: dict = dialog_manager.dialog_data["completed"]
-    return completed
+    return {"skipped": 0, **completed}
 
 
 async def sync_bot_completed_getter(

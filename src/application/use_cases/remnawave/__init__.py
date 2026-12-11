@@ -9,12 +9,14 @@ from .commands.management import (
     ReissueUserSubscription,
     ResetUserTraffic,
 )
+from .commands.rename_device import RenameDevice
 from .commands.synchronization import SyncAllUsersFromBot, SyncAllUsersFromPanel, SyncRemnaUser
 from .queries.squads import GetExternalSquads, GetInternalSquads
 
 REMNAWAVE_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     SyncAllUsersFromBot,
     SyncAllUsersFromPanel,
+    RenameDevice,
     SyncRemnaUser,
     DeleteUserDevice,
     DeleteUserAllDevices,
