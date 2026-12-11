@@ -49,7 +49,6 @@ from .yookassa_autopay import (
 subscription = Window(
     Banner(BannerName.SUBSCRIPTION),
     I18nFormat("msg-subscription-main"),
-    I18nFormat("msg-subscription-local-expiry", F["expire_at_local"]),
     Row(
         Button(
             text=I18nFormat("btn-subscription.new"),

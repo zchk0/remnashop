@@ -10,7 +10,10 @@ from fluentogram.translator import FluentTranslator
 from remnapy.enums import TrafficLimitStrategy
 
 from src.application.use_cases.misc.queries.menu import GetMenuData
+from src.core.constants import CONTAINER_KEY
 from src.core.enums import Role, SubscriptionStatus
+from src.telegram.routers.menu.dialog import menu
+from src.telegram.routers.subscription.dialog import subscription
 
 
 def _menu_data(
@@ -107,9 +110,17 @@ async def test_no_date_or_panel_request_when_reset_is_not_applicable(
     fetch_user.assert_not_awaited()
 
 
-@pytest.mark.parametrize("status", ["ACTIVE", "LIMITED"])
-@pytest.mark.parametrize("next_reset_at", [0, "15.10.2026"])
-def test_menu_displays_next_reset_date_when_available(
+@pytest.mark.parametrize(
+    ("status", "next_reset_at"),
+    [
+        ("ACTIVE", 0),
+        ("ACTIVE", "15.10.2026"),
+        ("LIMITED", 0),
+        ("LIMITED", "15.10.2026"),
+        ("EXPIRED", 0),
+    ],
+)
+async def test_customer_menu_displays_reset_date_without_absolute_expiry(
     status: str, next_reset_at: int | str
 ) -> None:
     texts = [
@@ -122,24 +133,35 @@ def test_menu_displays_next_reset_date_when_available(
         ),
     )
 
-    rendered = translator.get(
-        "msg-main-menu",
-        telegram_id=123,
-        email=0,
-        name="User",
-        show_personal_discount=0,
-        show_purchase_discount=0,
-        status=status,
-        is_trial=0,
-        traffic_strategy="MONTH_ROLLING",
-        traffic_limit="100 ГБ",
-        device_limit="3",
-        expire_time="20 дней",
-        reset_time="8 дней",
-        has_subscription_url=1,
-        subscription_url="https://example.com/sub/short",
-        next_reset_at=next_reset_at,
+    manager = SimpleNamespace(
+        middleware_data={CONTAINER_KEY: SimpleNamespace(get=AsyncMock(return_value=translator))}
     )
+    data = {
+        "telegram_id": 123,
+        "email": 0,
+        "name": "User",
+        "show_personal_discount": 0,
+        "show_purchase_discount": 0,
+        "status": status,
+        "is_trial": 0,
+        "traffic_strategy": "MONTH_ROLLING",
+        "traffic_limit": "100 ГБ",
+        "device_limit": "3",
+        "expire_time": "20 дней",
+        "expire_at_local": '<tg-time unix="1790899200" format="dT">02.10.2026</tg-time>',
+        "reset_time": "8 дней",
+        "has_subscription_url": 1,
+        "subscription_url": "https://example.com/sub/short",
+        "next_reset_at": next_reset_at,
+    }
+    rendered = await menu.render_text(data, manager)
+
+    assert "Действует до" not in rendered
+    assert "Действует до" not in await subscription.render_text(data, manager)
+    if status == "ACTIVE":
+        assert "Осталось</b>: 20 дней" in rendered
+    if status == "EXPIRED":
+        assert "Срок действия истек." in rendered
 
     reset_label = "Сброс трафика"
     if next_reset_at:

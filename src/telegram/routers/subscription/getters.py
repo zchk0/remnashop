@@ -41,7 +41,6 @@ from src.infrastructure.payment_gateways import PlategaGateway
 from src.infrastructure.services.platega_autopay import OPEN_STATUSES, PlategaAutopayService
 from src.infrastructure.services.yookassa_autopay import YooKassaAutopayService
 from src.telegram.states import Subscription
-from src.telegram.utils import telegram_local_time
 
 from .handlers import _only_one_payment_method
 
@@ -171,9 +170,6 @@ async def subscription_getter(
     return {
         "has_active_subscription": has_active,
         "is_not_unlimited": not is_unlimited,
-        "expire_at_local": telegram_local_time(current_subscription.expire_at)
-        if current_subscription and not is_unlimited
-        else "",
         "show_autopay_settings": show_autopay_settings,
         "show_yookassa_autopay": bool(await yookassa_autopay.current(user.id)),
     }

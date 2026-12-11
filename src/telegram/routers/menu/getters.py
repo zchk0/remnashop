@@ -112,7 +112,6 @@ async def menu_getter(
             "traffic_limit": None,
             "device_limit": None,
             "expire_time": None,
-            "expire_at_local": "",
             "reset_time": None,
             "next_reset_at": 0,
             "connection_url": None,
@@ -152,9 +151,6 @@ async def menu_getter(
                 "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
                 "device_limit": i18n_format_device_limit(subscription.device_limit),
                 "expire_time": i18n_format_expire_time(subscription.expire_at),
-                "expire_at_local": telegram_local_time(subscription.expire_at)
-                if not subscription.is_unlimited
-                else "",
                 "reset_time": i18n_format_expire_time(menu_data.traffic_reset_at)
                 if menu_data.traffic_reset_at is not None
                 else [(UtilKey.UNKNOWN, {})],

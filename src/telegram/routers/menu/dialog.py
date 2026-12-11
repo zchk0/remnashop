@@ -61,7 +61,6 @@ custom_buttons = (
 menu = Window(
     Banner(BannerName.MENU),
     I18nFormat("msg-main-menu"),
-    I18nFormat("msg-subscription-local-expiry", F["expire_at_local"]),
     *connect_buttons,
     Row(
         Button(
