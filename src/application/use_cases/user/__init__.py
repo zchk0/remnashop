@@ -21,6 +21,7 @@ from .commands.profile_edit import (
     ToggleUserTrialAvailable,
 )
 from .commands.registration import GetOrCreateUser, UpdateUserProfile
+from .commands.reset_bot_menu import ResetBotMenuForUser
 from .commands.roles import GetAdmins, RevokeRole, SetUserRole
 from .commands.web_registration import RegisterWebUser
 from .queries.activity import GetRecentActivityUsers
@@ -51,6 +52,7 @@ USER_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     ResetOwnReferralCode,
     ResetUserReferralCode,
     SendMessageToUser,
+    ResetBotMenuForUser,
     GetAvailableTrial,
     GetAvailablePlanByCode,
     UpdateUserProfile,

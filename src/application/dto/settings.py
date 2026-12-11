@@ -187,6 +187,10 @@ class MenuButtonDto(TrackableMixin):
     is_active: bool = False
     required_role: Role = Role.USER
     subscribers_only: bool = False
+    premium_emoji: str | None = None
+
+    def label_with_icon(self, translated_text: str) -> str:
+        return f"{self.premium_emoji}{translated_text}" if self.premium_emoji else translated_text
 
 
 @dataclass(kw_only=True)

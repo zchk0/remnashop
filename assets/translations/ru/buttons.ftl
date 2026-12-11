@@ -305,6 +305,7 @@ btn-tobevpn-broadcast =
     }
 
 btn-goto =
+    .share-referral = 📤 Поделиться приглашением
     .subscription = 💳 Купить подписку
     .promocode = 🎟 Активировать промокод
     .invite = 👥 Пригласить
@@ -705,3 +706,7 @@ btn-ad-links =
     [1] 🟢 Включена
     *[0] 🔴 Выключена
     }
+
+btn-reset-bot-menu = 🔄 Перезапустить меню бота
+btn-menu-emoji = ⭐ Premium emoji
+btn-menu-emoji-clear = Убрать значок

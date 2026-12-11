@@ -1,14 +1,21 @@
 from typing import Any, Callable, Final, Optional
 
 from aiogram.enums import ButtonStyle
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, SwitchInlineQueryChosenChat
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram_dialog import StartMode
 from aiogram_dialog.widgets.style import Style
 from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
-from src.core.constants import DOCS, GOTO_PREFIX, PAYMENT_PREFIX, REPOSITORY, T_ME
+from src.core.constants import (
+    DOCS,
+    GOTO_PREFIX,
+    INLINE_QUERY_INVITE,
+    PAYMENT_PREFIX,
+    REPOSITORY,
+    T_ME,
+)
 from src.core.enums import ButtonType, PurchaseType
 from src.telegram.states import DashboardUser, Earning, MainMenu, Notification, Subscription
 from src.telegram.widgets import I18nFormat
@@ -171,6 +178,18 @@ def get_broadcast_buttons(support_url: str, is_referral_enable: bool) -> list[In
             callback_data=f"{GOTO_PREFIX}{Earning.MAIN.state}",
         )
     )
+    if is_referral_enable:
+        buttons.append(
+            InlineKeyboardButton(
+                text="btn-goto.share-referral",
+                switch_inline_query_chosen_chat=SwitchInlineQueryChosenChat(
+                    query=INLINE_QUERY_INVITE,
+                    allow_user_chats=True,
+                    allow_group_chats=True,
+                    allow_channel_chats=True,
+                ),
+            )
+        )
     buttons.append(get_close_notification_button())
 
     return buttons

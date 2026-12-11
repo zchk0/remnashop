@@ -2076,3 +2076,7 @@ msg-ad-link-stats =
     <blockquote>
     { $revenue_lines }
     </blockquote>
+
+msg-start-welcome = Главное меню открыто ниже.
+msg-menu-emoji = Отправьте один premium emoji или ссылку на его набор с <code>https://t.me/addemoji/</code>.
+msg-menu-emoji-pack = Выберите значок для кнопки.

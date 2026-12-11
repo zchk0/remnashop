@@ -2076,3 +2076,7 @@ msg-ad-link-stats =
     <blockquote>
     { $revenue_lines }
     </blockquote>
+
+msg-start-welcome = The main menu opens below.
+msg-menu-emoji = Send a single premium emoji or a pack link starting with <code>https://t.me/addemoji/</code>.
+msg-menu-emoji-pack = Choose an icon for this button.

@@ -70,6 +70,7 @@ from src.application.use_cases.user.commands.profile_edit import (
     SetUserPurchaseDiscountDto,
     ToggleUserTrialAvailable,
 )
+from src.application.use_cases.user.commands.reset_bot_menu import ResetBotMenuForUser
 from src.application.use_cases.user.commands.roles import SetUserRole, SetUserRoleDto
 from src.application.use_cases.user.queries.plans import GetAvailablePlans
 from src.application.use_cases.user.queries.profile import GetUserDevices
@@ -183,6 +184,23 @@ async def on_back_to_referrals(
         data={TARGET_USER_ID: from_referral_user_id},
         mode=StartMode.RESET_STACK,
     )
+
+
+@inject
+async def on_reset_bot_menu(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    reset_bot_menu: FromDishka[ResetBotMenuForUser],
+    i18n: FromDishka[TranslatorRunner],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    try:
+        await reset_bot_menu(user, dialog_manager.dialog_data[TARGET_USER_ID])
+    except (ValueError, TelegramAPIError):
+        await callback.answer(i18n.get("ntf-reset-bot-menu-unavailable"), show_alert=True)
+        return
+    await callback.answer(i18n.get("ntf-reset-bot-menu-requested"))
 
 
 @inject

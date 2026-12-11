@@ -252,3 +252,7 @@ ntf-ad-link =
     .deleted = ✅ <i>Рекламная ссылка удалена.</i>
 
 ntf-language-unavailable = Этот язык сейчас недоступен. Выберите язык из списка.
+
+ntf-reset-bot-menu-unavailable = Меню недоступно для этого пользователя.
+ntf-reset-bot-menu-requested = Запрошен перезапуск меню в Telegram.
+ntf-menu-emoji-unavailable = Набор недоступен. Отправьте один premium emoji или ссылку на набор custom emoji.

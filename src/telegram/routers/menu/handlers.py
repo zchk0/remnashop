@@ -1,7 +1,8 @@
 from adaptix import Retort
 from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import CommandStart
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from aiogram_dialog.widgets.kbd import Button, Select
 from dishka import FromDishka
@@ -74,9 +75,19 @@ async def on_start_dialog(user: TelegramUserDto, dialog_manager: DialogManager) 
 
 
 @router.message(CommandStart(ignore_case=True))
+@inject
 async def on_start_command(
-    message: Message, user: TelegramUserDto, dialog_manager: DialogManager
+    message: Message,
+    user: TelegramUserDto,
+    dialog_manager: DialogManager,
+    config: FromDishka[AppConfig],
+    i18n: FromDishka[TranslatorRunner],
 ) -> None:
+    if config.bot.remove_reply_keyboard:
+        try:
+            await message.answer(i18n.get("msg-start-welcome"), reply_markup=ReplyKeyboardRemove())
+        except TelegramAPIError:
+            logger.warning(f"{user.log} Could not remove the reply keyboard")
     await on_start_dialog(user, dialog_manager)
 
 

@@ -78,7 +78,10 @@ async def on_rules_command(
     settings_dao: FromDishka[SettingsDao],
 ) -> None:
     logger.info(f"{user.log} Called '/rules' command")
+    await send_rules(user, notifier, settings_dao)
 
+
+async def send_rules(user: TelegramUserDto, notifier: Notifier, settings_dao: SettingsDao) -> None:
     settings = await settings_dao.get()
     await notifier.notify_user(
         user=user,

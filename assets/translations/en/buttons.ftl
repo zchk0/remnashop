@@ -305,6 +305,7 @@ btn-tobevpn-broadcast =
     }
 
 btn-goto =
+    .share-referral = 📤 Share invite
     .subscription = 💳 Buy subscription
     .promocode = 🎟 Redeem promo code
     .invite = 👥 Invite
@@ -705,3 +706,7 @@ btn-ad-links =
     [1] 🟢 Enabled
     *[0] 🔴 Disabled
     }
+
+btn-reset-bot-menu = 🔄 Reset bot menu
+btn-menu-emoji = ⭐ Premium emoji
+btn-menu-emoji-clear = Remove icon

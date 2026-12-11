@@ -75,6 +75,7 @@ from .handlers import (
     on_referral_reset,
     on_refund_order,
     on_reissue_subscription,
+    on_reset_bot_menu,
     on_reset_traffic,
     on_role_select,
     on_send,
@@ -144,6 +145,14 @@ user = Window(
             text=I18nFormat("btn-user.give-access"),
             id="give_access",
             on_click=on_give_access,
+        ),
+    ),
+    Row(
+        Button(
+            text=I18nFormat("btn-reset-bot-menu"),
+            id="reset_bot_menu",
+            on_click=on_reset_bot_menu,
+            when=F["can_reset_bot_menu"],
         ),
     ),
     Row(

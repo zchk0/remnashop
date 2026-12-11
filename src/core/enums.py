@@ -227,10 +227,11 @@ class BannerFormat(StrEnum):
     PNG = auto()
     GIF = auto()
     WEBP = auto()
+    MP4 = auto()
 
     @property
     def content_type(self) -> ContentType:
-        if self == self.GIF:
+        if self in {self.GIF, self.MP4}:
             return ContentType.ANIMATION
         else:
             return ContentType.PHOTO

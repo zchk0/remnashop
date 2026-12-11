@@ -7,6 +7,7 @@ from . import (
     member,
     notification,
     payment,
+    section_links,
     test,
 )
 
@@ -19,5 +20,6 @@ __all__ = [
     "member",
     "notification",
     "payment",
+    "section_links",
     "test",
 ]

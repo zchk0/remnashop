@@ -224,6 +224,11 @@ async def plans_getter(
     get_available_plans: FromDishka[GetAvailablePlans],
     **kwargs: Any,
 ) -> dict[str, Any]:
+    start_data = dialog_manager.start_data or {}
+    if "purchase_type" in start_data:
+        dialog_manager.dialog_data.setdefault(
+            "purchase_type", PurchaseType(start_data["purchase_type"])
+        )
     plans = await get_available_plans.system(user)
 
     formatted_plans = [

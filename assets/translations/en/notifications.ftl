@@ -252,3 +252,7 @@ ntf-ad-link =
     .deleted = ✅ <i>Advertising link deleted.</i>
 
 ntf-language-unavailable = This language is currently unavailable. Choose a language from the list.
+
+ntf-reset-bot-menu-unavailable = The bot menu is unavailable for this user.
+ntf-reset-bot-menu-requested = A Telegram menu reset was requested.
+ntf-menu-emoji-unavailable = The pack is unavailable. Send one premium emoji or a custom emoji pack link.

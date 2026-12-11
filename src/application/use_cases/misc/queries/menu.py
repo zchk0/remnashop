@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Optional
 
@@ -63,8 +63,8 @@ class GetMenuData(Interactor[None, GetMenuDataResultDto]):
                 or (current_subscription is not None and current_subscription.is_active)
             )
             if button.is_active and role_ok and sub_ok:
-                button.text = self.i18n.get(button.text)
-                custom_buttons.append(button)
+                translated = button.label_with_icon(self.i18n.get(button.text))
+                custom_buttons.append(replace(button, text=translated))
 
         traffic_reset_at = None
         if current_subscription is not None:

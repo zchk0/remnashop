@@ -42,6 +42,8 @@ def get_public_banner_url(config: AppConfig, user_language: Locale) -> str | Non
         return None
 
     extension = banner_path.suffix.lstrip(".").lower()
+    if extension == "mp4":
+        return None
     domain = config.bot_webhook_domain.get_secret_value()
     return f"https://{domain}{API_V1}{BANNERS_PATH}/{user_language}/{BannerName.MENU}.{extension}"
 

@@ -13,6 +13,7 @@ def setup_routers(router: Router) -> None:
         extra.member.router,
         extra.device_auth.router,
         extra.channel_member.router,
+        extra.section_links.router,
         extra.goto.router,
         extra.inline.router,
         #

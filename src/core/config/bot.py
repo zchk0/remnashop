@@ -23,6 +23,7 @@ class BotConfig(BaseConfig, env_prefix="BOT_"):
     drop_pending_updates: bool = False
     setup_commands: bool = True
     use_banners: bool = True
+    remove_reply_keyboard: bool = False
 
     @property
     def webhook_path(self) -> str:

@@ -248,6 +248,8 @@ class RemnashopMenuEditor(StatesGroup):
     MAIN = State()
     BUTTON = State()
     TEXT = State()
+    EMOJI = State()
+    EMOJI_PACK = State()
     AVAILABILITY = State()
     TYPE = State()
     PAYLOAD = State()

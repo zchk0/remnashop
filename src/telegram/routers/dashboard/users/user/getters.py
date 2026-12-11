@@ -30,6 +30,7 @@ from src.application.use_cases.remnawave.queries.squads import (
     GetInternalSquads,
 )
 from src.application.use_cases.statistics.queries.users import GetUserStatistics
+from src.application.use_cases.user.commands.reset_bot_menu import can_reset_bot_menu
 from src.application.use_cases.user.queries.plans import GetAvailablePlans
 from src.application.use_cases.user.queries.profile import (
     GetUserDevices,
@@ -92,6 +93,7 @@ async def user_getter(
         "is_trial_available": profile.target_user.is_trial_available,
         "is_not_self": profile.target_user.id != user.id,
         "can_edit": profile.can_edit,
+        "can_reset_bot_menu": can_reset_bot_menu(user, profile.target_user),
         "status": None,
         "is_trial": False,
         "has_subscription": profile.subscription is not None,

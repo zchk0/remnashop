@@ -2,14 +2,25 @@ from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, StartMode, Window
 from aiogram_dialog.widgets.input import MessageInput
 from aiogram_dialog.widgets.style import Style
+from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
 from src.core.enums import BannerName, ButtonType
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopMenuEditor
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
-from src.telegram.widgets.kbd import Button, Column, Group, Row, Select, Start, SwitchTo
+from src.telegram.widgets.kbd import (
+    Button,
+    Column,
+    Group,
+    Row,
+    ScrollingGroup,
+    Select,
+    Start,
+    SwitchTo,
+)
 
+from .emoji import emoji_pack_getter, on_emoji_clear, on_emoji_input, on_emoji_select
 from .getters import availability_getter, button_getter, menu_editor_getter, type_getter
 from .handlers import (
     on_active_toggle,
@@ -105,6 +116,11 @@ button = Window(
             id="color",
             state=RemnashopMenuEditor.COLOR,
         ),
+        SwitchTo(
+            text=I18nFormat("btn-menu-emoji"),
+            id="emoji",
+            state=RemnashopMenuEditor.EMOJI,
+        ),
     ),
     Row(
         Button(
@@ -139,6 +155,40 @@ button_text = Window(
     MessageInput(func=on_text_input),
     IgnoreUpdate(),
     state=RemnashopMenuEditor.TEXT,
+)
+
+button_emoji = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-menu-emoji"),
+    MessageInput(on_emoji_input),
+    Row(
+        Button(I18nFormat("btn-menu-emoji-clear"), id="clear", on_click=on_emoji_clear),
+        SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopMenuEditor.BUTTON),
+    ),
+    IgnoreUpdate(),
+    state=RemnashopMenuEditor.EMOJI,
+)
+
+button_emoji_pack = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-menu-emoji-pack"),
+    ScrollingGroup(
+        Select(
+            Format("{item[label]}"),
+            id="icon",
+            items="icons",
+            item_id_getter=lambda item: item["id"],
+            on_click=on_emoji_select,
+        ),
+        id="pack",
+        width=4,
+        height=4,
+        hide_on_single_page=True,
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopMenuEditor.EMOJI),
+    IgnoreUpdate(),
+    getter=emoji_pack_getter,
+    state=RemnashopMenuEditor.EMOJI_PACK,
 )
 
 button_availability = Window(
@@ -259,6 +309,8 @@ router = Dialog(
     menu_editor,
     button,
     button_text,
+    button_emoji,
+    button_emoji_pack,
     button_availability,
     button_type,
     button_payload,
