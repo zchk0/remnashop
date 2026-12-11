@@ -3,7 +3,7 @@ from typing import Any, Optional
 from uuid import UUID
 
 from remnapy.enums import TrafficLimitStrategy
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.enums import SubscriptionStatus
@@ -15,6 +15,7 @@ from .user import User
 
 class Subscription(BaseSql, TimestampMixin):
     __tablename__ = "subscriptions"
+    __table_args__ = (Index("ix_subscriptions_status_expire_at", "status", "expire_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_remna_id: Mapped[Optional[UUID]] = mapped_column(index=True)

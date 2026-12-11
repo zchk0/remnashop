@@ -2,12 +2,14 @@ from aiogram import Dispatcher
 from fastapi import FastAPI
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from loguru import logger
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 from starlette.middleware.cors import CORSMiddleware
 
 from src.__version__ import __version__
 from src.core.config import AppConfig
+from src.infrastructure.metrics import HttpMetricsMiddleware
 from src.lifespan import lifespan
 
 from .endpoints import (
@@ -49,6 +51,17 @@ def get_app(config: AppConfig, dispatcher: Dispatcher) -> FastAPI:
     )
 
     app.include_router(health_router)
+    if config.metrics_enabled:
+        registry = CollectorRegistry()
+        app.state.metrics_registry = registry
+        app.add_middleware(HttpMetricsMiddleware, registry=registry)
+
+        @app.get("/metrics", include_in_schema=False)
+        def metrics() -> Response:
+            return Response(
+                generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST}
+            )
+
     app.include_router(payments_router)
     app.include_router(remnawave_router)
     app.include_router(banners_router)

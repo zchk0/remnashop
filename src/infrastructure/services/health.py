@@ -1,3 +1,4 @@
+import asyncio
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -5,6 +6,8 @@ from typing import Optional
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+
+_CHECK_TIMEOUT_SECONDS = 3
 
 
 @dataclass
@@ -40,17 +43,16 @@ class HealthService:
         self.redis = redis
 
     async def check(self) -> HealthStatus:
-        database = await self._check_database()
-        redis = await self._check_redis()
+        database, redis = await asyncio.gather(self._check_database(), self._check_redis())
         return HealthStatus(database=database, redis=redis)
 
     async def _check_database(self) -> DatabaseStatus:
         latency_ms: Optional[float] = None
         try:
-            async with self.engine.connect() as conn:
-                start = time.time()
+            async with asyncio.timeout(_CHECK_TIMEOUT_SECONDS), self.engine.connect() as conn:
+                start = time.perf_counter()
                 await conn.execute(text("SELECT 1"))
-                latency_ms = round((time.time() - start) * 1000, 2)
+                latency_ms = round((time.perf_counter() - start) * 1000, 2)
             pool = self._collect_pool_metrics()
             return DatabaseStatus(ok=True, latency_ms=latency_ms, pool=pool)
         except Exception:
@@ -75,7 +77,7 @@ class HealthService:
 
     async def _check_redis(self) -> bool:
         try:
-            await self.redis.ping()  # type: ignore[misc]
-            return True
+            async with asyncio.timeout(_CHECK_TIMEOUT_SECONDS):
+                return bool(await self.redis.ping())  # type: ignore[misc]
         except Exception:
             return False

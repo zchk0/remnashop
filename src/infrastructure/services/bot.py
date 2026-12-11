@@ -37,7 +37,7 @@ class BotService:
         return self._supports_inline or False
 
     async def get_bot_states(self) -> dict[str, str]:
-        bot_info = await self.bot.get_me()
+        await self._update_bot_info()
 
         status_map: dict[Optional[bool], str] = {
             True: "Enabled",
@@ -46,9 +46,9 @@ class BotService:
         }
 
         return {
-            "groups_mode": status_map[bot_info.can_join_groups],
-            "privacy_mode": status_map[not bot_info.can_read_all_group_messages],
-            "inline_mode": status_map[bot_info.supports_inline_queries],
+            "groups_mode": status_map[self._can_join_groups],
+            "privacy_mode": status_map[not self._can_read_all_group_messages],
+            "inline_mode": status_map[self._supports_inline],
         }
 
     async def get_my_name(self) -> str:

@@ -8,6 +8,8 @@ from src.core.config import AppConfig
 from src.core.exceptions import PaymentCheckUnavailableError
 from src.infrastructure.taskiq.middlewares import ErrorMiddleware
 
+PLATEGA_RETRY_SCHEDULE_PREFIX = "remnashop-platega-payment-retry"
+
 
 def create_broker(config: AppConfig) -> RedisStreamBroker:
     result_backend: AsyncResultBackend[Any] = RedisAsyncResultBackend(
@@ -27,7 +29,7 @@ def create_broker(config: AppConfig) -> RedisStreamBroker:
 broker = create_broker(config=AppConfig.get())
 platega_payment_retry_source = ListRedisScheduleSource(
     AppConfig.get().redis.dsn,
-    prefix="remnashop-platega-payment-retry",
+    prefix=PLATEGA_RETRY_SCHEDULE_PREFIX,
     serializer=ORJSONSerializer(),
 )
 

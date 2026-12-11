@@ -19,9 +19,11 @@ from sqlalchemy.dialects import postgresql
 from src.application.dto import BroadcastDto, BroadcastMessageDto, MessagePayloadDto, UserDto
 from src.application.use_cases.broadcast.commands.lifecycle import (
     FinishBroadcast,
+    FinishBroadcastDto,
     StartBroadcast,
     StartBroadcastDto,
 )
+from src.application.use_cases.broadcast.commands.messages import UpdateBroadcastMessageStatus
 from src.application.use_cases.broadcast.queries.audience import (
     GetBroadcastAudienceCount,
     GetBroadcastAudienceCountDto,
@@ -54,13 +56,18 @@ class _History:
         self.locks = {}
         self.transaction_locks = []
         self.next_message_id = 1000
+        self.progress_updates = []
 
     async def create(self, broadcast):
         self.broadcasts[broadcast.task_id] = broadcast
         return broadcast
 
-    async def get_by_task_id(self, task_id):
+    async def get_by_task_id(self, task_id, *, include_messages=True):
         return self.broadcasts.get(task_id)
+
+    async def get_status(self, task_id):
+        broadcast = self.broadcasts.get(task_id)
+        return broadcast.status if broadcast else None
 
     async def get_delivered_telegram_ids(self, campaign_id):
         return list(self.delivered.get(campaign_id, set()))
@@ -78,6 +85,27 @@ class _History:
 
     async def update_status(self, task_id, status):
         self.broadcasts[task_id].status = status
+
+    async def bulk_update_messages(self, messages):
+        by_id = {
+            message.id: message
+            for broadcast in self.broadcasts.values()
+            for message in broadcast.messages
+        }
+        for result in messages:
+            message = by_id[result.id]
+            message.status = result.status
+            message.message_id = result.message_id
+
+    async def recount_progress(self, task_id):
+        broadcast = self.broadcasts[task_id]
+        self.progress_updates.append(task_id)
+        broadcast.success_count = sum(
+            m.status == BroadcastMessageStatus.SENT for m in broadcast.messages
+        )
+        broadcast.failed_count = sum(
+            m.status == BroadcastMessageStatus.FAILED for m in broadcast.messages
+        )
 
     async def clear_finished_campaign(self, campaign_id):
         if not any(
@@ -146,19 +174,8 @@ def _flow(monkeypatch):  # noqa: C901
         broadcast.total_count = len(broadcast.messages)
         return broadcast.messages
 
-    async def update(data):
-        broadcast = history.broadcasts[data.task_id]
-        for result in data.messages:
-            message = next(m for m in broadcast.messages if m.id == result.id)
-            message.status = result.status
-            message.message_id = result.message_id
-            if result.status == BroadcastMessageStatus.SENT:
-                broadcast.success_count += 1
-            else:
-                broadcast.failed_count += 1
-
-    async def finish(data):
-        history.broadcasts[data.task_id].status = data.status
+    update = UpdateBroadcastMessageStatus(_Uow(history), history)
+    finish = FinishBroadcast(_Uow(history), history)
 
     async def notify(user, **kwargs):
         await asyncio.sleep(0)
@@ -184,8 +201,8 @@ def _flow(monkeypatch):  # noqa: C901
             history,
             get_users,
             SimpleNamespace(system=initialize),
-            SimpleNamespace(system=update_messages or update),
-            SimpleNamespace(system=finish),
+            SimpleNamespace(system=update_messages) if update_messages else update,
+            finish,
             SimpleNamespace(notify_user=notify),
         )
 
@@ -200,6 +217,23 @@ def _flow(monkeypatch):  # noqa: C901
         count=count_audience,
         get_users=get_users,
     )
+
+
+async def test_fast_delivery_only_recounts_first_and_last_batch(monkeypatch):
+    flow = _flow(monkeypatch)
+    monkeypatch.setattr("src.infrastructure.taskiq.tasks.broadcast.BATCH_SIZE_20", 1)
+    task_id = await flow.start.system(
+        StartBroadcastDto(audience=BroadcastAudience.ALL, payload=MessagePayloadDto(i18n_key=""))
+    )
+    broadcast = flow.history.broadcasts[task_id]
+    await flow.send(broadcast)
+    assert broadcast.status == BroadcastStatus.COMPLETED
+    assert (broadcast.success_count, broadcast.failed_count) == (2, 1)
+    assert flow.history.progress_updates == [task_id, task_id]
+    await FinishBroadcast(_Uow(), flow.history).system(
+        FinishBroadcastDto(task_id, BroadcastStatus.COMPLETED)
+    )
+    assert (broadcast.success_count, broadcast.failed_count) == (2, 1)
 
 
 async def test_repeat_chain_and_cleanup_never_reset_delivery_history(monkeypatch):

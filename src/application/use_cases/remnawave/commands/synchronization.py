@@ -1,8 +1,10 @@
 from collections import Counter
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from loguru import logger
+from remnapy.exceptions import NotFoundError
 
 from src.application.common import Cryptographer, Interactor, Remnawave
 from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
@@ -206,16 +208,14 @@ class SyncAllUsersFromBot(Interactor[None, dict[str, int]]):
         self.sync_remna_user = sync_remna_user
 
     async def _execute(self, actor: UserDto, data: None) -> dict[str, int]:
-        bot_users = await self._fetch_all_bot_users()
-
-        logger.info(f"Total users in bot for reverse sync: '{len(bot_users)}'")
-
+        total_bot_users = 0
         updated = 0
         recreated = 0
         skipped = 0
         errors = 0
 
-        for user in bot_users:
+        async for user in self._iter_bot_users():
+            total_bot_users += 1
             try:
                 subscription = await self.subscription_dao.get_current(user.id)
 
@@ -223,20 +223,17 @@ class SyncAllUsersFromBot(Interactor[None, dict[str, int]]):
                     skipped += 1
                     continue
 
-                remna_user = await self.remnawave.get_user_by_uuid(subscription_ref(subscription))
-
-                if remna_user:
+                reference = subscription_ref(subscription)
+                try:
                     updated_user = await self.remnawave.update_user_subscription(
-                        uuid=subscription_ref(subscription),
+                        uuid=reference,
                         subscription=subscription,
                     )
-                    if updated_user.subscription_url != subscription.url:
-                        subscription.url = updated_user.subscription_url
-                        async with self.uow:
-                            await self.subscription_dao.update(subscription)
-                            await self.uow.commit()
-                    updated += 1
-                else:
+                except NotFoundError:
+                    # Check absence only on this path. An unavailable PATCH route
+                    # must not trigger creation of a second panel account.
+                    if await self.remnawave.get_user_by_uuid(reference) is not None:
+                        raise
                     created_user = await self.remnawave.create_user(
                         user=user,
                         subscription=subscription,
@@ -245,13 +242,20 @@ class SyncAllUsersFromBot(Interactor[None, dict[str, int]]):
                         SyncRemnaUserDto(created_user, creating=False, allow_rebind=True)
                     )
                     recreated += 1
+                else:
+                    if updated_user.subscription_url != subscription.url:
+                        subscription.url = updated_user.subscription_url
+                        async with self.uow:
+                            await self.subscription_dao.update(subscription)
+                            await self.uow.commit()
+                    updated += 1
 
             except Exception as exception:
                 logger.exception(f"Error reverse-syncing bot user {user.log}: {exception}")
                 errors += 1
 
         result = {
-            "total_bot_users": len(bot_users),
+            "total_bot_users": total_bot_users,
             "updated": updated,
             "recreated": recreated,
             "skipped_no_subscription": skipped,
@@ -261,21 +265,22 @@ class SyncAllUsersFromBot(Interactor[None, dict[str, int]]):
         logger.info(f"Reverse sync (bot → panel) summary: '{result}'")
         return result
 
-    async def _fetch_all_bot_users(self) -> list[UserDto]:
-        all_users: list[UserDto] = []
+    async def _iter_bot_users(self) -> AsyncIterator[UserDto]:
+        until_id = await self.user_dao.get_max_id()
+        if until_id is None:
+            return
         limit = 500
-        offset = 0
+        after_id = None
 
         while True:
-            batch = await self.user_dao.get_all(limit=limit, offset=offset)
-            if not batch:
+            batch = await self.user_dao.get_all(limit=limit, after_id=after_id)
+            for user in batch:
+                if user.id > until_id:
+                    return
+                yield user
+            if len(batch) < limit or batch[-1].id == until_id:
                 break
-            all_users.extend(batch)
-            if len(batch) < limit:
-                break
-            offset += len(batch)
-
-        return all_users
+            after_id = batch[-1].id
 
 
 class SyncAllUsersFromPanel(Interactor[bool | None, dict[str, int]]):
@@ -295,7 +300,7 @@ class SyncAllUsersFromPanel(Interactor[bool | None, dict[str, int]]):
 
     async def _execute(self, actor: UserDto, data: bool | None) -> dict[str, int]:
         panel_users = await self._fetch_all_panel_users()
-        total_bot_users = len(await self._fetch_all_bot_users())
+        total_bot_users = await self.user_dao.count()
         settings = await self.settings_dao.get_fresh()
         blocked = frozenset(settings.blacklist.blocked_ids)
         identities = Counter(user.telegram_id for user in panel_users if user.telegram_id)
@@ -339,22 +344,6 @@ class SyncAllUsersFromPanel(Interactor[bool | None, dict[str, int]]):
 
         while True:
             batch = await self.remnawave.get_all_users(limit=limit, offset=offset)
-            if not batch:
-                break
-            all_users.extend(batch)
-            if len(batch) < limit:
-                break
-            offset += len(batch)
-
-        return all_users
-
-    async def _fetch_all_bot_users(self) -> list[UserDto]:
-        all_users: list[UserDto] = []
-        limit = 500
-        offset = 0
-
-        while True:
-            batch = await self.user_dao.get_all(limit=limit, offset=offset)
             if not batch:
                 break
             all_users.extend(batch)

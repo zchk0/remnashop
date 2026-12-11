@@ -27,6 +27,7 @@ from src.application.services import (
 )
 from src.application.services.traffic_ranking import LifetimeTrafficRanking
 from src.application.services.yearly_rewards import YearlyRewardService
+from src.application.use_cases.access.queries.requirements import ChannelRefusals
 from src.application.use_cases.backup.commands.files import BackupFiles
 from src.core.config import AppConfig
 from src.core.config.tobevpn import FcmServiceAccount
@@ -64,6 +65,7 @@ class ServicesProvider(Provider):
     backup_files = provide(BackupFiles, scope=Scope.REQUEST)
     backup_storage = provide(S3BackupStorage, provides=BackupStorage)
     bot = provide(source=BotServiceImpl, provides=BotService)
+    channel_refusals = provide(ChannelRefusals)
     health = provide(source=HealthService)
     cryptographer = provide(source=CryptographerImpl, provides=Cryptographer)
     password_hasher = provide(source=PasswordHasherImpl, provides=PasswordHasher)

@@ -241,7 +241,7 @@ async def test_panel_batch_does_not_guess_between_multiple_accounts(create_missi
     )
     sync = SyncAllUsersFromPanel(
         SimpleNamespace(get_all_users=AsyncMock(return_value=users)),
-        SimpleNamespace(get_all=AsyncMock(return_value=[])),
+        SimpleNamespace(count=AsyncMock(return_value=0)),
         SimpleNamespace(get_fresh=AsyncMock(return_value=SettingsDto())),
         outcome,
     )

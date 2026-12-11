@@ -195,7 +195,7 @@ async def list_getter(
                 "status": broadcast.status,
             },
         )
-        for broadcast in await broadcast_dao.get_all()
+        for broadcast in await broadcast_dao.get_all(include_messages=False)
     ]
     entries.extend(
         (
@@ -242,7 +242,7 @@ async def view_getter(
     if not task_id:
         raise ValueError("Task ID not found in dialog data")
 
-    broadcast = await broadcast_dao.get_by_task_id(task_id)
+    broadcast = await broadcast_dao.get_by_task_id(task_id, include_messages=False)
 
     if not broadcast:
         raise ValueError(f"Broadcast '{task_id}' not found")

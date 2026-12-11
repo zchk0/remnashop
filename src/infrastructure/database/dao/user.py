@@ -179,8 +179,14 @@ class UserDaoImpl(UserDao):
         logger.debug(f"User with referral code '{referral_code}' not found")
         return None
 
-    async def get_all(self, limit: Optional[int] = None, offset: int = 0) -> list[UserDto]:
-        stmt = select(User).limit(limit).offset(offset) if limit else select(User).offset(offset)
+    async def get_all(
+        self, limit: Optional[int] = None, offset: int = 0, *, after_id: int | None = None
+    ) -> list[UserDto]:
+        stmt = select(User).order_by(User.id).offset(offset)
+        if limit:
+            stmt = stmt.limit(limit)
+        if after_id is not None:
+            stmt = stmt.where(User.id > after_id)
         result = await self.session.scalars(stmt)
         db_users = cast(list, result.all())
 
@@ -230,6 +236,9 @@ class UserDaoImpl(UserDao):
 
         logger.debug(f"Total users count requested: '{total}'")
         return total
+
+    async def get_max_id(self) -> int | None:
+        return cast(int | None, await self.session.scalar(select(func.max(User.id))))
 
     async def filter_by_role(self, role: list[Role]) -> list[UserDto]:
         stmt = select(User)
@@ -290,7 +299,7 @@ class UserDaoImpl(UserDao):
         return self._convert_to_dto_list(db_users)
 
     async def get_recent_registered_users(self, limit: int = 5) -> list[UserDto]:
-        stmt = select(User).order_by(User.created_at.desc()).limit(limit)
+        stmt = select(User).order_by(User.created_at.desc(), User.id.desc()).limit(limit)
 
         result = await self.session.execute(stmt)
         db_users = result.scalars().all()

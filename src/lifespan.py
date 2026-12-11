@@ -9,6 +9,7 @@ from dishka import AsyncContainer, Scope
 from fastapi import FastAPI
 from loguru import logger
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.application.common import BotService, EventPublisher, Remnawave
 from src.application.common.dao import SettingsDao
@@ -28,6 +29,7 @@ from src.core.constants import REMNAWAVE_MAX_VERSION, REMNAWAVE_V3_MAX_VERSION
 from src.core.utils.i18n_helpers import i18n_format_seconds
 from src.core.utils.panel_identity import PanelApiVersionMismatchError
 from src.core.utils.time import get_uptime
+from src.infrastructure.metrics import register_db_pool_metrics
 from src.infrastructure.redis.keys import WelcomedVersionKey
 from src.infrastructure.services import (
     CommandService,
@@ -164,6 +166,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await event_bus.publish(bot_startup_event)
 
     await _check_remnawave_connection(remnawave_service, config, event_bus)
+    registry = getattr(app.state, "metrics_registry", None)
+    if registry is not None:
+        register_db_pool_metrics(await container.get(AsyncEngine), registry)
 
     yield
 

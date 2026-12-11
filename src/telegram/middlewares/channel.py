@@ -30,10 +30,11 @@ class ChannelMiddleware(EventTypedMiddleware):
         check_channel_subscription = await container.get(CheckChannelSubscription)
         notifier = await container.get(Notifier)
 
-        result = await check_channel_subscription(user)
+        is_confirm = self._is_click_confirm(event)
+        result = await check_channel_subscription(user, is_confirm)
 
         if result.is_subscribed:
-            if self._is_click_confirm(event):
+            if is_confirm:
                 logger.info(f"{user.log} Confirmed join channel")
                 await self._delete_previous_message(event)
 
@@ -42,7 +43,7 @@ class ChannelMiddleware(EventTypedMiddleware):
 
             return await handler(event, data)
 
-        if self._is_click_confirm(event):
+        if is_confirm:
             await self._delete_previous_message(event)
             i18n_key = "ntf-requirement.channel-join-error"
         else:

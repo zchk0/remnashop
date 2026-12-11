@@ -12,6 +12,7 @@ from redis.asyncio import Redis
 from sqlalchemy import BigInteger, delete, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.orm import noload
 
 from src.application.common.dao import BroadcastDao
 from src.application.dto import BroadcastDto, BroadcastMessageDto
@@ -53,12 +54,16 @@ class BroadcastDaoImpl(BroadcastDao):
         logger.debug(f"New broadcast task '{broadcast.task_id}' created")
         return self._convert_to_dto(db_broadcast)
 
-    async def get_by_task_id(self, task_id: UUID) -> Optional[BroadcastDto]:
+    async def get_by_task_id(
+        self, task_id: UUID, *, include_messages: bool = True
+    ) -> Optional[BroadcastDto]:
         stmt = (
             select(Broadcast)
             .where(Broadcast.task_id == task_id)
             .execution_options(populate_existing=True)
         )
+        if not include_messages:
+            stmt = stmt.options(noload(Broadcast.messages))
         db_broadcast = await self.session.scalar(stmt)
 
         if db_broadcast:
@@ -68,13 +73,21 @@ class BroadcastDaoImpl(BroadcastDao):
         logger.debug(f"Broadcast task '{task_id}' not found")
         return None
 
-    async def get_all(self) -> list[BroadcastDto]:
-        stmt = select(Broadcast).order_by(Broadcast.created_at.desc())
+    async def get_all(self, *, include_messages: bool = True) -> list[BroadcastDto]:
+        stmt = select(Broadcast).order_by(Broadcast.created_at.desc(), Broadcast.id.desc())
+        if not include_messages:
+            stmt = stmt.options(noload(Broadcast.messages))
         result = await self.session.scalars(stmt)
         db_broadcasts = cast(list, result.all())
 
         logger.debug(f"Retrieved '{len(db_broadcasts)}' broadcasts")
         return self._convert_to_dto_list(db_broadcasts)
+
+    async def get_status(self, task_id: UUID) -> BroadcastStatus | None:
+        value = await self.session.scalar(
+            select(Broadcast.status).where(Broadcast.task_id == task_id)
+        )
+        return cast(BroadcastStatus | None, value)
 
     async def get_delivered_telegram_ids(self, campaign_id: UUID) -> list[int]:
         stmt = select(BroadcastDelivery.telegram_id).where(
@@ -177,20 +190,27 @@ class BroadcastDaoImpl(BroadcastDao):
         logger.debug(f"Added '{len(messages)}' messages to broadcast task '{task_id}'")
         return self._convert_to_dto_messages_list(db_messages)
 
-    async def update_stats(self, task_id: UUID, success_count: int, failed_count: int) -> None:
+    async def recount_progress(self, task_id: UUID) -> None:
+        counts = select(func.count()).where(BroadcastMessage.broadcast_id == Broadcast.id)
+        sent = counts.where(
+            BroadcastMessage.status.in_(
+                [
+                    BroadcastMessageStatus.SENT,
+                    BroadcastMessageStatus.EDITED,
+                    BroadcastMessageStatus.DELETED,
+                ]
+            )
+        )
+        failed = counts.where(BroadcastMessage.status == BroadcastMessageStatus.FAILED)
         stmt = (
             update(Broadcast)
-            .where(Broadcast.task_id == task_id)
+            .where(Broadcast.task_id == task_id, Broadcast.status != BroadcastStatus.DELETED)
             .values(
-                success_count=Broadcast.success_count + success_count,
-                failed_count=Broadcast.failed_count + failed_count,
+                success_count=sent.correlate(Broadcast).scalar_subquery(),
+                failed_count=failed.correlate(Broadcast).scalar_subquery(),
             )
         )
         await self.session.execute(stmt)
-        logger.debug(
-            f"Incremented stats for task '{task_id}': "
-            f"success={success_count}, failed={failed_count}"
-        )
 
     async def update_total_count(self, task_id: UUID, total: int) -> None:
         stmt = update(Broadcast).where(Broadcast.task_id == task_id).values(total_count=total)

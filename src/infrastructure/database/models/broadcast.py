@@ -1,7 +1,7 @@
 from typing import Any, Optional
 from uuid import UUID
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, true
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.enums import BroadcastAudience, BroadcastMessageStatus, BroadcastStatus
@@ -36,6 +36,7 @@ class Broadcast(BaseSql, TimestampMixin):
 
 class BroadcastMessage(BaseSql):
     __tablename__ = "broadcast_messages"
+    __table_args__ = (Index("ix_broadcast_messages_broadcast_id_status", "broadcast_id", "status"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     broadcast_id: Mapped[int] = mapped_column(

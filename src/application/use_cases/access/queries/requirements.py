@@ -3,6 +3,7 @@ from typing import Final, Optional, Union
 
 from aiogram.enums import ChatMemberStatus
 from aiogram.exceptions import TelegramBadRequest
+from cachetools import TTLCache
 from loguru import logger
 
 from src.application.common import BotService, EventPublisher, Interactor
@@ -60,7 +61,14 @@ class CheckChannelSubscriptionResultDto:
     error_occurred: bool = False
 
 
-class CheckChannelSubscription(Interactor[None, CheckChannelSubscriptionResultDto]):
+class ChannelRefusals:
+    def __init__(self) -> None:
+        self.statuses: TTLCache[tuple[str | int, int], ChatMemberStatus] = TTLCache(
+            maxsize=10_000, ttl=15
+        )
+
+
+class CheckChannelSubscription(Interactor[bool | None, CheckChannelSubscriptionResultDto]):
     required_permission = Permission.PUBLIC
 
     def __init__(
@@ -68,12 +76,16 @@ class CheckChannelSubscription(Interactor[None, CheckChannelSubscriptionResultDt
         settings_dao: SettingsDao,
         bot: BotService,
         event_publisher: EventPublisher,
+        refusals: ChannelRefusals,
     ) -> None:
         self.settings_dao = settings_dao
         self.bot = bot
         self.event_publisher = event_publisher
+        self.refusals = refusals
 
-    async def _execute(self, actor: UserDto, data: None) -> CheckChannelSubscriptionResultDto:
+    async def _execute(
+        self, actor: UserDto, data: bool | None
+    ) -> CheckChannelSubscriptionResultDto:
         settings = await self.settings_dao.get()
 
         if not settings.requirements.channel_required:
@@ -109,10 +121,18 @@ class CheckChannelSubscription(Interactor[None, CheckChannelSubscriptionResultDt
                 )
             )
             return CheckChannelSubscriptionResultDto(is_subscribed=True)
+        key = (chat_id, actor.telegram_id)
+        if data:
+            self.refusals.statuses.pop(key, None)
+        elif (refused := self.refusals.statuses.get(key)) is not None:
+            return CheckChannelSubscriptionResultDto(False, refused, channel_url)
+
         try:
             member = await self.bot.get_chat_member(chat_id, actor.telegram_id)
 
             is_subscribed = member.status in ALLOWED_STATUSES
+            if not is_subscribed:
+                self.refusals.statuses[key] = member.status
             return CheckChannelSubscriptionResultDto(is_subscribed, member.status, channel_url)
 
         except TelegramBadRequest as e:

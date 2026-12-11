@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Optional, cast
 from uuid import UUID
 
@@ -7,7 +7,7 @@ from adaptix import Retort
 from adaptix.conversion import ConversionRetort
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import Select, and_, case, delete, func, select, update
+from sqlalchemy import ColumnElement, Select, and_, case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,13 @@ from src.infrastructure.database.models import Subscription, User
 from src.infrastructure.database.models.subscription import SubscriptionDeviceName
 
 from .base import BaseDaoImpl
+
+
+def _expiring_in_week(now: datetime) -> ColumnElement[bool]:
+    return and_(
+        Subscription.status == SubscriptionStatus.ACTIVE,
+        Subscription.expire_at.between(now, now + timedelta(days=7)),
+    )
 
 
 class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
@@ -306,17 +313,19 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
 
     async def get_stats(self) -> SubscriptionStatsDto:
         now = datetime_now()
-        week_later = now + timedelta(days=7)
 
         is_active = Subscription.status == SubscriptionStatus.ACTIVE
         is_disabled = Subscription.status == SubscriptionStatus.DISABLED
         is_limited = Subscription.status == SubscriptionStatus.LIMITED
         is_expired = Subscription.status == SubscriptionStatus.EXPIRED
 
-        is_expiring = and_(
-            is_active,
-            Subscription.expire_at >= now,
-            Subscription.expire_at <= week_later,
+        expiring_count = (
+            select(func.count())
+            .select_from(Subscription)
+            .join(User, User.current_subscription_id == Subscription.id)
+            .where(_expiring_in_week(now))
+            .correlate(None)
+            .scalar_subquery()
         )
 
         is_unlimited = and_(
@@ -334,7 +343,7 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
                 func.sum(
                     case((and_(is_active, Subscription.is_trial.is_(True)), 1), else_=0)
                 ).label("active_trial"),
-                func.sum(case((is_expiring, 1), else_=0)).label("expiring_soon"),
+                expiring_count.label("expiring_soon"),
                 func.sum(case((and_(is_active, is_unlimited), 1), else_=0)).label(
                     "total_unlimited"
                 ),
@@ -367,7 +376,6 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
 
     async def get_plan_sub_stats(self) -> list[PlanSubStatsDto]:
         now = datetime_now()
-        week_later = now + timedelta(days=7)
 
         plan_id_expr = Subscription.plan_snapshot["id"].as_integer()
         plan_name_expr = Subscription.plan_snapshot["name"].as_string()
@@ -377,12 +385,6 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
         is_disabled = Subscription.status == SubscriptionStatus.DISABLED
         is_limited = Subscription.status == SubscriptionStatus.LIMITED
         is_expired = Subscription.status == SubscriptionStatus.EXPIRED
-
-        is_expiring = and_(
-            is_active,
-            Subscription.expire_at >= now,
-            Subscription.expire_at <= week_later,
-        )
 
         is_unlimited = and_(
             Subscription.traffic_limit == 0,
@@ -398,7 +400,7 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
                 func.sum(case((is_disabled, 1), else_=0)).label("total_disabled"),
                 func.sum(case((is_limited, 1), else_=0)).label("total_limited"),
                 func.sum(case((is_expired, 1), else_=0)).label("total_expired"),
-                func.sum(case((is_expiring, 1), else_=0)).label("expiring_soon"),
+                func.count().filter(_expiring_in_week(now)).label("expiring_soon"),
                 func.sum(case((and_(is_active, is_unlimited), 1), else_=0)).label(
                     "total_unlimited"
                 ),

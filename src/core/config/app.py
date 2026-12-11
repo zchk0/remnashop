@@ -48,6 +48,9 @@ class AppConfig(BaseConfig, env_prefix="APP_"):
     assets_dir: Path = ASSETS_DIR
     origins: StringList = StringList("")
     swagger_enabled: bool = False
+    metrics_enabled: bool = False
+    metrics_port: int = Field(default=9110, ge=1, le=65535)
+    metrics_bind: str = "0.0.0.0"
     web_enabled: bool = Field(default=False, validation_alias="WEB_ENABLED")
     web_cabinet_url: str = Field(default="", validation_alias="WEB_CABINET_URL")
 

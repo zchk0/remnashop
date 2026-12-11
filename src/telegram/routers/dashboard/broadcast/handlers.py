@@ -181,7 +181,10 @@ async def on_broadcast_list(
     notifier: FromDishka[Notifier],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    if not await broadcast_dao.get_all() and not await notifications.list_published():
+    if (
+        not await broadcast_dao.get_all(include_messages=False)
+        and not await notifications.list_published()
+    ):
         await notifier.notify_user(user, i18n_key="ntf-broadcast.list-empty")
         return
 

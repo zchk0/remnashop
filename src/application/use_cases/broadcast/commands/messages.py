@@ -7,7 +7,6 @@ from src.application.common import Interactor
 from src.application.common.dao import BroadcastDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import BroadcastMessageDto, UserDto
-from src.core.enums import BroadcastMessageStatus
 
 
 @dataclass(frozen=True)
@@ -53,6 +52,7 @@ class InitializeBroadcastMessages(
 class UpdateBroadcastMessageStatusDto:
     task_id: UUID
     messages: list[BroadcastMessageDto]
+    refresh_stats: bool = True
 
 
 class UpdateBroadcastMessageStatus(Interactor[UpdateBroadcastMessageStatusDto, None]):
@@ -63,16 +63,12 @@ class UpdateBroadcastMessageStatus(Interactor[UpdateBroadcastMessageStatusDto, N
         self.broadcast_dao = broadcast_dao
 
     async def _execute(self, actor: UserDto, data: UpdateBroadcastMessageStatusDto) -> None:
-        success_count = sum(1 for m in data.messages if m.status == BroadcastMessageStatus.SENT)
-        failed_count = len(data.messages) - success_count
-
+        if not data.messages and not data.refresh_stats:
+            return
         async with self.uow:
             await self.broadcast_dao.bulk_update_messages(data.messages)
-            await self.broadcast_dao.update_stats(
-                data.task_id,
-                success_count=success_count,
-                failed_count=failed_count,
-            )
+            if data.refresh_stats:
+                await self.broadcast_dao.recount_progress(data.task_id)
             await self.uow.commit()
 
 

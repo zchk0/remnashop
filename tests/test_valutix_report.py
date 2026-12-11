@@ -79,6 +79,7 @@ async def report(monkeypatch):
         tobevpn=SimpleNamespace(is_enabled=False),
         web_enabled=False,
         swagger_enabled=False,
+        metrics_enabled=False,
         bot=SimpleNamespace(secret_token=SecretStr("test-webhook"), webhook_path="/telegram"),
     )
 

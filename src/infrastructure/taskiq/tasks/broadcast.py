@@ -31,6 +31,8 @@ from src.core.exceptions import BroadcastDeliveryRecordError
 from src.core.utils.iterables import chunked
 from src.infrastructure.taskiq.broker import broker
 
+_PROGRESS_UPDATE_INTERVAL = 15
+
 
 @broker.task
 @inject(patch_module=True)
@@ -49,7 +51,7 @@ async def send_broadcast_task(
     campaign_id = broadcast.campaign_id or broadcast.task_id
     try:
         async with broadcast_dao.lock_campaign(campaign_id):
-            current = await broadcast_dao.get_by_task_id(broadcast.task_id)
+            current = await broadcast_dao.get_by_task_id(broadcast.task_id, include_messages=False)
             if current is None or current.status != BroadcastStatus.PROCESSING:
                 return
             await _send_broadcast(
@@ -135,6 +137,7 @@ async def _send_broadcast(  # noqa: C901
         total_users = len(users)
         loop = asyncio.get_running_loop()
         start_time = loop.time()
+        next_progress_update = start_time
         total_retry_time = 0.0
         semaphore = asyncio.Semaphore(BATCH_SIZE_20)
 
@@ -183,8 +186,7 @@ async def _send_broadcast(  # noqa: C901
         for i, batch in enumerate(chunked(users, BATCH_SIZE_20), start=1):
             # Check cancellation every batch (a single cheap SELECT) so a cancel request
             # stops sending promptly instead of after up to ~100 more messages.
-            current = await broadcast_dao.get_by_task_id(task_id)
-            if not current or current.status == BroadcastStatus.CANCELED:
+            if await broadcast_dao.get_status(task_id) != BroadcastStatus.PROCESSING:
                 logger.info(f"Broadcast '{task_id}' was canceled")
                 was_canceled = True
                 break
@@ -197,8 +199,11 @@ async def _send_broadcast(  # noqa: C901
                     raise result
                 results.append(result)
 
+            now = loop.time()
+            refresh_stats = now >= next_progress_update
             updates = UpdateBroadcastMessageStatusDto(
                 task_id=task_id,
+                refresh_stats=refresh_stats,
                 messages=[
                     BroadcastMessageDto(
                         id=message_ids[uid],
@@ -208,10 +213,14 @@ async def _send_broadcast(  # noqa: C901
                         message_id=msg_id,
                     )
                     for uid, tg_id, status, msg_id, _ in results
+                    if status != BroadcastMessageStatus.SENT
                 ],
             )
 
+            # A successful send was already recorded in its own transaction.
             await update_broadcast_message_status.system(updates)
+            if refresh_stats:
+                next_progress_update = now + _PROGRESS_UPDATE_INTERVAL
 
             sent_count = sum(
                 1 for _, _, status, _, _ in results if status == BroadcastMessageStatus.SENT

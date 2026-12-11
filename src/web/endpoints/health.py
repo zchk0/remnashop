@@ -37,6 +37,7 @@ def _map_database(db: DatabaseStatus) -> DatabaseStatusSchema:
 
 
 @router.get("/health", response_model=HealthResponse)
+@router.get("/readyz", response_model=HealthResponse, include_in_schema=False)
 @inject
 async def health_check(
     response: Response,

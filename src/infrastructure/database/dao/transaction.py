@@ -147,7 +147,10 @@ class TransactionDaoImpl(TransactionDao):
 
     async def get_all(self, limit: int = 100, offset: int = 0) -> list[TransactionDto]:
         stmt = (
-            select(Transaction).limit(limit).offset(offset).order_by(Transaction.created_at.desc())
+            select(Transaction)
+            .order_by(Transaction.created_at.desc(), Transaction.id.desc())
+            .limit(limit)
+            .offset(offset)
         )
         result = await self.session.scalars(stmt)
         db_transactions = cast(list, result.all())

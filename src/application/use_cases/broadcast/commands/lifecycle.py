@@ -135,20 +135,20 @@ class CancelBroadcast(Interactor[UUID, None]):
 
     async def _execute(self, actor: UserDto, data: UUID) -> None:
         async with self.uow:
-            broadcast = await self.broadcast_dao.get_by_task_id(data)
+            status = await self.broadcast_dao.get_status(data)
 
-            if not broadcast:
+            if status is None:
                 logger.error(f"{actor.log} Attempted to cancel non-existent broadcast '{data}'")
                 raise ValueError(f"Broadcast '{data}' not found")
 
-            if broadcast.status != BroadcastStatus.PROCESSING:
+            if status != BroadcastStatus.PROCESSING:
                 logger.warning(
-                    f"{actor.log} Failed to cancel broadcast '{data}' "
-                    f"with status '{broadcast.status}'"
+                    f"{actor.log} Failed to cancel broadcast '{data}' with status '{status}'"
                 )
                 raise ValueError("Broadcast is not cancelable")
 
             await self.broadcast_dao.update_status(data, BroadcastStatus.CANCELED)
+            await self.broadcast_dao.recount_progress(data)
             await self.uow.commit()
 
         logger.info(f"{actor.log} Canceled broadcast '{data}'")
@@ -169,6 +169,12 @@ class FinishBroadcast(Interactor[FinishBroadcastDto, None]):
 
     async def _execute(self, actor: UserDto, data: FinishBroadcastDto) -> None:
         async with self.uow:
+            if data.status in (
+                BroadcastStatus.COMPLETED,
+                BroadcastStatus.ERROR,
+                BroadcastStatus.CANCELED,
+            ):
+                await self.broadcast_dao.recount_progress(data.task_id)
             await self.broadcast_dao.update_status(data.task_id, data.status)
             if data.status == BroadcastStatus.DELETED:
                 # The deletion worker holds the campaign lock through this commit.
