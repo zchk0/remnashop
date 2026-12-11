@@ -5,13 +5,17 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aiogram.enums import ContentType
-from aiogram.filters import CommandObject
 from aiogram.types import Chat, Message, ReplyKeyboardRemove
 
+from src.application.common import Notifier, TranslatorRunner
+from src.application.common.dao import PaymentGatewayDao, SettingsDao, SubscriptionDao
 from src.application.dto import MenuButtonDto, SettingsDto, TelegramUserDto, UserDto
 from src.application.use_cases.misc.queries.menu import GetMenuData
+from src.application.use_cases.plan.queries.match import MatchPlan
 from src.application.use_cases.user.commands.reset_bot_menu import ResetBotMenuForUser
-from src.core.constants import CONFIG_KEY, INLINE_QUERY_INVITE, USER_KEY
+from src.application.use_cases.user.queries.plans import GetAvailablePlans
+from src.core.config import AppConfig
+from src.core.constants import CONFIG_KEY, CONTAINER_KEY, INLINE_QUERY_INVITE, USER_KEY
 from src.core.enums import BannerName, Locale, Role
 from src.infrastructure.di.providers.retort import RetortProvider
 from src.telegram.keyboards import get_broadcast_buttons
@@ -19,8 +23,8 @@ from src.telegram.routers.dashboard.remnashop.menu_editor.emoji import (
     on_emoji_input,
     on_emoji_select,
 )
-from src.telegram.routers.extra.section_links import on_section_link, router
-from src.telegram.routers.menu.handlers import on_start_command
+from src.telegram.routers.extra.section_links import router as sections_router
+from src.telegram.routers.menu.handlers import router as menu_router
 from src.telegram.states import MainMenu, RemnashopMenuEditor, Subscription
 from src.telegram.widgets.banner import Banner, get_banner
 from src.telegram.widgets.tg_emoji import extract_tg_emoji
@@ -72,7 +76,7 @@ async def test_mp4_banner_requires_h264_without_audio(tmp_path, profile, audio):
     "payload", ["buy", "sub", "renew", "devices", "referrals", "promocode", "terms"]
 )
 async def test_section_link_filter_recognizes_upstream_payloads(payload):
-    command_filter = router.message.handlers[0].filters[0].callback
+    command_filter = sections_router.message.handlers[0].filters[0].callback
     message = Message(
         message_id=1,
         date=datetime.now(UTC),
@@ -84,6 +88,25 @@ async def test_section_link_filter_recognizes_upstream_payloads(payload):
         assert not await command_filter(
             message.model_copy(update={"text": f"/start {old}"}), Mock()
         )
+
+
+async def dispatch_start(router, text, dependencies):
+    message = Message(
+        message_id=1,
+        date=datetime.now(UTC),
+        chat=Chat(id=1, type="private"),
+        text=text,
+    )
+    manager = SimpleNamespace(start=AsyncMock())
+    container = SimpleNamespace(get=AsyncMock(side_effect=lambda dep, **kw: dependencies[dep]))
+    await router.message.trigger(
+        message,
+        bot=Mock(),
+        user=TelegramUserDto(id=1, telegram_id=1, name="User"),
+        dialog_manager=manager,
+        **{CONTAINER_KEY: container},
+    )
+    return manager.start
 
 
 @pytest.mark.parametrize(
@@ -101,42 +124,37 @@ async def test_section_link_filter_recognizes_upstream_payloads(payload):
     ],
 )
 async def test_section_link_starts_eligible_view(section, subscription, state, data):
-    manager = SimpleNamespace(start=AsyncMock())
-    await on_section_link.__dishka_orig_func__(
-        Mock(),
-        CommandObject(command="start", args=section),
-        TelegramUserDto(id=1, telegram_id=1, name="User"),
-        manager,
-        SimpleNamespace(get_current=AsyncMock(return_value=subscription)),
-        SimpleNamespace(get=AsyncMock(return_value=SettingsDto())),
-        SimpleNamespace(
+    dependencies = {
+        SubscriptionDao: SimpleNamespace(get_current=AsyncMock(return_value=subscription)),
+        SettingsDao: SimpleNamespace(get=AsyncMock(return_value=SettingsDto())),
+        PaymentGatewayDao: SimpleNamespace(
             get_active=AsyncMock(return_value=[SimpleNamespace(available_in=lambda _: True)])
         ),
-        SimpleNamespace(system=AsyncMock(return_value=[SimpleNamespace(id=17)])),
-        Mock(),
-        SimpleNamespace(system=AsyncMock(return_value=SimpleNamespace(id=17))),
-    )
-    manager.start.assert_awaited_once()
-    assert manager.start.await_args.args == (state,)
-    assert manager.start.await_args.kwargs["data"] == data
+        GetAvailablePlans: SimpleNamespace(system=AsyncMock(return_value=[SimpleNamespace(id=17)])),
+        Notifier: Mock(),
+        MatchPlan: SimpleNamespace(system=AsyncMock(return_value=SimpleNamespace(id=17))),
+    }
+    start = await dispatch_start(sections_router, f"/start {section}", dependencies)
+    start.assert_awaited_once()
+    assert start.await_args.args == (state,)
+    assert start.await_args.kwargs["data"] == data
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-async def test_start_removes_reply_keyboard_only_when_enabled(enabled):
-    message = SimpleNamespace(answer=AsyncMock())
-    manager = SimpleNamespace(start=AsyncMock())
-    await on_start_command.__dishka_orig_func__(
-        message,
-        TelegramUserDto(id=1, telegram_id=1, name="User"),
-        manager,
-        SimpleNamespace(bot=SimpleNamespace(remove_reply_keyboard=enabled)),
-        SimpleNamespace(get=lambda key: key),
-    )
+async def test_start_removes_reply_keyboard_only_when_enabled(enabled, monkeypatch):
+    answer = AsyncMock()
+    monkeypatch.setattr(Message, "answer", answer)
+    dependencies = {
+        AppConfig: SimpleNamespace(bot=SimpleNamespace(remove_reply_keyboard=enabled)),
+        TranslatorRunner: SimpleNamespace(get=lambda key: key),
+    }
+    start = await dispatch_start(menu_router, "/start", dependencies)
     if enabled:
-        assert isinstance(message.answer.await_args.kwargs["reply_markup"], ReplyKeyboardRemove)
+        assert isinstance(answer.await_args.kwargs["reply_markup"], ReplyKeyboardRemove)
     else:
-        message.answer.assert_not_awaited()
-    assert manager.start.await_args.kwargs["state"] == MainMenu.MAIN
+        answer.assert_not_awaited()
+    start.assert_awaited_once()
+    assert start.await_args.kwargs["state"] == MainMenu.MAIN
 
 
 async def test_support_can_reset_linked_customers_menu():

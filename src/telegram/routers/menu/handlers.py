@@ -6,6 +6,7 @@ from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from aiogram_dialog.widgets.kbd import Button, Select
 from dishka import FromDishka
+from dishka.integrations.aiogram import inject as inject_message
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
 
@@ -75,7 +76,7 @@ async def on_start_dialog(user: TelegramUserDto, dialog_manager: DialogManager) 
 
 
 @router.message(CommandStart(ignore_case=True))
-@inject
+@inject_message
 async def on_start_command(
     message: Message,
     user: TelegramUserDto,

@@ -4,7 +4,7 @@ from aiogram.fsm.state import State
 from aiogram.types import Message
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from dishka import FromDishka
-from dishka.integrations.aiogram_dialog import inject
+from dishka.integrations.aiogram import inject
 
 from src.application.common import Notifier
 from src.application.common.dao import PaymentGatewayDao, SettingsDao, SubscriptionDao
