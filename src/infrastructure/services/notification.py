@@ -299,7 +299,7 @@ class NotificationService(Notifier):
         payload: MessagePayloadDto,
         route: SystemNotificationRouteDto,
         raise_on_error: bool = False,
-    ) -> None:
+    ) -> Optional[Message]:
         chat_id = route.chat_id
         thread_id = route.effective_thread_id
 
@@ -318,7 +318,7 @@ class NotificationService(Notifier):
 
         try:
             if payload.is_text:
-                await self.bot.send_message(
+                return await self.bot.send_message(
                     chat_id=chat_id,  # type:ignore[arg-type]
                     text=text,
                     message_thread_id=thread_id,
@@ -332,7 +332,7 @@ class NotificationService(Notifier):
                     logger.warning(f"Unknown media type for payload '{payload}'")
                     return
                 media = self._build_media(payload.media)
-                await method(
+                return await method(
                     chat_id,
                     media,
                     caption=text,
@@ -360,6 +360,13 @@ class NotificationService(Notifier):
             )
             if raise_on_error:
                 raise
+
+        return None
+
+    async def notify_channel(self, chat_id: int, payload: MessagePayloadDto) -> Optional[Message]:
+        return await self._send_to_route(
+            payload, SystemNotificationRouteDto(chat_id=chat_id), raise_on_error=True
+        )
 
     async def delete_notification(self, chat_id: int, message_id: int) -> None:
         try:

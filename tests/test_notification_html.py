@@ -25,6 +25,7 @@ from src.application.events.system import (
     WebhookErrorEvent,
 )
 from src.application.events.user import ReferralAttachedEvent, SubscriptionLimitedEvent
+from src.application.services.broadcast import BroadcastSender
 from src.core.constants import RAW_BUTTON_TEXT_PREFIX, USER_KEY
 from src.core.enums import Locale, MediaType, PlanType
 from src.core.utils.i18n_helpers import i18n_format_days, i18n_format_traffic_limit
@@ -309,7 +310,8 @@ async def test_broadcast_link_preview_uses_the_saved_toggle(translator, button_u
     )
 
     await on_link_preview_toggle.__dishka_orig_func__(None, None, manager, retort)
-    await on_preview.__dishka_orig_func__(None, None, manager, retort, notifier)
+    sender = BroadcastSender(notifier, None, None, None)
+    await on_preview.__dishka_orig_func__(None, None, manager, retort, notifier, sender)
     sent = bot.send_message.await_args.kwargs
     assert sent["link_preview_options"].is_disabled is False
     assert sent["link_preview_options"].url == button_url
@@ -317,5 +319,5 @@ async def test_broadcast_link_preview_uses_the_saved_toggle(translator, button_u
     assert "broadcast_confirm" not in manager.dialog_data
 
     await on_link_preview_toggle.__dishka_orig_func__(None, None, manager, retort)
-    await on_preview.__dishka_orig_func__(None, None, manager, retort, notifier)
+    await on_preview.__dishka_orig_func__(None, None, manager, retort, notifier, sender)
     assert bot.send_message.await_args.kwargs["link_preview_options"].is_disabled is True

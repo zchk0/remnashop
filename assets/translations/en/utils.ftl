@@ -418,12 +418,20 @@ audience-type = { $audience_type ->
 }
 
 broadcast-status = { $broadcast_status ->
+    [DRAFT] Draft
+    [SCHEDULED] Scheduled
     [PROCESSING] In progress
     [COMPLETED] Completed
     [CANCELED] Canceled
     [DELETED] Deleted
     [ERROR] Error
     *[OTHER] { $broadcast_status }
+}
+
+broadcast-channel = { $channel ->
+    [CHANNEL] Telegram channel
+    [EMAIL] Email
+    *[TELEGRAM] Telegram direct messages
 }
 
 transaction-status = { $transaction_status ->

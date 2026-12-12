@@ -519,10 +519,24 @@ msg-broadcast-send = <b>📢 Send broadcast ({ audience-type })</b>
     *[0] { empty }
     }
 
+msg-broadcast-audience = <b>👥 Select the broadcast audience</b>
+msg-broadcast-delivery-select = <b>📮 Select a delivery channel</b>
+msg-broadcast-channel-post = <b>📣 Post to channel</b> <code>{ $channel_id }</code>
+msg-broadcast-delivery = <b>Delivery</b> · { broadcast-channel }
+msg-broadcast-time = <b>Send time</b> · { $scheduled_at }
+msg-broadcast-schedule =
+    <b>🕒 Send time</b>
+
+    Enter the date and time as <code>DD.MM.YYYY HH:MM</code>. The default is UTC+7. You can add an offset such as <code>+0300</code>.
+msg-broadcast-subject = <b>Email subject</b> · { $email_subject }
+msg-broadcast-subject-input = Enter an email subject of up to 160 characters.
+
 msg-broadcast-content =
     <b>✉️ Broadcast content</b>
 
     Send a message (HTML supported). You can attach a photo, video, or file. Limit: up to 4096 characters without media, or 1024 characters with media.
+
+    <code>&#123;$referral_link&#125;</code> inserts the recipient’s invite link. Email contains the text and links.
 
 msg-broadcast-buttons = <b>✳️ Broadcast buttons</b>
 

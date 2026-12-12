@@ -213,6 +213,22 @@ btn-user =
     }
 
 btn-broadcast =
+    .audience = 👥 Audience
+    .delivery = 📮 Delivery channel
+    .delivery-telegram = 💬 Telegram direct messages
+    .delivery-channel = 📣 Telegram channel post
+    .delivery-email = ✉️ Email
+    .schedule = 🕒 Send time
+    .schedule-confirm = ✅ Schedule broadcast
+    .send-now = Send immediately
+    .email-subject = ✏️ Email subject
+    .copy-draft = 📋 Copy to draft
+    .save-draft = 💾 Save draft
+    .edit-draft = ✏️ Open draft
+    .remove = 🗑 Remove from list
+    .section-buy = 🛒 Choose a plan
+    .section-devices = 📱 My devices
+    .section-terms = 📄 Legal documents
     .list = 🗒️ All broadcasts
     .all = 👥 Everyone
     .plan = 📦 By plan
@@ -266,6 +282,8 @@ btn-broadcast =
     }
 
     .title = { $status ->
+        [DRAFT] 📝 Draft · { $created_at }
+        [SCHEDULED] 🕒 Scheduled · { $created_at }
     [PROCESSING] ⏳
     [COMPLETED] ✅
     [CANCELED] ⛔

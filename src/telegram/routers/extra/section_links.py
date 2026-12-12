@@ -1,8 +1,9 @@
 from aiogram import F, Router
+from aiogram.enums import ChatType
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.fsm.state import State
-from aiogram.types import Message
-from aiogram_dialog import DialogManager, ShowMode, StartMode
+from aiogram.types import CallbackQuery, Message
+from aiogram_dialog import BaseDialogManager, DialogManager, ShowMode, StartMode
 from dishka import FromDishka
 from dishka.integrations.aiogram import inject
 
@@ -11,6 +12,7 @@ from src.application.common.dao import PaymentGatewayDao, SettingsDao, Subscript
 from src.application.dto import TelegramUserDto
 from src.application.use_cases.plan.queries.match import MatchPlan, MatchPlanDto
 from src.application.use_cases.user.queries.plans import GetAvailablePlans
+from src.core.constants import BROADCAST_SECTION_PREFIX
 from src.core.enums import PurchaseType
 from src.telegram.states import MainMenu, Subscription
 
@@ -44,6 +46,48 @@ async def on_section_link(
     match_plan: FromDishka[MatchPlan],
 ) -> None:
     section = command.args or ""
+    await _open_section(
+        section, user, dialog_manager, subscription_dao, settings_dao, gateway_dao,
+        get_available_plans, notifier, match_plan,
+    )
+
+
+@router.callback_query(
+    F.message.chat.type == ChatType.PRIVATE,
+    F.data.in_({f"{BROADCAST_SECTION_PREFIX}{key}" for key in SECTION_STATES}),
+)
+@inject
+async def on_broadcast_section(
+    callback: CallbackQuery,
+    user: TelegramUserDto,
+    dialog_manager: DialogManager,
+    subscription_dao: FromDishka[SubscriptionDao],
+    settings_dao: FromDishka[SettingsDao],
+    gateway_dao: FromDishka[PaymentGatewayDao],
+    get_available_plans: FromDishka[GetAvailablePlans],
+    notifier: FromDishka[Notifier],
+    match_plan: FromDishka[MatchPlan],
+) -> None:
+    section = (callback.data or "").removeprefix(BROADCAST_SECTION_PREFIX)
+    await callback.answer()
+    manager = dialog_manager.bg(user_id=user.telegram_id, chat_id=user.telegram_id)
+    await _open_section(
+        section, user, manager, subscription_dao, settings_dao, gateway_dao,
+        get_available_plans, notifier, match_plan,
+    )
+
+
+async def _open_section(
+    section: str,
+    user: TelegramUserDto,
+    dialog_manager: BaseDialogManager,
+    subscription_dao: SubscriptionDao,
+    settings_dao: SettingsDao,
+    gateway_dao: PaymentGatewayDao,
+    get_available_plans: GetAvailablePlans,
+    notifier: Notifier,
+    match_plan: MatchPlan,
+) -> None:
     state = SECTION_STATES[section]
     data = None
     if section in {"buy", "renew"}:

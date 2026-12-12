@@ -16,6 +16,10 @@ class Notifier(Protocol):
         i18n_key: Optional[str] = None,
     ) -> Optional[Message]: ...
 
+    async def notify_channel(
+        self, chat_id: int, payload: MessagePayloadDto
+    ) -> Optional[Message]: ...
+
     async def notify_admins(
         self,
         payload: MessagePayloadDto,

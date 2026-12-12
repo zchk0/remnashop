@@ -42,11 +42,19 @@ class ButtonType(UpperStrEnum):
 
 
 class BroadcastStatus(UpperStrEnum):
+    DRAFT = auto()
+    SCHEDULED = auto()
     PROCESSING = auto()
     COMPLETED = auto()
     CANCELED = auto()
     DELETED = auto()
     ERROR = auto()
+
+
+class BroadcastChannel(UpperStrEnum):
+    TELEGRAM = auto()
+    CHANNEL = auto()
+    EMAIL = auto()
 
 
 class BroadcastMessageStatus(UpperStrEnum):

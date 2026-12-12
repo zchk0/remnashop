@@ -4,7 +4,7 @@ from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
 from src.application.common.policy import Permission
-from src.core.enums import BannerName, BroadcastAudience, BroadcastStatus
+from src.core.enums import BannerName, BroadcastAudience, BroadcastChannel
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import Dashboard, DashboardBroadcast
 from src.telegram.utils import require_permission
@@ -38,11 +38,15 @@ from .handlers import (
     on_button_select,
     on_cancel,
     on_content_input,
+    on_copy_draft,
     on_custom_button_delete,
     on_custom_button_text_input,
     on_custom_button_toggle,
     on_custom_button_url_input,
     on_delete,
+    on_delivery_select,
+    on_edit_draft,
+    on_email_subject_input,
     on_excluded_users_input,
     on_excluded_users_reset,
     on_link_preview_toggle,
@@ -50,6 +54,9 @@ from .handlers import (
     on_preview,
     on_registration_exclusion_select,
     on_repeat,
+    on_save_draft,
+    on_schedule_clear,
+    on_schedule_input,
     on_send,
     on_view_preview,
 )
@@ -173,12 +180,14 @@ list = Window(
 view = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-broadcast-view"),
+    I18nFormat("msg-broadcast-delivery"),
+    I18nFormat("msg-broadcast-time", when=F["scheduled_at"]),
     Row(
         SwitchTo(
             I18nFormat("btn-broadcast.refresh"),
             id="refresh",
             state=DashboardBroadcast.VIEW,
-            when=F["broadcast_status"] == BroadcastStatus.PROCESSING,
+            when=F["can_cancel"],
         ),
     ),
     Row(
@@ -186,6 +195,20 @@ view = Window(
             I18nFormat("btn-broadcast.preview"),
             id="preview",
             on_click=on_view_preview,
+        ),
+    ),
+    Row(
+        Button(
+            I18nFormat("btn-broadcast.edit-draft"),
+            id="edit_draft",
+            on_click=on_edit_draft,
+            when=F["is_draft"],
+        ),
+        Button(
+            I18nFormat("btn-broadcast.copy-draft"),
+            id="copy_draft",
+            on_click=on_copy_draft,
+            when=F["can_copy"],
         ),
     ),
     Row(
@@ -209,7 +232,7 @@ view = Window(
             I18nFormat("btn-broadcast.cancel"),
             id="cancel",
             on_click=on_cancel,
-            when=F["broadcast_status"] == BroadcastStatus.PROCESSING,
+            when=F["can_cancel"],
         ),
     ),
     Row(
@@ -217,9 +240,13 @@ view = Window(
             I18nFormat("btn-broadcast.delete"),
             id="delete",
             on_click=on_delete,
-            when=F["broadcast_status"].in_(
-                [BroadcastStatus.COMPLETED, BroadcastStatus.CANCELED, BroadcastStatus.ERROR]
-            ),
+            when=~F["is_email"] & ~F["is_draft"] & F["can_delete"],
+        ),
+        Button(
+            I18nFormat("btn-broadcast.remove"),
+            id="remove",
+            on_click=on_delete,
+            when=(F["is_email"] | F["is_draft"]) & F["can_delete"],
         ),
     ),
     Row(
@@ -236,7 +263,8 @@ view = Window(
 
 repeat = Window(
     Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-broadcast-repeat"),
+    I18nFormat("msg-broadcast-repeat", when=F["is_repeat"]),
+    I18nFormat("msg-broadcast-audience", when=~F["is_repeat"]),
     Row(
         Button(
             I18nFormat("btn-broadcast.all"),
@@ -283,6 +311,13 @@ repeat = Window(
             I18nFormat("btn-back.general"),
             id="back",
             state=DashboardBroadcast.VIEW,
+            when=F["is_repeat"],
+        ),
+        SwitchTo(
+            I18nFormat("btn-back.general"),
+            id="back_send",
+            state=DashboardBroadcast.SEND,
+            when=~F["is_repeat"],
         ),
     ),
     IgnoreUpdate(),
@@ -336,7 +371,36 @@ link_preview_toggle = Button(
 
 send = Window(
     Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-broadcast-send"),
+    I18nFormat("msg-broadcast-send", when=~F["is_channel"]),
+    I18nFormat("msg-broadcast-channel-post", when=F["is_channel"]),
+    I18nFormat("msg-broadcast-delivery"),
+    I18nFormat("msg-broadcast-time", when=F["scheduled_at"]),
+    I18nFormat("msg-broadcast-subject", when=F["is_email"]),
+    Row(
+        SwitchTo(
+            I18nFormat("btn-broadcast.delivery"),
+            id="delivery",
+            state=DashboardBroadcast.DELIVERY,
+            when=~F["is_repeat"],
+        ),
+        SwitchTo(
+            I18nFormat("btn-broadcast.schedule"),
+            id="schedule",
+            state=DashboardBroadcast.SCHEDULE,
+        ),
+    ),
+    SwitchTo(
+        I18nFormat("btn-broadcast.email-subject"),
+        id="subject",
+        state=DashboardBroadcast.EMAIL_SUBJECT,
+        when=F["is_email"],
+    ),
+    SwitchTo(
+        I18nFormat("btn-broadcast.audience"),
+        id="audience",
+        state=DashboardBroadcast.REPEAT,
+        when=F["is_draft"] & ~F["is_channel"],
+    ),
     Row(
         SwitchTo(
             I18nFormat("btn-broadcast.content"),
@@ -354,6 +418,7 @@ send = Window(
             ),
             id="excluded_users",
             state=DashboardBroadcast.EXCLUDED_USERS,
+            when=~F["is_channel"],
         ),
     ),
     link_preview_toggle,
@@ -366,9 +431,24 @@ send = Window(
     ),
     Row(
         Button(
+            I18nFormat("btn-broadcast.save-draft"),
+            id="save_draft",
+            on_click=on_save_draft,
+            when=~F["is_repeat"],
+        ),
+    ),
+    Row(
+        Button(
             I18nFormat("btn-broadcast.confirm"),
             id="confirm",
             on_click=on_send,
+            when=~F["scheduled_at"],
+        ),
+        Button(
+            I18nFormat("btn-broadcast.schedule-confirm"),
+            id="confirm_scheduled",
+            on_click=on_send,
+            when=F["scheduled_at"],
         ),
     ),
     Row(
@@ -383,12 +463,71 @@ send = Window(
             id="back",
             state=DashboardBroadcast.MAIN,
             mode=StartMode.RESET_STACK,
-            when=~F["is_repeat"],
+            when=~F["is_repeat"] & ~F["is_draft"],
+        ),
+        SwitchTo(
+            I18nFormat("btn-back.general"),
+            id="back_draft",
+            state=DashboardBroadcast.VIEW,
+            when=F["is_draft"],
         ),
     ),
     IgnoreUpdate(),
     state=DashboardBroadcast.SEND,
     getter=[send_getter, link_preview_getter],
+)
+
+delivery = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-broadcast-delivery-select"),
+    Column(
+        Button(
+            I18nFormat("btn-broadcast.delivery-telegram"),
+            id=BroadcastChannel.TELEGRAM,
+            on_click=on_delivery_select,
+        ),
+        Button(
+            I18nFormat("btn-broadcast.delivery-channel"),
+            id=BroadcastChannel.CHANNEL,
+            on_click=on_delivery_select,
+        ),
+        Button(
+            I18nFormat("btn-broadcast.delivery-email"),
+            id=BroadcastChannel.EMAIL,
+            on_click=on_delivery_select,
+        ),
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardBroadcast.SEND),
+    IgnoreUpdate(),
+    state=DashboardBroadcast.DELIVERY,
+)
+
+schedule = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-broadcast-schedule"),
+    I18nFormat("msg-broadcast-time", when=F["scheduled_at"]),
+    Button(
+        I18nFormat("btn-broadcast.send-now"),
+        id="send_now",
+        on_click=on_schedule_clear,
+        when=F["scheduled_at"],
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardBroadcast.SEND),
+    MessageInput(on_schedule_input),
+    IgnoreUpdate(),
+    state=DashboardBroadcast.SCHEDULE,
+    getter=send_getter,
+)
+
+email_subject = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-broadcast-subject-input"),
+    I18nFormat("msg-broadcast-subject"),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardBroadcast.SEND),
+    MessageInput(on_email_subject_input),
+    IgnoreUpdate(),
+    state=DashboardBroadcast.EMAIL_SUBJECT,
+    getter=send_getter,
 )
 
 content = Window(
@@ -572,6 +711,9 @@ router = Dialog(
     repeat,
     plan,
     send,
+    delivery,
+    schedule,
+    email_subject,
     content,
     buttons,
     custom_button,

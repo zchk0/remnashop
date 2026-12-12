@@ -59,6 +59,9 @@ class BotService:
         base_url = await self._get_bot_redirect_url()
         return Deeplink.REFERRAL.build_url(base_url, referral_code)
 
+    async def get_start_url(self, payload: str) -> str:
+        return f"{await self._get_bot_redirect_url()}{Deeplink.PREFIX}{payload}"
+
     async def get_plan_url(self, public_code: str) -> str:
         base_url = await self._get_bot_redirect_url()
         return Deeplink.PLAN.build_url(base_url, public_code)

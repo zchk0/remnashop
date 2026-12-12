@@ -1,10 +1,17 @@
+from datetime import datetime
 from typing import Any, Optional
 from uuid import UUID
 
-from sqlalchemy import BigInteger, ForeignKey, Index, Integer, true
+from sqlalchemy import BigInteger, Enum, ForeignKey, Index, Integer, String, text, true
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.core.enums import BroadcastAudience, BroadcastMessageStatus, BroadcastStatus
+from src.core.enums import (
+    BroadcastAudience,
+    BroadcastChannel,
+    BroadcastMessageStatus,
+    BroadcastStatus,
+)
 
 from .base import BaseSql
 from .timestamp import TimestampMixin
@@ -12,6 +19,13 @@ from .timestamp import TimestampMixin
 
 class Broadcast(BaseSql, TimestampMixin):
     __tablename__ = "broadcasts"
+    __table_args__ = (
+        Index(
+            "ix_broadcasts_scheduled_at",
+            "scheduled_at",
+            postgresql_where=text("scheduled_at IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     task_id: Mapped[UUID] = mapped_column(unique=True)
@@ -20,6 +34,20 @@ class Broadcast(BaseSql, TimestampMixin):
 
     status: Mapped[BroadcastStatus] = mapped_column(index=True)
     audience: Mapped[BroadcastAudience]
+    plan_id: Mapped[int | None]
+    excluded_telegram_ids: Mapped[list[int]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    exclude_registered_older_than_days: Mapped[int | None]
+    scheduled_at: Mapped[datetime | None]
+    channel: Mapped[BroadcastChannel] = mapped_column(
+        Enum(BroadcastChannel, native_enum=False, length=16),
+        default=BroadcastChannel.TELEGRAM,
+        server_default="TELEGRAM",
+    )
+    channel_id: Mapped[int | None] = mapped_column(BigInteger)
+    channel_message_id: Mapped[int | None] = mapped_column(BigInteger)
+    email_subject: Mapped[str | None] = mapped_column(String(160))
 
     total_count: Mapped[int]
     success_count: Mapped[int]
@@ -65,3 +93,13 @@ class BroadcastDelivery(BaseSql):
 
     campaign_id: Mapped[UUID] = mapped_column(primary_key=True)
     telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+
+class BroadcastRecipientDelivery(BaseSql):
+    __tablename__ = "broadcast_recipient_deliveries"
+
+    campaign_id: Mapped[UUID] = mapped_column(primary_key=True)
+    channel: Mapped[BroadcastChannel] = mapped_column(
+        Enum(BroadcastChannel, native_enum=False, length=16), primary_key=True
+    )
+    recipient_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

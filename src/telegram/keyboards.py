@@ -9,6 +9,7 @@ from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
 from src.core.constants import (
+    BROADCAST_SECTION_PREFIX,
     DOCS,
     GOTO_PREFIX,
     INLINE_QUERY_INVITE,
@@ -17,7 +18,7 @@ from src.core.constants import (
     T_ME,
 )
 from src.core.enums import ButtonType, PurchaseType
-from src.telegram.states import DashboardUser, Earning, MainMenu, Notification, Subscription
+from src.telegram.states import DashboardUser, Earning, MainMenu, Notification
 from src.telegram.widgets import I18nFormat
 from src.telegram.widgets.kbd import Button, CopyText, Group, ListGroup, Row, Start, Url, WebApp
 
@@ -156,11 +157,11 @@ def get_broadcast_buttons(support_url: str, is_referral_enable: bool) -> list[In
         ),
         InlineKeyboardButton(
             text="btn-goto.subscription",
-            callback_data=f"{GOTO_PREFIX}{Subscription.MAIN.state}",
+            callback_data=f"{BROADCAST_SECTION_PREFIX}sub",
         ),
         InlineKeyboardButton(
             text="btn-goto.promocode",
-            callback_data=f"{GOTO_PREFIX}{Subscription.PROMOCODE.state}",
+            callback_data=f"{BROADCAST_SECTION_PREFIX}promocode",
         ),
     ]
 
@@ -168,7 +169,7 @@ def get_broadcast_buttons(support_url: str, is_referral_enable: bool) -> list[In
         buttons.append(
             InlineKeyboardButton(
                 text="btn-goto.invite",
-                callback_data=f"{GOTO_PREFIX}{MainMenu.INVITE.state}",
+                callback_data=f"{BROADCAST_SECTION_PREFIX}referrals",
             )
         )
 
@@ -176,6 +177,15 @@ def get_broadcast_buttons(support_url: str, is_referral_enable: bool) -> list[In
         InlineKeyboardButton(
             text="btn-goto.earning",
             callback_data=f"{GOTO_PREFIX}{Earning.MAIN.state}",
+        )
+    )
+    buttons.extend(
+        InlineKeyboardButton(text=label, callback_data=f"{BROADCAST_SECTION_PREFIX}{section}")
+        for label, section in (
+            ("btn-broadcast.section-buy", "buy"),
+            ("btn-broadcast.section-devices", "devices"),
+            ("btn-goto.subscription-renew", "renew"),
+            ("btn-broadcast.section-terms", "terms"),
         )
     )
     if is_referral_enable:

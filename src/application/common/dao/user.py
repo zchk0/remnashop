@@ -113,6 +113,8 @@ class UserDao(Protocol):
         self,
         excluded_telegram_ids: Optional[Sequence[int]] = None,
         exclude_registered_older_than_days: Optional[int] = None,
+        *,
+        verified_email: bool = False,
     ) -> list[UserDto]: ...
 
     async def get_active_by_plan(
@@ -120,30 +122,40 @@ class UserDao(Protocol):
         plan_id: int,
         excluded_telegram_ids: Optional[Sequence[int]] = None,
         exclude_registered_older_than_days: Optional[int] = None,
+        *,
+        verified_email: bool = False,
     ) -> list[UserDto]: ...
 
     async def get_with_active_subscription(
         self,
         excluded_telegram_ids: Optional[Sequence[int]] = None,
         exclude_registered_older_than_days: Optional[int] = None,
+        *,
+        verified_email: bool = False,
     ) -> list[UserDto]: ...
 
     async def get_without_subscription(
         self,
         excluded_telegram_ids: Optional[Sequence[int]] = None,
         exclude_registered_older_than_days: Optional[int] = None,
+        *,
+        verified_email: bool = False,
     ) -> list[UserDto]: ...
 
     async def get_with_expired_subscription(
         self,
         excluded_telegram_ids: Optional[Sequence[int]] = None,
         exclude_registered_older_than_days: Optional[int] = None,
+        *,
+        verified_email: bool = False,
     ) -> list[UserDto]: ...
 
     async def get_with_trial_subscription(
         self,
         excluded_telegram_ids: Optional[Sequence[int]] = None,
         exclude_registered_older_than_days: Optional[int] = None,
+        *,
+        verified_email: bool = False,
     ) -> list[UserDto]: ...
 
     async def get_with_available_tasks(
@@ -151,6 +163,8 @@ class UserDao(Protocol):
         earning: EarningSettingsDto,
         excluded_telegram_ids: Sequence[int],
         exclude_registered_older_than_days: int | None,
+        *,
+        verified_email: bool = False,
     ) -> list[UserDto]: ...
 
     async def count_new(self, days: int) -> int: ...

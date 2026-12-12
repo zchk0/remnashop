@@ -418,12 +418,20 @@ audience-type = { $audience_type ->
 }
 
 broadcast-status = { $broadcast_status ->
+    [DRAFT] Черновик
+    [SCHEDULED] Запланирована
     [PROCESSING] В процессе
     [COMPLETED] Завершена
     [CANCELED] Отменена
     [DELETED] Удалена
     [ERROR] Ошибка
     *[OTHER] { $broadcast_status }
+}
+
+broadcast-channel = { $channel ->
+    [CHANNEL] Telegram-канал
+    [EMAIL] Электронная почта
+    *[TELEGRAM] Личные сообщения Telegram
 }
 
 transaction-status = { $transaction_status ->

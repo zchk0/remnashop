@@ -2,13 +2,15 @@ import asyncio
 from typing import Optional, cast
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramRetryAfter
+from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from dishka.integrations.taskiq import FromDishka, inject
 from loguru import logger
 
-from src.application.common import Notifier
+from src.application.common import BroadcastDispatcher, Notifier
 from src.application.common.dao import BroadcastDao
+from src.application.common.uow import UnitOfWork
 from src.application.dto import BroadcastDto, BroadcastMessageDto, MessagePayloadDto, UserDto
+from src.application.services.broadcast import BroadcastSender
 from src.application.use_cases.broadcast.commands.lifecycle import (
     FinishBroadcast,
     FinishBroadcastDto,
@@ -26,12 +28,32 @@ from src.application.use_cases.broadcast.queries.audience import (
 )
 from src.application.use_cases.misc.commands.maintenance import ClearOldBroadcasts
 from src.core.constants import BATCH_DELAY, BATCH_SIZE_20
-from src.core.enums import BroadcastMessageStatus, BroadcastStatus
+from src.core.enums import BroadcastChannel, BroadcastMessageStatus, BroadcastStatus
 from src.core.exceptions import BroadcastDeliveryRecordError
 from src.core.utils.iterables import chunked
+from src.core.utils.time import datetime_now
 from src.infrastructure.taskiq.broker import broker
 
 _PROGRESS_UPDATE_INTERVAL = 15
+_EMAIL_CONCURRENCY = 5
+
+
+@broker.task(schedule=[{"cron": "* * * * *"}])
+@inject(patch_module=True)
+async def dispatch_due_broadcasts_task(
+    broadcast_dao: FromDishka[BroadcastDao],
+    dispatcher: FromDishka[BroadcastDispatcher],
+) -> None:
+    for broadcast in await broadcast_dao.get_due(datetime_now()):
+        try:
+            await dispatcher.start(
+                broadcast,
+                broadcast.plan_id,
+                broadcast.excluded_telegram_ids,
+                broadcast.exclude_registered_older_than_days,
+            )
+        except Exception:
+            logger.exception(f"Could not enqueue scheduled broadcast '{broadcast.task_id}'")
 
 
 @broker.task
@@ -46,13 +68,24 @@ async def send_broadcast_task(
     initialize_broadcast_messages: FromDishka[InitializeBroadcastMessages],
     update_broadcast_message_status: FromDishka[UpdateBroadcastMessageStatus],
     finish_broadcast: FromDishka[FinishBroadcast],
-    notifier: FromDishka[Notifier],
+    sender: FromDishka[BroadcastSender],
+    uow: FromDishka[UnitOfWork],
 ) -> None:
     campaign_id = broadcast.campaign_id or broadcast.task_id
     try:
         async with broadcast_dao.lock_campaign(campaign_id):
             current = await broadcast_dao.get_by_task_id(broadcast.task_id, include_messages=False)
-            if current is None or current.status != BroadcastStatus.PROCESSING:
+            if current is None:
+                return
+            if current.status == BroadcastStatus.SCHEDULED:
+                async with uow:
+                    if not await broadcast_dao.activate_scheduled(current.task_id, datetime_now()):
+                        return
+                    await uow.commit()
+            elif current.status != BroadcastStatus.PROCESSING:
+                return
+            if current.channel == BroadcastChannel.CHANNEL:
+                await _post_to_channel(current, broadcast_dao, sender, finish_broadcast)
                 return
             await _send_broadcast(
                 current,
@@ -64,13 +97,51 @@ async def send_broadcast_task(
                 initialize_broadcast_messages,
                 update_broadcast_message_status,
                 finish_broadcast,
-                notifier,
+                sender,
             )
     except Exception:
         logger.exception(
             f"Broadcast '{broadcast.task_id}' could not acquire or retain its campaign lock"
         )
         await finish_broadcast.system(FinishBroadcastDto(broadcast.task_id, BroadcastStatus.ERROR))
+
+
+async def _post_to_channel(
+    broadcast: BroadcastDto,
+    broadcast_dao: BroadcastDao,
+    sender: BroadcastSender,
+    finish_broadcast: FinishBroadcast,
+) -> None:
+    task_id = broadcast.task_id
+    campaign_id = broadcast.campaign_id or task_id
+    chat_id = broadcast.channel_id
+    if chat_id is None:
+        raise ValueError("Telegram broadcast channel is missing")
+
+    delivered = (
+        await broadcast_dao.get_delivered_recipient_ids(campaign_id, broadcast.channel)
+        if broadcast.exclude_delivered
+        else ()
+    )
+    if not broadcast.channel_message_id and chat_id not in delivered:
+        payload = await sender.public_payload(sender.for_recipient(broadcast.payload, None))
+        while await broadcast_dao.get_status(task_id) == BroadcastStatus.PROCESSING:
+            try:
+                message = await sender.notifier.notify_channel(chat_id, payload)
+            except TelegramRetryAfter as error:
+                await asyncio.sleep(error.retry_after + BATCH_DELAY)
+                continue
+            if not message:
+                raise ValueError("Telegram returned no channel message")
+            await broadcast_dao.record_recipient_delivery(
+                campaign_id,
+                broadcast.channel,
+                chat_id,
+                task_id=task_id,
+                channel_message_id=message.message_id,
+            )
+            break
+    await finish_broadcast.system(FinishBroadcastDto(task_id, BroadcastStatus.COMPLETED))
 
 
 async def _send_broadcast(  # noqa: C901
@@ -83,11 +154,15 @@ async def _send_broadcast(  # noqa: C901
     initialize_broadcast_messages: InitializeBroadcastMessages,
     update_broadcast_message_status: UpdateBroadcastMessageStatus,
     finish_broadcast: FinishBroadcast,
-    notifier: Notifier,
+    sender: BroadcastSender,
 ) -> None:
     task_id = broadcast.task_id
 
     try:
+        email = broadcast.channel == BroadcastChannel.EMAIL
+        email_subject = broadcast.email_subject or ""
+        if email and (not sender.email_sender.is_enabled or not email_subject):
+            raise ValueError("Email delivery is unavailable")
         users = await get_broadcast_audience_users.system(
             GetBroadcastAudienceUsersDto(
                 broadcast.audience,
@@ -97,18 +172,21 @@ async def _send_broadcast(  # noqa: C901
                 (broadcast.campaign_id or broadcast.task_id)
                 if broadcast.exclude_delivered
                 else None,
+                broadcast.channel,
             )
         )
 
-        # Broadcast is Telegram-only; exclude web-only users without a telegram_id
-        users = [u for u in users if u.telegram_id is not None]
+        if email:
+            users = [user for user in users if user.email and user.is_email_verified]
+        else:
+            users = [user for user in users if user.telegram_id is not None]
 
         messages = []
         for user in users:
             messages.append(
                 BroadcastMessageDto(
                     user_id=user.id,
-                    user_telegram_id=user.telegram_id,
+                    user_telegram_id=None if email else user.telegram_id,
                     status=BroadcastMessageStatus.PENDING,
                 )
             )
@@ -139,7 +217,8 @@ async def _send_broadcast(  # noqa: C901
         start_time = loop.time()
         next_progress_update = start_time
         total_retry_time = 0.0
-        semaphore = asyncio.Semaphore(BATCH_SIZE_20)
+        semaphore = asyncio.Semaphore(_EMAIL_CONCURRENCY if email else BATCH_SIZE_20)
+        referral_base = await sender.referral_base(broadcast.payload)
 
         logger.info(f"Started sending broadcast '{task_id}', total users: {total_users}")
 
@@ -150,26 +229,41 @@ async def _send_broadcast(  # noqa: C901
             status = BroadcastMessageStatus.FAILED
             msg_id = None
             retry_time_for_user = 0.0
+            telegram_id = None if email else user.telegram_id
+            payload = sender.for_recipient(broadcast.payload, user, referral_base)
 
             while True:
                 try:
                     async with semaphore:
-                        tg_message = await notifier.notify_user(user, payload=broadcast.payload)
+                        if email:
+                            await sender.send_email(user, payload, email_subject)
+                            tg_message = None
+                        else:
+                            tg_message = await sender.notifier.notify_user(user, payload=payload)
 
-                    if tg_message:
+                    if email or tg_message:
                         status = BroadcastMessageStatus.SENT
-                        msg_id = tg_message.message_id
+                        msg_id = tg_message.message_id if tg_message else None
                         try:
-                            await broadcast_dao.record_delivery(
-                                broadcast.campaign_id or broadcast.task_id,
-                                cast(int, user.telegram_id),
-                                broadcast_message_id=cast(int, message_ids[user.id]),
-                                message_id=msg_id,
-                            )
+                            campaign_id = broadcast.campaign_id or task_id
+                            if email:
+                                await broadcast_dao.record_recipient_delivery(
+                                    campaign_id,
+                                    broadcast.channel,
+                                    user.id,
+                                    broadcast_message_id=message_ids[user.id],
+                                )
+                            else:
+                                await broadcast_dao.record_delivery(
+                                    campaign_id,
+                                    cast(int, user.telegram_id),
+                                    broadcast_message_id=message_ids[user.id],
+                                    message_id=msg_id,
+                                )
                         except Exception as error:
                             raise BroadcastDeliveryRecordError from error
 
-                    return user.id, user.telegram_id, status, msg_id, retry_time_for_user
+                    return user.id, telegram_id, status, msg_id, retry_time_for_user
 
                 except TelegramRetryAfter as error:
                     wait_time = error.retry_after + BATCH_DELAY
@@ -181,7 +275,7 @@ async def _send_broadcast(  # noqa: C901
                     raise
                 except Exception:
                     logger.exception(f"Failed to send to {user.log}")
-                    return user.id, user.telegram_id, status, msg_id, retry_time_for_user
+                    return user.id, telegram_id, status, msg_id, retry_time_for_user
 
         for i, batch in enumerate(chunked(users, BATCH_SIZE_20), start=1):
             # Check cancellation every batch (a single cheap SELECT) so a cancel request
@@ -287,9 +381,32 @@ async def delete_broadcast_task(
         current = await broadcast_dao.get_by_task_id(broadcast.task_id)
         if current is None or current.status == BroadcastStatus.DELETED:
             return 0, 0, 0
+        if broadcast.status == BroadcastStatus.DRAFT and current.status != BroadcastStatus.DRAFT:
+            return 0, 0, 0
+        if current.channel == BroadcastChannel.CHANNEL:
+            deleted = await _delete_channel_post(current, bot)
+            await _finalize_broadcast_deletion(
+                finish_broadcast, notifier, current, deleted, deleted
+            )
+            return deleted, deleted, 0
+        if current.channel == BroadcastChannel.EMAIL:
+            await _finalize_broadcast_deletion(finish_broadcast, notifier, current, 0, 0)
+            return 0, 0, 0
         return await _delete_broadcast(
             current, bot, bulk_update_broadcast_messages, finish_broadcast, notifier
         )
+
+
+async def _delete_channel_post(broadcast: BroadcastDto, bot: Bot) -> int:
+    if not broadcast.channel_id or not broadcast.channel_message_id:
+        return 0
+    try:
+        if not await bot.delete_message(broadcast.channel_id, broadcast.channel_message_id):
+            raise ValueError("Telegram could not delete the channel message")
+    except TelegramBadRequest as error:
+        if "message to delete not found" not in str(error).lower():
+            raise
+    return 1
 
 
 async def _delete_broadcast(

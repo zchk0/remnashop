@@ -51,6 +51,7 @@ REMNASHOP_PREFIX: Final[str] = "rs_"
 WEB_PREFIX: Final[str] = "web_"
 PAYMENT_PREFIX: Final[str] = "payment_"
 GOTO_PREFIX: Final[str] = "gt_"
+BROADCAST_SECTION_PREFIX: Final[str] = "bc_section_"
 ENCRYPTED_PREFIX: Final[str] = "enc_"
 RAW_BUTTON_TEXT_PREFIX: Final[str] = "__raw_button_text__:"
 

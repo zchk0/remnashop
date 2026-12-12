@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aiogram.enums import ContentType
-from aiogram.types import Chat, Message, ReplyKeyboardRemove
+from aiogram.types import CallbackQuery, Chat, Message, ReplyKeyboardRemove, User
 
 from src.application.common import Notifier, TranslatorRunner
 from src.application.common.dao import PaymentGatewayDao, SettingsDao, SubscriptionDao
@@ -15,7 +15,13 @@ from src.application.use_cases.plan.queries.match import MatchPlan
 from src.application.use_cases.user.commands.reset_bot_menu import ResetBotMenuForUser
 from src.application.use_cases.user.queries.plans import GetAvailablePlans
 from src.core.config import AppConfig
-from src.core.constants import CONFIG_KEY, CONTAINER_KEY, INLINE_QUERY_INVITE, USER_KEY
+from src.core.constants import (
+    BROADCAST_SECTION_PREFIX,
+    CONFIG_KEY,
+    CONTAINER_KEY,
+    INLINE_QUERY_INVITE,
+    USER_KEY,
+)
 from src.core.enums import BannerName, Locale, Role
 from src.infrastructure.di.providers.retort import RetortProvider
 from src.telegram.keyboards import get_broadcast_buttons
@@ -138,6 +144,50 @@ async def test_section_link_starts_eligible_view(section, subscription, state, d
     start.assert_awaited_once()
     assert start.await_args.args == (state,)
     assert start.await_args.kwargs["data"] == data
+
+
+@pytest.mark.parametrize(
+    "trial, unlimited, state, data",
+    [
+        (False, False, Subscription.PLAN, {"plan_id": 17}),
+        (False, True, Subscription.MAIN, None),
+        (True, False, Subscription.PLANS, {"purchase_type": "CHANGE"}),
+    ],
+)
+async def test_broadcast_renew_button_uses_the_section_flow(
+    monkeypatch, trial, unlimited, state, data
+):
+    subscription = SimpleNamespace(is_trial=trial, is_unlimited=unlimited, plan_snapshot=Mock())
+    dependencies = {
+        SubscriptionDao: SimpleNamespace(get_current=AsyncMock(return_value=subscription)),
+        SettingsDao: SimpleNamespace(get=AsyncMock(return_value=SettingsDto())),
+        PaymentGatewayDao: SimpleNamespace(
+            get_active=AsyncMock(return_value=[SimpleNamespace(available_in=lambda _: True)])
+        ),
+        GetAvailablePlans: SimpleNamespace(system=AsyncMock(return_value=[SimpleNamespace(id=17)])),
+        Notifier: Mock(),
+        MatchPlan: SimpleNamespace(system=AsyncMock(return_value=SimpleNamespace(id=17))),
+    }
+    user = TelegramUserDto(id=4, telegram_id=23, name="User")
+    callback = CallbackQuery(
+        id="button",
+        from_user=User(id=23, first_name="User", is_bot=False),
+        chat_instance="chat",
+        data=f"{BROADCAST_SECTION_PREFIX}renew",
+        message=Message(message_id=7, date=datetime.now(UTC), chat=Chat(id=23, type="private")),
+    )
+    manager = SimpleNamespace(start=AsyncMock())
+    dialog_manager = SimpleNamespace(bg=Mock(return_value=manager))
+    container = SimpleNamespace(get=AsyncMock(side_effect=lambda dep, **kw: dependencies[dep]))
+    answer = AsyncMock()
+    monkeypatch.setattr(CallbackQuery, "answer", answer)
+    await sections_router.callback_query.trigger(
+        callback, user=user, dialog_manager=dialog_manager, **{CONTAINER_KEY: container}
+    )
+    answer.assert_awaited_once()
+    dialog_manager.bg.assert_called_once_with(user_id=23, chat_id=23)
+    assert manager.start.await_args.args == (state,)
+    assert manager.start.await_args.kwargs["data"] == data
 
 
 @pytest.mark.parametrize("enabled", [True, False])

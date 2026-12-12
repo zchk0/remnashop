@@ -11,7 +11,7 @@ from src.application.common import BotService, TranslatorRunner
 from src.application.common.dao import BroadcastDao, PlanDao, SettingsDao
 from src.application.dto import PlanDto
 from src.core.constants import DATETIME_VIEW_FORMAT, USER_KEY
-from src.core.enums import BroadcastStatus
+from src.core.enums import BroadcastChannel, BroadcastStatus
 from src.core.utils.time import format_tobevpn_schedule
 from src.infrastructure.database.dao.tobevpn_notification import ToBeVpnNotificationDao
 from src.telegram.keyboards import CLOSE_BUTTON_ID, get_broadcast_buttons
@@ -51,6 +51,7 @@ async def repeat_getter(
     return {
         "broadcast_id": str(task_id) if task_id else "",
         "exclude_delivered": dialog_manager.dialog_data.get("exclude_delivered", True),
+        "is_repeat": dialog_manager.dialog_data.get("is_repeat", False),
     }
 
 
@@ -66,6 +67,8 @@ async def send_getter(
     exclude_registered_older_than_days = dialog_manager.dialog_data.get(
         "exclude_registered_older_than_days"
     )
+    scheduled_at = dialog_manager.dialog_data.get("scheduled_at")
+    channel = BroadcastChannel(dialog_manager.dialog_data.get("channel", "TELEGRAM"))
 
     return {
         "audience_type": audience,
@@ -74,6 +77,15 @@ async def send_getter(
         "excluded_users_count": len(excluded_telegram_ids),
         "registration_exclusion_days": exclude_registered_older_than_days or 0,
         "is_repeat": bool(dialog_manager.dialog_data.get("is_repeat", False)),
+        "is_draft": bool(dialog_manager.dialog_data.get("draft_id")),
+        "channel": channel,
+        "is_email": channel == BroadcastChannel.EMAIL,
+        "is_channel": channel == BroadcastChannel.CHANNEL,
+        "channel_id": str(dialog_manager.dialog_data.get("channel_id") or "—"),
+        "email_subject": html.escape(dialog_manager.dialog_data.get("email_subject") or "—"),
+        "scheduled_at": format_tobevpn_schedule(datetime.fromisoformat(scheduled_at))
+        if scheduled_at
+        else "",
     }
 
 
@@ -84,7 +96,10 @@ async def link_preview_getter(
     payload = dialog_manager.dialog_data.get("payload", {})
     return {
         "link_preview_enabled": payload.get("link_preview_enabled", False),
-        "can_preview_links": not payload.get("media_type"),
+        "can_preview_links": (
+            not payload.get("media_type")
+            and dialog_manager.dialog_data.get("channel") != BroadcastChannel.EMAIL
+        ),
     }
 
 
@@ -140,6 +155,12 @@ async def buttons_getter(
         is_referral_enable=settings.referral.enable,
     )
     selected_by_text = {button["text"]: button["selected"] for button in buttons}
+    payload = dialog_manager.dialog_data.get("payload", {})
+    if not buttons:
+        for row in (payload.get("reply_markup") or {}).get("inline_keyboard", ()):
+            for button in row:
+                selected_by_text[button["text"]] = True
+        selected_by_text[all_buttons[-1].text] = not payload.get("disable_default_markup", False)
     buttons = [
         {
             "id": CLOSE_BUTTON_ID if index == len(all_buttons) - 1 else index,
@@ -188,11 +209,14 @@ async def list_getter(
 ) -> dict[str, Any]:
     entries = [
         (
-            cast(datetime, broadcast.created_at),
+            broadcast.scheduled_at
+            if broadcast.status == BroadcastStatus.SCHEDULED and broadcast.scheduled_at
+            else cast(datetime, broadcast.created_at),
             {
                 "id": str(broadcast.task_id),
                 "label": "btn-broadcast.title",
                 "status": broadcast.status,
+                "is_scheduled": broadcast.status == BroadcastStatus.SCHEDULED,
             },
         )
         for broadcast in await broadcast_dao.get_all(include_messages=False)
@@ -255,6 +279,19 @@ async def view_getter(
         "total_count": broadcast.total_count,
         "success_count": broadcast.success_count,
         "failed_count": broadcast.failed_count,
-        "can_repeat": broadcast.status not in (BroadcastStatus.PROCESSING, BroadcastStatus.DELETED)
-        and bool(broadcast.payload),
+        "channel": broadcast.channel,
+        "is_email": broadcast.channel == BroadcastChannel.EMAIL,
+        "scheduled_at": (
+            format_tobevpn_schedule(broadcast.scheduled_at) if broadcast.scheduled_at else ""
+        ),
+        "can_repeat": broadcast.status in (
+            BroadcastStatus.COMPLETED, BroadcastStatus.CANCELED, BroadcastStatus.ERROR
+        ) and bool(broadcast.payload),
+        "can_copy": broadcast.status != BroadcastStatus.DELETED and bool(broadcast.payload),
+        "can_cancel": broadcast.status in (BroadcastStatus.PROCESSING, BroadcastStatus.SCHEDULED),
+        "can_delete": broadcast.status in (
+            BroadcastStatus.DRAFT, BroadcastStatus.COMPLETED,
+            BroadcastStatus.CANCELED, BroadcastStatus.ERROR,
+        ),
+        "is_draft": broadcast.status == BroadcastStatus.DRAFT,
     }

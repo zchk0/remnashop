@@ -213,6 +213,22 @@ btn-user =
     }
 
 btn-broadcast =
+    .audience = 👥 Аудитория
+    .delivery = 📮 Канал доставки
+    .delivery-telegram = 💬 Личные сообщения Telegram
+    .delivery-channel = 📣 Публикация в Telegram-канале
+    .delivery-email = ✉️ Электронная почта
+    .schedule = 🕒 Время отправки
+    .schedule-confirm = ✅ Запланировать отправку
+    .send-now = Отправить сразу
+    .email-subject = ✏️ Тема письма
+    .copy-draft = 📋 Копировать в черновик
+    .save-draft = 💾 Сохранить черновик
+    .edit-draft = ✏️ Открыть черновик
+    .remove = 🗑 Убрать из списка
+    .section-buy = 🛒 Выбрать тариф
+    .section-devices = 📱 Мои устройства
+    .section-terms = 📄 Документы
     .list = 🗒️ Список всех рассылок
     .all = 👥 Всем
     .plan = 📦 По плану
@@ -266,6 +282,8 @@ btn-broadcast =
     }
 
     .title = { $status ->
+        [DRAFT] 📝 Черновик · { $created_at }
+        [SCHEDULED] 🕒 Запланирована · { $created_at }
     [PROCESSING] ⏳
     [COMPLETED] ✅
     [CANCELED] ⛔

@@ -2,7 +2,14 @@ from typing import Final
 
 from src.application.common import Interactor
 
-from .commands.lifecycle import CancelBroadcast, DeleteBroadcast, FinishBroadcast, StartBroadcast
+from .commands.lifecycle import (
+    CancelBroadcast,
+    DeleteBroadcast,
+    DuplicateBroadcast,
+    FinishBroadcast,
+    SaveBroadcastDraft,
+    StartBroadcast,
+)
 from .commands.messages import (
     BulkUpdateBroadcastMessages,
     InitializeBroadcastMessages,
@@ -19,6 +26,8 @@ BROADCAST_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     GetBroadcastAudienceUsers,
     HasAvailableBroadcastPlans,
     StartBroadcast,
+    SaveBroadcastDraft,
+    DuplicateBroadcast,
     DeleteBroadcast,
     CancelBroadcast,
     InitializeBroadcastMessages,

@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 from fluent_compiler.bundle import FluentBundle
@@ -17,9 +18,13 @@ from sqlalchemy import Column, DateTime, Integer, MetaData, Table, create_engine
 from sqlalchemy.dialects import postgresql
 
 from src.application.dto import BroadcastDto, BroadcastMessageDto, MessagePayloadDto, UserDto
+from src.application.services.broadcast import BroadcastSender
 from src.application.use_cases.broadcast.commands.lifecycle import (
+    CancelBroadcast,
+    DuplicateBroadcast,
     FinishBroadcast,
     FinishBroadcastDto,
+    SaveBroadcastDraft,
     StartBroadcast,
     StartBroadcastDto,
 )
@@ -30,8 +35,13 @@ from src.application.use_cases.broadcast.queries.audience import (
     GetBroadcastAudienceUsers,
     GetBroadcastAudienceUsersDto,
 )
-from src.core.constants import USER_KEY
-from src.core.enums import BroadcastAudience, BroadcastMessageStatus, BroadcastStatus
+from src.core.constants import BROADCAST_SECTION_PREFIX, USER_KEY
+from src.core.enums import (
+    BroadcastAudience,
+    BroadcastChannel,
+    BroadcastMessageStatus,
+    BroadcastStatus,
+)
 from src.core.exceptions import (
     BroadcastAudienceUnavailableError,
     BroadcastRepeatSourceNotFoundError,
@@ -39,8 +49,13 @@ from src.core.exceptions import (
 from src.core.utils.time import datetime_now
 from src.infrastructure.database.dao.broadcast import BroadcastDaoImpl
 from src.infrastructure.database.models import Broadcast, BroadcastDelivery
+from src.infrastructure.database.models.broadcast import BroadcastRecipientDelivery
 from src.infrastructure.di.providers.retort import RetortProvider
-from src.infrastructure.taskiq.tasks.broadcast import delete_broadcast_task, send_broadcast_task
+from src.infrastructure.taskiq.tasks.broadcast import (
+    delete_broadcast_task,
+    dispatch_due_broadcasts_task,
+    send_broadcast_task,
+)
 from src.telegram.routers.dashboard.broadcast.getters import repeat_getter, send_getter
 from src.telegram.routers.dashboard.broadcast.handlers import (
     _refresh_audience_count,
@@ -53,6 +68,7 @@ class _History:
     def __init__(self):
         self.broadcasts = {}
         self.delivered = {}
+        self.recipient_deliveries = {}
         self.locks = {}
         self.transaction_locks = []
         self.next_message_id = 1000
@@ -71,6 +87,58 @@ class _History:
 
     async def get_delivered_telegram_ids(self, campaign_id):
         return list(self.delivered.get(campaign_id, set()))
+
+    async def get_delivered_recipient_ids(self, campaign_id, channel):
+        return list(self.recipient_deliveries.get((campaign_id, channel), set()))
+
+    async def record_recipient_delivery(
+        self, campaign_id, channel, recipient_id, *,
+        broadcast_message_id=None, task_id=None, channel_message_id=None,
+    ):
+        self.recipient_deliveries.setdefault((campaign_id, channel), set()).add(recipient_id)
+        if broadcast_message_id is not None:
+            for broadcast in self.broadcasts.values():
+                for message in broadcast.messages:
+                    if message.id == broadcast_message_id:
+                        message.status = BroadcastMessageStatus.SENT
+        if task_id is not None:
+            self.broadcasts[task_id].channel_message_id = channel_message_id
+            self.broadcasts[task_id].success_count = 1
+
+    async def update_draft(self, broadcast):
+        old = self.broadcasts.get(broadcast.task_id)
+        if old is None or old.status != BroadcastStatus.DRAFT:
+            return False
+        self.broadcasts[broadcast.task_id] = broadcast
+        return True
+
+    async def get_due(self, now):
+        return [
+            broadcast for broadcast in self.broadcasts.values()
+            if broadcast.scheduled_at is not None
+            and (
+                (broadcast.status == BroadcastStatus.SCHEDULED and broadcast.scheduled_at <= now)
+                or (
+                    broadcast.status == BroadcastStatus.PROCESSING
+                    and (broadcast.updated_at or broadcast.scheduled_at)
+                    <= now - timedelta(minutes=5)
+                )
+            )
+        ]
+
+    async def activate_scheduled(self, task_id, now):
+        broadcast = self.broadcasts[task_id]
+        if broadcast.status != BroadcastStatus.SCHEDULED or broadcast.scheduled_at > now:
+            return False
+        broadcast.status = BroadcastStatus.PROCESSING
+        return True
+
+    async def cancel_pending(self, task_id):
+        broadcast = self.broadcasts[task_id]
+        if broadcast.status not in (BroadcastStatus.PROCESSING, BroadcastStatus.SCHEDULED):
+            return False
+        broadcast.status = BroadcastStatus.CANCELED
+        return True
 
     async def record_delivery(
         self, campaign_id, telegram_id, *, broadcast_message_id=None, message_id=None
@@ -100,6 +168,8 @@ class _History:
     async def recount_progress(self, task_id):
         broadcast = self.broadcasts[task_id]
         self.progress_updates.append(task_id)
+        if broadcast.channel == BroadcastChannel.CHANNEL:
+            return
         broadcast.success_count = sum(
             m.status == BroadcastMessageStatus.SENT for m in broadcast.messages
         )
@@ -150,14 +220,20 @@ def _flow(monkeypatch):  # noqa: C901
     failed = {103}
     sent = []
 
-    async def recipients(excluded, days=None):
-        return [u for u in users if u.telegram_id not in excluded]
+    async def recipients(excluded, days=None, *, verified_email=False):
+        return [
+            user for user in users
+            if user.telegram_id not in excluded
+            and (not verified_email or (user.is_email_verified and user.email))
+        ]
 
     async def count(excluded, days=None):
         return len(await recipients(excluded, days))
 
     user_dao = SimpleNamespace(get_active_non_blocked=recipients, count_active_non_blocked=count)
-    settings = SimpleNamespace()
+    settings = SimpleNamespace(
+        get=AsyncMock(return_value=SimpleNamespace(referral=SimpleNamespace(enable=True)))
+    )
     count_audience = GetBroadcastAudienceCount(user_dao, SimpleNamespace(), history, settings)
     get_users = GetBroadcastAudienceUsers(user_dao, history, settings)
     dispatcher = SimpleNamespace(start=AsyncMock())
@@ -184,6 +260,18 @@ def _flow(monkeypatch):  # noqa: C901
         sent.append(user.telegram_id)
         return SimpleNamespace(message_id=user.telegram_id)
 
+    sender = BroadcastSender(
+        SimpleNamespace(
+            notify_user=notify,
+            notify_channel=AsyncMock(return_value=SimpleNamespace(message_id=55)),
+        ),
+        SimpleNamespace(
+            get_referral_url=AsyncMock(return_value="https://t.me/test_bot?start=ref"),
+            get_start_url=AsyncMock(side_effect=lambda section: f"https://t.me/test_bot?start={section}"),
+        ),
+        settings,
+        SimpleNamespace(is_enabled=True, send=AsyncMock()),
+    )
     monkeypatch.setattr("src.infrastructure.taskiq.tasks.broadcast.BATCH_DELAY", 0)
     worker = send_broadcast_task.original_func.__dishka_orig_func__
 
@@ -203,7 +291,8 @@ def _flow(monkeypatch):  # noqa: C901
             SimpleNamespace(system=initialize),
             SimpleNamespace(system=update_messages) if update_messages else update,
             finish,
-            SimpleNamespace(notify_user=notify),
+            sender,
+            _Uow(history),
         )
 
     return SimpleNamespace(
@@ -216,6 +305,7 @@ def _flow(monkeypatch):  # noqa: C901
         dispatcher=dispatcher,
         count=count_audience,
         get_users=get_users,
+        sender=sender,
     )
 
 
@@ -316,6 +406,167 @@ async def test_duplicate_worker_delivery_and_canceled_task_do_not_resend(monkeyp
     broadcast.status = BroadcastStatus.CANCELED
     await flow.send(broadcast)
     assert len(flow.sent) == 3
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+async def test_copied_draft_schedules_with_saved_audience(monkeypatch, cancel):
+    flow = _flow(monkeypatch)
+    flow.failed.clear()
+    now = datetime_now()
+    source = _completed_broadcast(uuid4())
+    source.excluded_telegram_ids = [102]
+    source.exclude_registered_older_than_days = 7
+    await flow.history.create(source)
+    await flow.history.record_delivery(source.campaign_id, 101)
+
+    uow = _Uow(flow.history)
+    draft_id = await DuplicateBroadcast(uow, flow.history).system(source.task_id)
+    draft = flow.history.broadcasts[draft_id]
+    assert draft.status == BroadcastStatus.DRAFT
+    assert draft.campaign_id == draft_id != source.campaign_id
+    assert draft.total_count == draft.success_count == 0
+    data = StartBroadcastDto(
+        audience=draft.audience,
+        payload=draft.payload,
+        excluded_telegram_ids=draft.excluded_telegram_ids,
+        exclude_registered_older_than_days=draft.exclude_registered_older_than_days,
+        draft_id=draft_id,
+        scheduled_at=now + timedelta(minutes=5),
+    )
+    assert await SaveBroadcastDraft(uow, flow.history).system(data) == draft_id
+    assert await flow.start.system(data) == draft_id
+    broadcast = flow.history.broadcasts[draft_id]
+    assert broadcast.status == BroadcastStatus.SCHEDULED
+    flow.dispatcher.start.assert_not_awaited()
+
+    tick = dispatch_due_broadcasts_task.original_func.__dishka_orig_func__
+    monkeypatch.setattr("src.infrastructure.taskiq.tasks.broadcast.datetime_now", lambda: now)
+    await tick(flow.history, flow.dispatcher)
+    flow.dispatcher.start.assert_not_awaited()
+
+    monkeypatch.setattr(
+        "src.infrastructure.taskiq.tasks.broadcast.datetime_now",
+        lambda: now + timedelta(minutes=6),
+    )
+    await tick(flow.history, flow.dispatcher)
+    flow.dispatcher.start.assert_awaited_once_with(broadcast, None, [102], 7)
+    if cancel:
+        await CancelBroadcast(uow, flow.history).system(draft_id)
+
+    await flow.send(broadcast, excluded_telegram_ids=[102], exclude_registered_older_than_days=7)
+    await flow.send(broadcast, excluded_telegram_ids=[102], exclude_registered_older_than_days=7)
+    assert flow.sent == ([] if cancel else [101, 103])
+    assert broadcast.status == (BroadcastStatus.CANCELED if cancel else BroadcastStatus.COMPLETED)
+
+
+async def test_email_uses_verified_audience_and_personal_link(monkeypatch):
+    flow = _flow(monkeypatch)
+    flow.users.extend(
+        (
+            UserDto(
+                id=501, name="Web", email="verified@example.test",
+                is_email_verified=True, referral_code="own-code",
+            ),
+            UserDto(id=502, name="Unverified", email="unverified@example.test"),
+        )
+    )
+    flow.users[0].email = "excluded@example.test"
+    flow.users[0].is_email_verified = True
+    task_id = await flow.start.system(
+        StartBroadcastDto(
+            audience=BroadcastAudience.ALL,
+            payload=MessagePayloadDto(
+                i18n_key="raw-message", i18n_kwargs={"content": "<b>Invite</b> { $referral_link }"}
+            ),
+            excluded_telegram_ids=[101],
+            channel=BroadcastChannel.EMAIL,
+            email_subject="Invite",
+        )
+    )
+    broadcast = flow.history.broadcasts[task_id]
+    assert broadcast.total_count == 1
+    await flow.send(broadcast, excluded_telegram_ids=[101])
+    flow.sender.email_sender.send.assert_awaited_once_with(
+        to="verified@example.test",
+        subject="Invite",
+        body="Invite https://t.me/test_bot?start=ref_own-code",
+    )
+    assert flow.sent == []
+    assert broadcast.success_count == 1
+    assert await flow.history.get_delivered_recipient_ids(task_id, BroadcastChannel.EMAIL) == [501]
+    assert await flow.history.get_delivered_telegram_ids(task_id) == []
+    with pytest.raises(BroadcastAudienceUnavailableError):
+        await flow.start.system(
+            StartBroadcastDto(
+                audience=BroadcastAudience.ALL,
+                payload=broadcast.payload,
+                channel=BroadcastChannel.EMAIL,
+                email_subject=broadcast.email_subject,
+                excluded_telegram_ids=[101],
+                source_task_id=task_id,
+            )
+        )
+
+
+async def test_failed_immediate_enqueue_can_be_recovered_by_scheduler(monkeypatch):
+    flow = _flow(monkeypatch)
+    flow.dispatcher.start.side_effect = RuntimeError("Broker unavailable")
+    task_id = await flow.start.system(
+        StartBroadcastDto(
+            audience=BroadcastAudience.ALL,
+            payload=MessagePayloadDto(i18n_key="raw-message", i18n_kwargs={"content": "Hello"}),
+            excluded_telegram_ids=[103],
+        )
+    )
+    broadcast = flow.history.broadcasts[task_id]
+    assert broadcast.status == BroadcastStatus.PROCESSING
+    flow.dispatcher.start.reset_mock(side_effect=True)
+    monkeypatch.setattr(
+        "src.infrastructure.taskiq.tasks.broadcast.datetime_now",
+        lambda: broadcast.scheduled_at + timedelta(minutes=6),
+    )
+    tick = dispatch_due_broadcasts_task.original_func.__dishka_orig_func__
+    await tick(flow.history, flow.dispatcher)
+    flow.dispatcher.start.assert_awaited_once_with(broadcast, None, [103], None)
+
+
+async def test_channel_posts_once_and_converts_section_buttons(monkeypatch):
+    flow = _flow(monkeypatch)
+    chat_id = -10012345
+    task_id = await flow.start.system(
+        StartBroadcastDto(
+            audience=BroadcastAudience.TRIAL,
+            payload=MessagePayloadDto(
+                i18n_key="raw-message",
+                i18n_kwargs={"content": 'News <a href="{$referral_link}">Invite</a>'},
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [InlineKeyboardButton(
+                            text="Renew", callback_data=f"{BROADCAST_SECTION_PREFIX}renew"
+                        )],
+                        [InlineKeyboardButton(text="Site", url="https://shop.example.test")],
+                        [InlineKeyboardButton(text="Close", callback_data="Notification:CLOSE")],
+                    ]
+                ),
+                disable_default_markup=False,
+            ),
+            channel=BroadcastChannel.CHANNEL,
+            channel_id=chat_id,
+        )
+    )
+    broadcast = flow.history.broadcasts[task_id]
+    await flow.send(broadcast)
+    await flow.send(broadcast)
+    flow.sender.notifier.notify_channel.assert_awaited_once()
+    target, payload = flow.sender.notifier.notify_channel.await_args.args
+    assert target == chat_id
+    assert payload.i18n_kwargs["content"] == "News Invite"
+    assert [
+        button.url for row in payload.reply_markup.inline_keyboard for button in row
+    ] == ["https://t.me/test_bot?start=renew", "https://shop.example.test"]
+    assert broadcast.channel_message_id == 55
+    assert broadcast.success_count == 1
+    assert flow.sent == []
 
 
 async def test_manual_exclusions_are_combined_with_all_successful_receipts(monkeypatch):
@@ -421,7 +672,7 @@ async def test_cleanup_locks_campaign_before_deleting_old_runs_and_clearing_rece
     stmt = dao.session.execute.call_args_list[0].args[0]
     sql = str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
     assert "DELETE FROM broadcasts" in sql
-    assert "broadcasts.status != 'PROCESSING'" in sql
+    assert "broadcasts.status NOT IN ('DRAFT', 'SCHEDULED', 'PROCESSING')" in sql
     assert "broadcasts.campaign_id =" in sql
     cleanup_stmt = dao.session.execute.call_args_list[1].args[0]
     cleanup_sql = str(
@@ -759,8 +1010,10 @@ def cleanup_database():
         Column("status", Broadcast.__table__.c.status.type, nullable=False),
         Column("created_at", DateTime(timezone=True), nullable=False),
         Column("updated_at", DateTime(timezone=True)),
+        Column("scheduled_at", DateTime(timezone=True)),
     )
     deliveries = BroadcastDelivery.__table__.to_metadata(metadata)
+    BroadcastRecipientDelivery.__table__.to_metadata(metadata)
     metadata.create_all(engine)
     with engine.begin() as connection:
         # The model's onupdate uses PostgreSQL timezone('UTC', now()).
@@ -853,6 +1106,29 @@ async def test_sql_expiry_keeps_chain_until_last_repeat_expires(cleanup_database
     assert set(db.connection.execute(select(db.deliveries.c.campaign_id)).scalars()) == {
         processing_id
     }
+
+
+async def test_sql_expiry_keeps_drafts_scheduled_and_recently_sent_runs(cleanup_database):
+    db = cleanup_database
+    now = datetime_now()
+    old = now - timedelta(days=20)
+    db.connection.execute(
+        db.broadcasts.insert(),
+        [
+            {
+                "id": run_id, "campaign_id": uuid4(), "status": status, "created_at": old,
+                "scheduled_at": scheduled_at,
+            }
+            for run_id, status, scheduled_at in (
+                (1, BroadcastStatus.DRAFT, None),
+                (2, BroadcastStatus.SCHEDULED, now + timedelta(days=1)),
+                (3, BroadcastStatus.COMPLETED, now - timedelta(days=1)),
+                (4, BroadcastStatus.COMPLETED, old),
+            )
+        ],
+    )
+    assert await db.dao.delete_old() == 1
+    assert set(db.connection.execute(select(db.broadcasts.c.id)).scalars()) == {1, 2, 3}
 
 
 @pytest.mark.parametrize("status", [BroadcastStatus.DELETED, BroadcastStatus.COMPLETED])

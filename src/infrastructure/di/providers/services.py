@@ -25,6 +25,7 @@ from src.application.services import (
     PricingService,
     RemnaWebhookService,
 )
+from src.application.services.broadcast import BroadcastSender
 from src.application.services.traffic_ranking import LifetimeTrafficRanking
 from src.application.services.yearly_rewards import YearlyRewardService
 from src.application.use_cases.access.queries.requirements import ChannelRefusals
@@ -70,6 +71,7 @@ class ServicesProvider(Provider):
     cryptographer = provide(source=CryptographerImpl, provides=Cryptographer)
     password_hasher = provide(source=PasswordHasherImpl, provides=PasswordHasher)
     email_sender = provide(source=SmtpEmailSender, provides=EmailSender)
+    broadcast_sender = provide(BroadcastSender, scope=Scope.REQUEST)
     http_client = provide(source=AiohttpClient, provides=HttpClient)
     redirect = provide(source=RedirectImpl, provides=Redirect)
     pricing = provide(source=PricingService)

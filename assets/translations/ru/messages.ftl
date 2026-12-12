@@ -519,10 +519,24 @@ msg-broadcast-send = <b>📢 Отправить рассылку ({ audience-typ
     *[0] { empty }
     }
 
+msg-broadcast-audience = <b>👥 Выберите аудиторию рассылки</b>
+msg-broadcast-delivery-select = <b>📮 Выберите канал доставки</b>
+msg-broadcast-channel-post = <b>📣 Публикация в канале</b> <code>{ $channel_id }</code>
+msg-broadcast-delivery = <b>Доставка</b> · { broadcast-channel }
+msg-broadcast-time = <b>Время отправки</b> · { $scheduled_at }
+msg-broadcast-schedule =
+    <b>🕒 Время отправки</b>
+
+    Введите дату и время в формате <code>ДД.ММ.ГГГГ ЧЧ:ММ</code>. По умолчанию используется UTC+7. Можно добавить смещение, например <code>+0300</code>.
+msg-broadcast-subject = <b>Тема письма</b> · { $email_subject }
+msg-broadcast-subject-input = Введите тему письма длиной до 160 символов.
+
 msg-broadcast-content =
     <b>✉️ Содержимое рассылки</b>
 
     Отправьте сообщение (поддерживается HTML). Можно прикрепить фото, видео или файл. Лимит: до 4096 символов без медиа, до 1024 символов с медиа.
+
+    <code>&#123;$referral_link&#125;</code> подставляет ссылку получателя. В email отправляются текст и ссылки.
 
 msg-broadcast-buttons = <b>✳️ Кнопки рассылки</b>
 

@@ -143,6 +143,12 @@ ntf-subscription =
     .payment-creation-failed = ❌ <i>Ошибка при создании платежа. Попробуйте позже.</i>
 
 ntf-broadcast =
+    .draft-saved = ✅ Черновик сохранён.
+    .channel-unconfigured = Укажите Telegram-канал в настройках требований.
+    .email-unconfigured = Настройте SMTP, чтобы отправлять рассылки по email.
+    .invalid-schedule = Введите будущую дату и время в указанном формате.
+    .invalid-email-subject = Укажите тему письма одной строкой до 160 символов.
+    .email-incomplete = Добавьте тему письма и текст рассылки.
     .text-too-long = ❌ Превышено максимальное кол-во символов ({ $max_limit }).
     .list-empty = ❌ <i>Список рассылок пуст.</i>
     .plans-unavailable = ❌ <i>Нет доступных планов.</i>

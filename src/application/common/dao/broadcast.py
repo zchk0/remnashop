@@ -1,14 +1,23 @@
 from contextlib import AbstractAsyncContextManager
+from datetime import datetime
 from typing import Optional, Protocol, runtime_checkable
 from uuid import UUID
 
 from src.application.dto import BroadcastDto, BroadcastMessageDto
-from src.core.enums import BroadcastStatus
+from src.core.enums import BroadcastChannel, BroadcastStatus
 
 
 @runtime_checkable
 class BroadcastDao(Protocol):
     async def create(self, broadcast: BroadcastDto) -> BroadcastDto: ...
+
+    async def update_draft(self, broadcast: BroadcastDto) -> bool: ...
+
+    async def get_due(self, now: datetime) -> list[BroadcastDto]: ...
+
+    async def activate_scheduled(self, task_id: UUID, now: datetime) -> bool: ...
+
+    async def cancel_pending(self, task_id: UUID) -> bool: ...
 
     async def get_by_task_id(
         self, task_id: UUID, *, include_messages: bool = True
@@ -20,6 +29,10 @@ class BroadcastDao(Protocol):
 
     async def get_delivered_telegram_ids(self, campaign_id: UUID) -> list[int]: ...
 
+    async def get_delivered_recipient_ids(
+        self, campaign_id: UUID, channel: BroadcastChannel
+    ) -> list[int]: ...
+
     async def record_delivery(
         self,
         campaign_id: UUID,
@@ -27,6 +40,17 @@ class BroadcastDao(Protocol):
         *,
         broadcast_message_id: Optional[int] = None,
         message_id: Optional[int] = None,
+    ) -> None: ...
+
+    async def record_recipient_delivery(
+        self,
+        campaign_id: UUID,
+        channel: BroadcastChannel,
+        recipient_id: int,
+        *,
+        broadcast_message_id: int | None = None,
+        task_id: UUID | None = None,
+        channel_message_id: int | None = None,
     ) -> None: ...
 
     def lock_campaign(self, campaign_id: UUID) -> AbstractAsyncContextManager[None]: ...

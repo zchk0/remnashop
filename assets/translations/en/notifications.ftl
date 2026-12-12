@@ -143,6 +143,12 @@ ntf-subscription =
     .payment-creation-failed = ❌ <i>Could not create the payment. Try again later.</i>
 
 ntf-broadcast =
+    .draft-saved = ✅ Draft saved.
+    .channel-unconfigured = Configure a Telegram channel in the bot requirements.
+    .email-unconfigured = Configure SMTP to send email broadcasts.
+    .invalid-schedule = Enter a future date and time in the specified format.
+    .invalid-email-subject = Enter an email subject on one line, up to 160 characters.
+    .email-incomplete = Add an email subject and message text.
     .text-too-long = ❌ Maximum character count exceeded ({ $max_limit }).
     .list-empty = ❌ <i>The broadcast list is empty.</i>
     .plans-unavailable = ❌ <i>No plans available.</i>
