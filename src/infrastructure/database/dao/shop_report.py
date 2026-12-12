@@ -88,7 +88,11 @@ async def report_data(
 
     active = await session.execute(
         select(Subscription.is_trial, Subscription.user_remna_id, Subscription.panel_user_id)
-        .join(User, User.current_subscription_id == Subscription.id)
+        .join(User, User.id == Subscription.user_id)
+        .where(
+            (User.current_subscription_id == Subscription.id)
+            | Subscription.plan_snapshot["additional"].as_boolean().is_(True)
+        )
         .where(
             Subscription.status == SubscriptionStatus.ACTIVE,
             Subscription.expire_at > now,

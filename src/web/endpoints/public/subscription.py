@@ -643,11 +643,15 @@ async def extend_subscription(
     if not current_subscription:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
 
-    available_plans = await get_available_plans.system(user)
-    matched_plan = await match_plan.system(
-        MatchPlanDto(plan_snapshot=current_subscription.plan_snapshot, plans=available_plans)
+    candidate = await get_available_plans.renewal(current_subscription.plan_snapshot.id)
+    matched_plan = (
+        await match_plan.system(
+            MatchPlanDto(plan_snapshot=current_subscription.plan_snapshot, plans=[candidate])
+        )
+        if candidate
+        else None
     )
-    if not matched_plan:
+    if not matched_plan or current_subscription.is_trial or current_subscription.is_unlimited:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Matching plan for renewal is not available",
@@ -725,13 +729,21 @@ async def get_subscription_offers(
     current_subscription = await subscription_dao.get_current(user.id)
 
     matched_plan: Optional[PlanDto] = None
-    if current_subscription:
+    if (
+        current_subscription
+        and not current_subscription.is_trial
+        and not current_subscription.is_unlimited
+    ):
+        candidate = await get_available_plans.renewal(current_subscription.plan_snapshot.id)
         matched_plan = await match_plan.system(
             MatchPlanDto(
                 plan_snapshot=current_subscription.plan_snapshot,
-                plans=available_plans,
+                plans=[candidate] if candidate else [],
             )
         )
+
+    if matched_plan and all(plan.id != matched_plan.id for plan in available_plans):
+        available_plans = [*available_plans, matched_plan]
 
     plan_offers: list[PlanOfferResponse] = []
     for plan in available_plans:

@@ -1,6 +1,7 @@
 import asyncio
 from dataclasses import fields, is_dataclass
 from datetime import datetime, timedelta
+from hashlib import sha256
 from typing import Any, Optional, Union, cast
 from uuid import UUID
 
@@ -511,7 +512,9 @@ class RemnawaveImpl(Remnawave):
 
         if plan:
             return CreateUserRequestDto(
-                username=user.remna_name,
+                username=f"rs_{sha256(plan.panel_key.encode()).hexdigest()[:16]}"
+                if plan.additional and plan.panel_key
+                else user.remna_name,
                 telegram_id=user.telegram_id,
                 expire_at=days_to_datetime(plan.duration),
                 traffic_limit_strategy=plan.traffic_limit_strategy,

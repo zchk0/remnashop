@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.application.common import Remnawave
 from src.application.common.dao import SettingsDao
 from src.application.dto import MessagePayloadDto
+from src.application.services.trial_captcha import SURGE_KEY
 from src.core.constants import TIME_1H, TTL_7D
 from src.core.enums import SystemNotificationType
 from src.core.utils.panel_identity import PanelUserRef
@@ -21,7 +22,6 @@ from src.infrastructure.services.notification import NotificationService
 from src.infrastructure.taskiq.broker import broker
 
 _STATE = "remnashop:service_alerts"
-SURGE_KEY = "remnashop:captcha_surge"
 
 
 def report_window(now: datetime, zone: tzinfo, hour: int) -> tuple[datetime, datetime] | None:

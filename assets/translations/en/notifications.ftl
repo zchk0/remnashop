@@ -265,3 +265,11 @@ ntf-menu-emoji-unavailable = The pack is unavailable. Send one premium emoji or 
 
 ntf-device-unavailable = This device is no longer available.
 ntf-device-name-invalid = The name must have no more than 32 characters.
+
+
+ntf-trial-captcha =
+    .wrong = Incorrect. Please try again.
+    .stale = This challenge has expired. Use the new picture.
+    .cooldown = No attempts left. Try again in an hour.
+    .unavailable = Verification is temporarily unavailable. Try again later.
+ntf-subscription-limit = Subscription limit reached. Pending orders also count.

@@ -72,6 +72,8 @@ async def on_autopay_checkout(
     settings_dao: FromDishka[SettingsDao],
     i18n: FromDishka[TranslatorRunner],
 ) -> None:
+    if dialog_manager.dialog_data.get("additional"):
+        return
     user = dialog_manager.middleware_data[USER_KEY]
     try:
         await _prepare(

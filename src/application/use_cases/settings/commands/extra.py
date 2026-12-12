@@ -102,3 +102,24 @@ class UpdateResetCooldown(Interactor[UpdateResetCooldownDto, Optional[SettingsDt
 
         logger.info(f"{actor.log} Set {data.feature}.cooldown_hours: {hours}")
         return updated
+
+
+class CycleSubscriptionSetting(Interactor[str, None]):
+    required_permission = Permission.SETTINGS_EXTRA
+
+    def __init__(self, uow: UnitOfWork, settings_dao: SettingsDao) -> None:
+        self.uow = uow
+        self.settings_dao = settings_dao
+
+    async def _execute(self, actor: UserDto, data: str) -> None:
+        async with self.uow:
+            settings = await self.settings_dao.get_fresh(for_update=True)
+            if data == "trial_captcha":
+                modes = {"off": "always", "always": "surge", "surge": "off"}
+                settings.extra.trial_captcha_mode = modes[settings.extra.trial_captcha_mode]
+            elif data == "subscription_limit":
+                settings.extra.max_subscriptions = settings.extra.max_subscriptions % 10 + 1
+            else:
+                raise ValueError("Invalid subscription setting")
+            await self.settings_dao.update(settings)
+            await self.uow.commit()

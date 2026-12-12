@@ -60,6 +60,14 @@ class RedirectImpl(Redirect):
         )
         logger.info(f"User '{telegram_id}' redirected to success trial")
 
+    async def to_connections(self, telegram_id: int) -> None:
+        manager = self.bg_manager_factory.bg(bot=self.bot, user_id=telegram_id, chat_id=telegram_id)
+        await manager.start(
+            state=Subscription.CONNECTIONS,
+            mode=StartMode.RESET_STACK,
+            show_mode=ShowMode.DELETE_AND_SEND,
+        )
+
     async def to_success_payment(self, telegram_id: int, purchase_type: PurchaseType) -> None:
         bg_manager = self.bg_manager_factory.bg(
             bot=self.bot,

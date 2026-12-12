@@ -37,6 +37,7 @@ class Plan(BaseSql, TimestampMixin):
     order_index: Mapped[int] = mapped_column(index=True)
     is_active: Mapped[bool]
     is_trial: Mapped[bool]
+    renewal_enabled: Mapped[bool | None]
     show_duration_discount: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     durations: Mapped[list["PlanDuration"]] = relationship(

@@ -56,6 +56,11 @@ class GetAvailablePlans(Interactor[UserDto, list[PlanDto]]):
         )
         return filtered_plans
 
+    async def renewal(self, plan_id: int) -> PlanDto | None:
+        # A renewal never adds a hidden plan to the public catalog.
+        plan = await self.plan_dao.get_by_id(plan_id)
+        return plan if plan and plan.renewable and plan.durations else None
+
 
 class GetAvailableTrial(Interactor[UserDto, Optional[PlanDto]]):
     required_permission = None
@@ -91,6 +96,8 @@ class GetAvailableTrial(Interactor[UserDto, Optional[PlanDto]]):
         eligible_plans: list[tuple[int, PlanDto]] = []
 
         for plan in active_trials:
+            if not plan.durations:
+                continue
             is_eligible = False
 
             match plan.availability:

@@ -90,7 +90,7 @@ class RemnaWebhookService:
 
         user = await self.user_dao.get_by_remna_uuid(remote_user_ref(remna_user))
         if not user:
-            logger.warning(f"Local user not found for remna_uuid '{remna_user.uuid}'")
+            await self._handle_noncurrent_event(event, remna_user)
             return
 
         current_subscription = await self.subscription_dao.get_current(user.id)
@@ -158,6 +158,16 @@ class RemnaWebhookService:
             )
         else:
             logger.warning(f"Unhandled user event '{event}' for '{remna_user.telegram_id}'")
+
+    async def _handle_noncurrent_event(self, event: str, remna_user: RemnaUserDto) -> None:
+        extra = await self.subscription_dao.get_by_remna_id(remote_user_ref(remna_user))
+        if not extra or not extra.plan_snapshot.additional:
+            logger.warning(f"Local user not found for remna_uuid '{remna_user.uuid}'")
+            return
+        if event == RemnaUserEvent.DELETED:
+            await self._process_delete_subscription(remna_user)
+        else:
+            await self.sync_user.system(SyncRemnaUserDto(remna_user=remna_user, creating=False))
 
     async def handle_device_event(
         self, event: str, remna_user: RemnaUserDto, device: HwidUserDeviceDto | HwidDevice

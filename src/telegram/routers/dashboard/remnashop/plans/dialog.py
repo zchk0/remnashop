@@ -66,6 +66,7 @@ from .handlers import (
     on_plan_move,
     on_plan_select,
     on_price_input,
+    on_renewal_toggle,
     on_squads,
     on_strategy_select,
     on_tag_input,
@@ -199,6 +200,14 @@ configurator = Window(
             text=I18nFormat("btn-plans.active-toggle", is_active=F["is_active"]),
             id="active_toggle",
             on_click=on_active_toggle,
+        ),
+    ),
+    Row(
+        Button(
+            text=I18nFormat("btn-plan-renewal"),
+            id="renewal_toggle",
+            on_click=on_renewal_toggle,
+            when=~F["is_trial"],
         ),
     ),
     Row(

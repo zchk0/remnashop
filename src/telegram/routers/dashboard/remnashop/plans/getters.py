@@ -124,6 +124,9 @@ async def configurator_getter(
     }
 
     data: dict = retort.dump(plan)
+    data["renewal_mode"] = (
+        "auto" if plan.renewal_enabled is None else ("on" if plan.renewal_enabled else "off")
+    )
     data.update(helpers)
     return data
 

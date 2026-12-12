@@ -736,3 +736,21 @@ btn-sync-import-users = Sync and import missing users
 btn-sync-existing-users = Sync existing users
 
 btn-report-schedule = 🕒 { $shop_timezone } · { $report_hour }:05
+
+
+btn-trial-captcha =
+    { $trial_captcha_mode ->
+        [always] 🧩 Trial CAPTCHA · Always
+        [surge] 🧩 Trial CAPTCHA · During a surge
+       *[off] 🧩 Trial CAPTCHA · Off
+    }
+btn-subscription-limit = 📦 Subscription limit · { $max_subscriptions }
+btn-plan-renewal =
+    { $renewal_mode ->
+        [on] 🔄 Renewals · Allowed
+        [off] 🔄 Renewals · Disabled
+       *[auto] 🔄 Renewals · While on sale
+    }
+btn-additional = ➕ Buy another subscription
+btn-connections = 🚀 Choose a subscription to connect
+btn-renew-extra = 🔄 Renew { $title }

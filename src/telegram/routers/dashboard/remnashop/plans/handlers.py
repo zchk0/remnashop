@@ -828,3 +828,15 @@ async def on_plan_confirm(
         i18n_key = error_map.get(type(e), "ntf-error.unknown")
 
         await notifier.notify_user(user, i18n_key=i18n_key)
+
+
+@inject
+async def on_renewal_toggle(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    retort: FromDishka[Retort],
+) -> None:
+    plan = retort.load(dialog_manager.dialog_data[PlanDto.__name__], PlanDto)
+    plan.renewal_enabled = {None: True, True: False, False: None}[plan.renewal_enabled]
+    dialog_manager.dialog_data[PlanDto.__name__] = retort.dump(plan)

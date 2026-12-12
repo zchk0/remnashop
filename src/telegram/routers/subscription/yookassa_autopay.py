@@ -34,6 +34,8 @@ async def on_yookassa_autopay_consent(
     autopay: FromDishka[YooKassaAutopayService],
     notifier: FromDishka[Notifier],
 ) -> None:
+    if manager.dialog_data.get("additional"):
+        return
     user: TelegramUserDto = manager.middleware_data[USER_KEY]
     gateway_type = PaymentGatewayType.YOOKASSA
     gateway = await gateway_dao.get_by_type(gateway_type)

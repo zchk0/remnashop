@@ -2107,3 +2107,15 @@ msg-report-schedule =
     Shop time zone is { $shop_timezone }. Yesterday’s report is sent at { $report_hour }:05 local time.
 
     Enter the time zone and the hour from 0 to 23, e.g. <code>Asia/Novosibirsk 9</code>. The time zone also sets calendar boundaries for shop statistics.
+
+
+msg-trial-captcha = Select the largest emoji in the picture. Attempts left — { $attempts }.
+msg-trial-captcha-cooldown = No attempts left. Try again an hour after your last mistake.
+msg-trial-captcha-unavailable = Verification is temporarily unavailable. Try again later.
+msg-additional = You already have a subscription. Buying another gives you a separate link and keeps the original expiry date.
+msg-offer-renew = Want to keep your link and extend your subscription? Choose Renew.
+msg-connections = Choose a subscription to connect. ⭐ marks your primary ToBeVPN subscription.
+msg-no-connections = No active links available.
+msg-free-order = Free
+msg-renew-extra = You are renewing additional subscription #{ $renewal_id }. Your primary subscription will stay unchanged.
+msg-limit-reached = You have reached the subscription limit for this account.

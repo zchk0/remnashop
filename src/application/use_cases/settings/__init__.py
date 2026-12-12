@@ -12,6 +12,7 @@ from .commands.backup import (
 from .commands.currency import UpdateDefaultCurrency
 from .commands.defaults import CreateDefaultSettings
 from .commands.extra import (
+    CycleSubscriptionSetting,
     ToggleMiniAppReserve,
     ToggleResetFeature,
     ToggleTrialChannelGuard,
@@ -64,6 +65,7 @@ SETTINGS_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     UpdateBackupMaxFiles,
     ToggleResetFeature,
     ToggleTrialChannelGuard,
+    CycleSubscriptionSetting,
     ToggleMiniAppReserve,
     UpdateResetCooldown,
 )

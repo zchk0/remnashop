@@ -29,6 +29,9 @@ class PlanSnapshotDto:
     external_squad: Optional[UUID] = None
 
     is_trial: bool = False
+    additional: bool = False
+    renewal_id: int | None = None
+    panel_key: str | None = None
 
     @classmethod
     def from_plan(cls, plan: "PlanDto", duration: int) -> Self:
@@ -85,8 +88,14 @@ class PlanDto(BaseDto, TrackableMixin, TimestampMixin):
     is_active: bool = False
     is_trial: bool = False
     show_duration_discount: bool = False
-
+    renewal_enabled: bool | None = None
     durations: list["PlanDurationDto"] = field(default_factory=list)
+
+    @property
+    def renewable(self) -> bool:
+        return not self.is_trial and (
+            self.is_active if self.renewal_enabled is None else self.renewal_enabled
+        )
 
     @property
     def is_unlimited_traffic(self) -> bool:
@@ -105,6 +114,10 @@ class PlanDurationDto(BaseDto, TrackableMixin):
     days: int
     order_index: int = 0
     prices: list["PlanPriceDto"] = field(default_factory=list)
+
+    @property
+    def free(self) -> bool:
+        return bool(self.prices) and all(price.price == 0 for price in self.prices)
 
     def get_price(self, currency: Currency) -> Decimal:
         price = next((p.price for p in self.prices if p.currency == currency), None)

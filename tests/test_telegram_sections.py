@@ -138,7 +138,9 @@ async def test_section_link_starts_eligible_view(section, subscription, state, d
         ),
         GetAvailablePlans: SimpleNamespace(system=AsyncMock(return_value=[SimpleNamespace(id=17)])),
         Notifier: Mock(),
-        MatchPlan: SimpleNamespace(system=AsyncMock(return_value=SimpleNamespace(id=17))),
+        MatchPlan: SimpleNamespace(
+            system=AsyncMock(return_value=SimpleNamespace(id=17, renewable=True))
+        ),
     }
     start = await dispatch_start(sections_router, f"/start {section}", dependencies)
     start.assert_awaited_once()
@@ -166,7 +168,9 @@ async def test_broadcast_renew_button_uses_the_section_flow(
         ),
         GetAvailablePlans: SimpleNamespace(system=AsyncMock(return_value=[SimpleNamespace(id=17)])),
         Notifier: Mock(),
-        MatchPlan: SimpleNamespace(system=AsyncMock(return_value=SimpleNamespace(id=17))),
+        MatchPlan: SimpleNamespace(
+            system=AsyncMock(return_value=SimpleNamespace(id=17, renewable=True))
+        ),
     }
     user = TelegramUserDto(id=4, telegram_id=23, name="User")
     callback = CallbackQuery(

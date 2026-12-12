@@ -136,6 +136,23 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
         if not user or not plan:
             raise ValueError(f"User or plan not found for transaction '{transaction.id}'")
 
+        if plan.additional:
+            if not subscription or subscription.user_id != user.id or has_trial or plan.is_trial:
+                raise ValueError("Invalid owner or trial for additional subscription")
+            if purchase_type == PurchaseType.NEW:
+                if not plan.panel_key or plan.renewal_id or subscription.plan_snapshot.additional:
+                    raise ValueError("Invalid additional order")
+            elif (
+                purchase_type != PurchaseType.RENEW
+                or subscription.id != plan.renewal_id
+                or subscription.status == SubscriptionStatus.DELETED
+                or subscription.is_unlimited
+                or not subscription.plan_snapshot.additional
+                or subscription.plan_snapshot.id != plan.id
+                or subscription.plan_snapshot.panel_key != plan.panel_key
+            ):
+                raise ValueError("Invalid additional renewal target")
+
         reset_traffic = _should_reset_traffic_on_purchase(plan.duration)
 
         logger.info(
@@ -146,7 +163,12 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
         async with self.uow:
             # 1. NEW PURCHASE (NOT TRIAL)
             if purchase_type == PurchaseType.NEW and not has_trial:
-                created_user = await self.remnawave.create_user(user, plan=plan)
+                if plan.additional:
+                    created_user = await self.remnawave.create_user(
+                        user, plan=plan, short_uuid=plan.panel_key
+                    )
+                else:
+                    created_user = await self.remnawave.create_user(user, plan=plan)
                 new_sub = self._build_subscription_dto(created_user, plan)
 
                 await self.subscription_dao.create(
@@ -176,6 +198,8 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                     base_date = max(subscription.expire_at, datetime_now())
                     new_expire = base_date + timedelta(days=duration)
 
+                if subscription.status == SubscriptionStatus.EXPIRED:
+                    subscription.status = SubscriptionStatus.ACTIVE
                 subscription.expire_at = new_expire
                 subscription.device_limit = plan.device_limit
                 subscription.traffic_limit = plan.traffic_limit

@@ -1,5 +1,6 @@
 import re
 
+from adaptix import Retort
 from aiogram import F, Router
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import CallbackQuery, Message
@@ -117,6 +118,7 @@ async def on_goto_buy(
     dialog_manager: DialogManager,
     user: TelegramUserDto,
     get_available_plans: FromDishka[GetAvailablePlans],
+    retort: FromDishka[Retort],
     subscription_dao: FromDishka[SubscriptionDao],
     payment_gateway_dao: FromDishka[PaymentGatewayDao],
     match_plan: FromDishka[MatchPlan],
@@ -133,6 +135,15 @@ async def on_goto_buy(
     plan_id, duration_days = parsed
     plans = await get_available_plans.system(user)
     plan = next((p for p in plans if p.id == plan_id), None)
+    current_subscription = await subscription_dao.get_current(user.id)
+    if (
+        not plan
+        and current_subscription
+        and not current_subscription.is_trial
+        and not current_subscription.is_unlimited
+        and current_subscription.plan_snapshot.id == plan_id
+    ):
+        plan = await get_available_plans.renewal(plan_id)
 
     if not plan:
         logger.warning(f"{user.log} ToBeVPN buy plan '{plan_id}' not found or unavailable")
@@ -156,7 +167,7 @@ async def on_goto_buy(
         and _has_gateway_price(duration.prices, gateway.currency)
     ]
 
-    if not available_gateways:
+    if not available_gateways and not duration.free:
         logger.warning(
             f"{user.log} No active payment gateways with price for "
             f"ToBeVPN plan '{plan_id}' and duration '{duration_days}'"
@@ -164,14 +175,18 @@ async def on_goto_buy(
         await notifier.notify_user(user=user, i18n_key="ntf-subscription.gateways-unavailable")
         return
 
-    current_subscription = await subscription_dao.get_current(user.id)
     purchase_type = PurchaseType.NEW
 
     if current_subscription:
         matched_plan = await match_plan.system(
             MatchPlanDto(plan_snapshot=current_subscription.plan_snapshot, plans=[plan])
         )
-        if matched_plan and not current_subscription.is_unlimited:
+        if (
+            (matched_plan or not plan.is_active)
+            and plan.renewable
+            and not current_subscription.is_unlimited
+            and not current_subscription.is_trial
+        ):
             purchase_type = PurchaseType.RENEW
         else:
             purchase_type = PurchaseType.CHANGE
@@ -182,9 +197,10 @@ async def on_goto_buy(
         user_id=user.telegram_id,
         chat_id=user.telegram_id,
     ).start(
-        state=Subscription.PAYMENT_METHOD,
+        state=Subscription.DURATION if duration.free else Subscription.PAYMENT_METHOD,
         data={
             "plan_id": plan.id,
+            **({"free_plan": retort.dump(plan)} if duration.free else {}),
             "selected_duration": duration.days,
             "purchase_type": purchase_type,
             "only_single_plan": True,

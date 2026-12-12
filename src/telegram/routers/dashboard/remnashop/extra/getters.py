@@ -24,6 +24,8 @@ async def extra_getter(
         "link_reset_cooldown": extra.link_reset.cooldown_hours,
         "referral_reset_enabled": extra.referral_reset.enabled,
         "referral_reset_cooldown": extra.referral_reset.cooldown_hours,
+        "trial_captcha_mode": extra.trial_captcha_mode,
+        "max_subscriptions": extra.max_subscriptions,
         "trial_channel_guard_enabled": extra.trial_channel_guard,
         "mini_app_reserve_enabled": extra.mini_app_reserve,
     }

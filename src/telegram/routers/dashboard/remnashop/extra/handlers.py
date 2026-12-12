@@ -8,6 +8,7 @@ from dishka.integrations.aiogram_dialog import inject
 from src.application.common import Notifier
 from src.application.dto import TelegramUserDto
 from src.application.use_cases.settings.commands.extra import (
+    CycleSubscriptionSetting,
     ToggleMiniAppReserve,
     ToggleResetFeature,
     ToggleResetFeatureDto,
@@ -84,3 +85,14 @@ async def on_cooldown_input(
         return
 
     dialog_manager.show_mode = ShowMode.DELETE_AND_SEND
+
+
+@inject
+async def on_subscription_setting(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    cycle: FromDishka[CycleSubscriptionSetting],
+) -> None:
+    if widget.widget_id:
+        await cycle(dialog_manager.middleware_data[USER_KEY], widget.widget_id)

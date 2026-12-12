@@ -736,3 +736,21 @@ btn-sync-import-users = Синхронизировать и импортиров
 btn-sync-existing-users = Синхронизировать существующих
 
 btn-report-schedule = 🕒 { $shop_timezone } · { $report_hour }:05
+
+
+btn-trial-captcha =
+    { $trial_captcha_mode ->
+        [always] 🧩 Капча триала · Всегда
+        [surge] 🧩 Капча триала · При всплеске
+       *[off] 🧩 Капча триала · Выключена
+    }
+btn-subscription-limit = 📦 Лимит подписок · { $max_subscriptions }
+btn-plan-renewal =
+    { $renewal_mode ->
+        [on] 🔄 Продление · Разрешено
+        [off] 🔄 Продление · Запрещено
+       *[auto] 🔄 Продление · Пока тариф в продаже
+    }
+btn-additional = ➕ Купить ещё одну подписку
+btn-connections = 🚀 Выбрать подписку для подключения
+btn-renew-extra = 🔄 Продлить { $title }

@@ -27,6 +27,7 @@ from src.application.services import (
 )
 from src.application.services.broadcast import BroadcastSender
 from src.application.services.traffic_ranking import LifetimeTrafficRanking
+from src.application.services.trial_captcha import TrialCaptcha
 from src.application.services.yearly_rewards import YearlyRewardService
 from src.application.use_cases.access.queries.requirements import ChannelRefusals
 from src.application.use_cases.backup.commands.files import BackupFiles
@@ -104,6 +105,7 @@ class ServicesProvider(Provider):
     platega_autopay = provide(source=PlategaAutopayService, scope=Scope.REQUEST)
     yookassa_autopay = provide(source=YooKassaAutopayService, scope=Scope.REQUEST)
 
+    trial_captcha = provide(TrialCaptcha)
     notification_queue = provide(source=NotificationQueue)
     notification_worker = provide(source=NotificationWorker)
     notification = provide(

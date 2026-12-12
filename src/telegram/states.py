@@ -4,6 +4,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 
 class MainMenu(StatesGroup):
+    CAPTCHA = State()
     MAIN = State()
     LANGUAGE = State()
     DEVICES = State()
@@ -41,6 +42,8 @@ class DashboardEarning(StatesGroup):
 
 
 class Subscription(StatesGroup):
+    ADDITIONAL = State()
+    CONNECTIONS = State()
     MAIN = State()
     AUTOPAY = State()
     AUTOPAY_CONFIRM = State()

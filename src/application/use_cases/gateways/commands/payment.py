@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -164,6 +165,11 @@ class CreatePaymentDto:
     channel: str = "telegram"
     save_payment_method: bool = False
     expected_final_amount: Decimal | None = None
+    free_currency: Currency | None = None
+
+
+class SubscriptionLimitError(ValueError):
+    pass
 
 
 class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
@@ -188,6 +194,12 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
         self.pricing_service = pricing_service
 
     async def _execute(self, actor: UserDto, data: CreatePaymentDto) -> PaymentResultDto:
+        if data.free_currency is not None:
+            if not data.pricing.is_free or data.save_payment_method or data.expected_final_amount:
+                raise CheckoutPriceChangedError("Expected a free order")
+            return await self._create_free_order(
+                actor, data, PaymentGatewayDto(type=data.gateway_type, currency=data.free_currency)
+            )
         gateway_instance = await self.get_payment_gateway_instance.system(data.gateway_type)
         self._validate_checkout(data, gateway_instance)
         i18n = self.translator_hub.get_translator_by_locale(actor.language)
@@ -233,6 +245,7 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
         )
 
         async with self.uow:
+            await self._check_capacity(actor, data)
             if isinstance(gateway_instance, RobokassaGateway):
                 transaction = await self.transaction_dao.create(transaction)
                 if transaction.id <= 0:
@@ -330,6 +343,13 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
             yookassa_method = str(method_id)
         return rivara_method, yookassa_method
 
+    async def _check_capacity(self, actor: UserDto, data: CreatePaymentDto) -> None:
+        if data.plan_snapshot.additional and data.purchase_type == PurchaseType.NEW:
+            limit = (await self.settings_dao.get_fresh()).extra.max_subscriptions
+            if not await self.transaction_dao.check_additional_capacity(actor.id, limit):
+                raise SubscriptionLimitError
+            data.plan_snapshot.panel_key = secrets.token_hex(8)
+
     async def _create_free_order(
         self, actor: UserDto, data: CreatePaymentDto, gateway: PaymentGatewayDto
     ) -> PaymentResultDto:
@@ -340,13 +360,20 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
                 duration_days=data.plan_snapshot.duration,
                 gateway_type=gateway.type,
             )
-            if existing is not None and existing.pricing.is_free:
+            if (
+                existing is not None
+                and existing.pricing.is_free
+                and existing.purchase_type == data.purchase_type
+                and replace(existing.plan_snapshot, panel_key=None)
+                == replace(data.plan_snapshot, panel_key=None)
+            ):
                 logger.info(
                     f"Reusing pending transaction '{existing.payment_id}' "
                     f"for user '{actor.remna_name}'"
                 )
                 return PaymentResultDto(id=existing.payment_id, url=None)
 
+            await self._check_capacity(actor, data)
             transaction = TransactionDto(
                 payment_id=uuid.uuid4(),
                 user_id=actor.id,
@@ -454,6 +481,7 @@ class ProcessPaymentDto:
     status_checked: bool = False
     issued_by: int | None = None
     issue_reason: str | None = None
+    free_user_id: int | None = None
 
 
 class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
@@ -499,6 +527,10 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 logger.critical(f"Transaction not found for '{payment_id}'")
                 return False
 
+            if data.free_user_id is not None and (
+                transaction.user_id != data.free_user_id or not transaction.pricing.is_free
+            ):
+                return False
             if transaction.gateway_type != data.gateway_type:
                 logger.error(
                     f"Gateway mismatch for transaction '{payment_id}': "
@@ -609,7 +641,9 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                     PaymentGatewayType.TELEGRAM_STARS,
                 }:
                     allowed_current += (TransactionStatus.CANCELED,)
-                if data.issued_by is not None:
+                if data.free_user_id is not None:
+                    allowed_current = (TransactionStatus.PENDING,)
+                elif data.issued_by is not None:
                     allowed_current = (TransactionStatus.PENDING, TransactionStatus.CANCELED)
                 if was_manually_issued:
                     await self.transaction_dao.record_payment_after_issue(
@@ -794,7 +828,12 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
             await self.notifier.notify_user(user, i18n_key="ntf-gateway.test-payment-confirmed")
             return
 
-        subscription = await self.subscription_dao.get_current(user.id)
+        target_id = transaction.plan_snapshot.renewal_id
+        subscription = (
+            await self.subscription_dao.get_by_id(target_id)
+            if target_id
+            else await self.subscription_dao.get_current(user.id)
+        )
         old_plan = subscription.plan_snapshot if subscription else None
 
         event = UserPurchaseEvent(
@@ -834,7 +873,10 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
         )
 
         try:
-            if transaction.purchase_type in {PurchaseType.NEW, PurchaseType.CHANGE}:
+            if not transaction.plan_snapshot.additional and transaction.purchase_type in {
+                PurchaseType.NEW,
+                PurchaseType.CHANGE,
+            }:
                 await self.autopay.cancel_for_user(user.id)
             await self.purchase_subscription.system(
                 PurchaseSubscriptionDto(user, transaction, subscription)
@@ -909,8 +951,14 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                     )
                 )
 
+        await self._redirect_success(user, transaction)
+
+    async def _redirect_success(self, user: UserDto, transaction: TransactionDto) -> None:
         if user.telegram_id is not None:
-            await self.redirect.to_success_payment(user.telegram_id, transaction.purchase_type)
+            if transaction.plan_snapshot.additional:
+                await self.redirect.to_connections(user.telegram_id)
+            else:
+                await self.redirect.to_success_payment(user.telegram_id, transaction.purchase_type)
 
     async def _record_fulfillment(self, payment_id: UUID) -> None:
         async with self.uow:

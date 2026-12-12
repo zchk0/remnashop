@@ -58,7 +58,8 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
         self.session.add(db_subscription)
         await self.session.flush()
 
-        await self.user_dao.set_current_subscription_by_id(user_id, db_subscription.id)
+        if not subscription.plan_snapshot.additional:
+            await self.user_dao.set_current_subscription_by_id(user_id, db_subscription.id)
 
         logger.debug(
             f"Created new subscription '{db_subscription.id}' "
@@ -135,6 +136,18 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
             )
             .limit(1)
         )
+
+    async def get_additional(self, user_id: int) -> list[SubscriptionDto]:
+        rows = await self.session.scalars(
+            select(Subscription)
+            .where(
+                Subscription.user_id == user_id,
+                Subscription.status != SubscriptionStatus.DELETED,
+                Subscription.plan_snapshot["additional"].as_boolean().is_(True),
+            )
+            .order_by(Subscription.id.desc())
+        )
+        return self._convert_to_dto_list(list(rows.all()))
 
     async def get_all_by_user(self, user_id: int) -> list[SubscriptionDto]:
         stmt = (

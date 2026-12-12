@@ -754,8 +754,12 @@ async def test_subscription_autopay_settings_visibility(active, enabled, status,
     )
     data = await subscription_getter.__dishka_orig_func__(
         dialog_manager=manager,
+        settings_dao=SimpleNamespace(get=AsyncMock(return_value=SettingsDto())),
+        get_available_plans=Mock(),
         user=UserDto(id=1, name="User"),
-        subscription_dao=SimpleNamespace(get_current=AsyncMock(return_value=None)),
+        subscription_dao=SimpleNamespace(
+            get_current=AsyncMock(return_value=None), get_additional=AsyncMock(return_value=[])
+        ),
         gateway_dao=SimpleNamespace(get_by_type=AsyncMock(return_value=gateway)),
         autopay=autopay,
         yookassa_autopay=SimpleNamespace(current=AsyncMock(return_value=None)),

@@ -17,7 +17,7 @@ class PricingService:
         applied_discount_percent: int = 0,
     ) -> int:
         """Combine duration and user savings before rounding the payable amount."""
-        if not plan.show_duration_discount or duration.days <= 0:
+        if not plan.show_duration_discount or duration.days <= 0 or duration.free:
             return 0
 
         shortest = min(
@@ -115,6 +115,8 @@ class PricingService:
     ) -> PriceDetailsDto:
         discount = self.get_effective_discount(user) if apply_discount else 0
 
+        if duration.free:
+            return self.calculate(user, Decimal(0), currency, apply_discount=False)
         if discount >= 100 and not any(p.currency == currency for p in duration.prices):
             fallback = next((p.price for p in duration.prices), Decimal(0))
             logger.info(

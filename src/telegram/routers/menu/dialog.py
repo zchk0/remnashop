@@ -51,6 +51,7 @@ from .handlers import (
     on_withdraw_points,
     show_reason,
 )
+from .trial_captcha import captcha_window
 
 custom_buttons = (
     build_buttons_row(1, text_on_click=on_text_button_click),
@@ -62,6 +63,12 @@ menu = Window(
     Banner(BannerName.MENU),
     I18nFormat("msg-main-menu"),
     *connect_buttons,
+    Start(
+        I18nFormat("btn-connections"),
+        id="select_connection",
+        state=Subscription.CONNECTIONS,
+        when=F["has_additional"],
+    ),
     Row(
         Button(
             text=I18nFormat("btn-menu.connect-not-available"),
@@ -392,7 +399,7 @@ language = Window(
         id="language",
         item_id_getter=lambda item: item["locale"],
         items="languages",
-        on_click=on_language_selected,
+        on_click=on_language_selected,  # type: ignore[arg-type]
     ),
     Row(
         SwitchTo(
@@ -408,6 +415,7 @@ language = Window(
 
 router = Dialog(
     menu,
+    captcha_window,
     language,
     devices,
     device_details,

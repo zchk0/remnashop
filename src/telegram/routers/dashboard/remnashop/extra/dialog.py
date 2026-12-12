@@ -11,6 +11,7 @@ from .getters import extra_getter
 from .handlers import (
     on_cooldown_input,
     on_mini_app_reserve_toggle,
+    on_subscription_setting,
     on_toggle,
     on_trial_channel_guard_toggle,
 )
@@ -18,6 +19,20 @@ from .handlers import (
 main = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-extra-main"),
+    Row(
+        Button(
+            text=I18nFormat("btn-trial-captcha"),
+            id="trial_captcha",
+            on_click=on_subscription_setting,
+        )
+    ),
+    Row(
+        Button(
+            text=I18nFormat("btn-subscription-limit"),
+            id="subscription_limit",
+            on_click=on_subscription_setting,
+        )
+    ),
     Row(
         SwitchTo(
             text=I18nFormat(

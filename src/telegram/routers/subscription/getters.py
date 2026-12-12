@@ -151,6 +151,8 @@ async def subscription_getter(
     user: TelegramUserDto,
     subscription_dao: FromDishka[SubscriptionDao],
     gateway_dao: FromDishka[PaymentGatewayDao],
+    settings_dao: FromDishka[SettingsDao],
+    get_available_plans: FromDishka[GetAvailablePlans],
     autopay: FromDishka[PlategaAutopayService],
     yookassa_autopay: FromDishka[YooKassaAutopayService],
     **kwargs: Any,
@@ -158,6 +160,14 @@ async def subscription_getter(
     current_subscription = await subscription_dao.get_current(user.id)
     has_active = bool(current_subscription and not current_subscription.is_trial)
     is_unlimited = current_subscription.is_unlimited if current_subscription else False
+    additional = await subscription_dao.get_additional(user.id)
+    limit = (await settings_dao.get()).extra.max_subscriptions
+    renewable = bool(
+        current_subscription
+        and has_active
+        and not is_unlimited
+        and await get_available_plans.renewal(current_subscription.plan_snapshot.id)
+    )
     payment = await autopay.current(user.id)
     gateway = await gateway_dao.get_by_type(PaymentGatewayType.PLATEGA)
     show_autopay_settings = bool(payment and payment.status in OPEN_STATUSES) or bool(
@@ -169,6 +179,9 @@ async def subscription_getter(
     )
     return {
         "has_active_subscription": has_active,
+        "can_add": has_active and 1 + len(additional) < limit,
+        "has_additional": bool(additional),
+        "can_renew": renewable,
         "is_not_unlimited": not is_unlimited,
         "show_autopay_settings": show_autopay_settings,
         "show_yookassa_autopay": bool(await yookassa_autopay.current(user.id)),
@@ -198,7 +211,12 @@ async def plan_getter(
             MatchPlanDto(plan_snapshot=current_subscription.plan_snapshot, plans=[plan])
         )
 
-        if matched_plan and not current_subscription.is_unlimited:
+        if (
+            matched_plan
+            and plan.renewable
+            and not current_subscription.is_unlimited
+            and not current_subscription.is_trial
+        ):
             purchase_type = PurchaseType.RENEW
         else:
             purchase_type = PurchaseType.CHANGE
@@ -225,7 +243,7 @@ async def plans_getter(
     **kwargs: Any,
 ) -> dict[str, Any]:
     start_data = dialog_manager.start_data or {}
-    if "purchase_type" in start_data:
+    if isinstance(start_data, dict) and "purchase_type" in start_data:
         dialog_manager.dialog_data.setdefault(
             "purchase_type", PurchaseType(start_data["purchase_type"])
         )
@@ -256,7 +274,12 @@ async def _get_purchase_type_for_plan(
         matched_plan = await match_plan.system(
             MatchPlanDto(plan_snapshot=current_subscription.plan_snapshot, plans=[plan])
         )
-        if matched_plan and not current_subscription.is_unlimited:
+        if (
+            matched_plan
+            and plan.renewable
+            and not current_subscription.is_unlimited
+            and not current_subscription.is_trial
+        ):
             return PurchaseType.RENEW
         return PurchaseType.CHANGE
 
@@ -362,7 +385,9 @@ async def duration_getter(
         key, kw = i18n_format_days(duration.days)
         if key == TimeUnitKey.MONTH:
             key = "btn-subscription.duration-month"
-        price = pricing_service.calculate(user, duration.get_price(currency), currency)
+        price = pricing_service.calculate_for_duration(
+            user, duration, currency, apply_discount=not plan.is_trial
+        )
         durations.append(
             {
                 "days": duration.days,
@@ -462,6 +487,8 @@ async def payment_method_getter(
                 i18n, gateway, checkout_options(gateway, price, checkout, pricing_service)
             )
         )
+        if dialog_manager.dialog_data.get("additional"):
+            continue
         yookassa_autopay = yookassa_autopay or _yookassa_autopay_option(
             gateway, plan, duration.days, price, checkout, pricing_service
         )
@@ -534,7 +561,14 @@ async def confirm_getter(
     purchase_type = dialog_manager.dialog_data["purchase_type"]
     if PaymentGatewayType(selected_payment_method).is_retired:
         raise UnknownIntent("Payment gateway has been retired")
-    payment_gateway = await payment_gateway_dao.get_by_type(selected_payment_method)
+    payment_gateway = (
+        PaymentGatewayDto(
+            type=PaymentGatewayType(selected_payment_method),
+            currency=Currency(dialog_manager.dialog_data["checkout_currency"]),
+        )
+        if is_free and any(d.days == selected_duration and d.free for d in plan.durations)
+        else await payment_gateway_dao.get_by_type(selected_payment_method)
+    )
     duration = plan.get_duration(selected_duration)
 
     if not duration:
@@ -565,7 +599,10 @@ async def confirm_getter(
         "traffic": i18n_format_traffic_limit(plan.traffic_limit),
         "period": i18n.get(key, **kw),
         "payment_method": selected_payment_method,
-        "payment_method_title": _get_gateway_title(
+        "renewal_id": dialog_manager.dialog_data.get("renewal_id"),
+        "payment_method_title": i18n.get("msg-free-order")
+        if is_free
+        else _get_gateway_title(
             i18n,
             payment_gateway,
             dialog_manager.dialog_data.get(
@@ -649,3 +686,32 @@ async def success_payment_getter(
         "has_subscription_url": bool(subscription.url),
         "connectable": True,
     }
+
+
+@inject
+async def connections_getter(
+    dialog_manager: DialogManager,
+    user: TelegramUserDto,
+    i18n: FromDishka[TranslatorRunner],
+    subscription_dao: FromDishka[SubscriptionDao],
+    get_available_plans: FromDishka[GetAvailablePlans],
+    **kwargs: Any,
+) -> dict[str, Any]:
+    primary = await subscription_dao.get_current(user.id)
+    additional = await subscription_dao.get_additional(user.id)
+    links = []
+    renewals = []
+    for sub in ([primary] if primary else []) + additional:
+        title = f"{i18n.get(sub.plan_snapshot.name)} · #{sub.id}"
+        if primary and sub.id == primary.id:
+            title = f"⭐ {title}"
+        if sub.is_active and sub.url:
+            links.append({"id": sub.id, "title": title, "url": sub.url})
+        if (
+            sub.plan_snapshot.additional
+            and not sub.is_unlimited
+            and not sub.is_trial
+            and await get_available_plans.renewal(sub.plan_snapshot.id)
+        ):
+            renewals.append({"id": sub.id, "title": title})
+    return {"links": links, "renewals": renewals, "no_links": not links}

@@ -243,6 +243,8 @@ class ExtraSettingsDto(TrackableMixin):
     link_reset: ResetFeatureSettingsDto = field(default_factory=ResetFeatureSettingsDto)
     referral_reset: ResetFeatureSettingsDto = field(default_factory=ResetFeatureSettingsDto)
     trial_channel_guard: bool = False
+    trial_captcha_mode: str = "off"
+    max_subscriptions: int = 1
     mini_app_reserve: bool = False
     recommended_payment: RecommendedPaymentDto | None = None
     payment_markups_enabled: bool = False

@@ -47,8 +47,15 @@ async def on_section_link(
 ) -> None:
     section = command.args or ""
     await _open_section(
-        section, user, dialog_manager, subscription_dao, settings_dao, gateway_dao,
-        get_available_plans, notifier, match_plan,
+        section,
+        user,
+        dialog_manager,
+        subscription_dao,
+        settings_dao,
+        gateway_dao,
+        get_available_plans,
+        notifier,
+        match_plan,
     )
 
 
@@ -72,8 +79,15 @@ async def on_broadcast_section(
     await callback.answer()
     manager = dialog_manager.bg(user_id=user.telegram_id, chat_id=user.telegram_id)
     await _open_section(
-        section, user, manager, subscription_dao, settings_dao, gateway_dao,
-        get_available_plans, notifier, match_plan,
+        section,
+        user,
+        manager,
+        subscription_dao,
+        settings_dao,
+        gateway_dao,
+        get_available_plans,
+        notifier,
+        match_plan,
     )
 
 
@@ -121,16 +135,25 @@ async def _purchase_section(
 ) -> tuple[State, dict[str, int | str] | None]:
     plans = await get_available_plans.system(user)
     gateways = await gateway_dao.get_active()
-    if not plans or not any(gateway.available_in("telegram") for gateway in gateways):
-        return Subscription.MAIN, None
     subscription = await subscription_dao.get_current(user.id)
     if section == "renew" and subscription and not subscription.is_trial:
         if not subscription.is_unlimited:
             matched = await match_plan.system(
                 MatchPlanDto(plan_snapshot=subscription.plan_snapshot, plans=plans)
             )
-            if matched:
+            if matched and matched.renewable:
                 return Subscription.PLAN, {"plan_id": matched.id}
+            if not matched:
+                hidden = await get_available_plans.renewal(subscription.plan_snapshot.id)
+                if hidden:
+                    return Subscription.PLAN, {"plan_id": hidden.id}
+        return Subscription.MAIN, None
+    if section == "buy" and subscription and not subscription.is_trial:
+        return Subscription.ADDITIONAL, None
+    if not plans or not (
+        any(g.available_in("telegram") for g in gateways)
+        or any(d.free for p in plans for d in p.durations)
+    ):
         return Subscription.MAIN, None
     purchase_type = PurchaseType.CHANGE if subscription else PurchaseType.NEW
     return Subscription.PLANS, {"purchase_type": purchase_type.value}

@@ -641,7 +641,9 @@ async def test_modified_v3_event_cannot_rebind_another_current_subscription():
         get_by_telegram_id=AsyncMock(return_value=local_user),
     )
     use_case.subscription_dao = SimpleNamespace(
-        get_current=AsyncMock(return_value=current), update=AsyncMock()
+        get_by_remna_id=AsyncMock(return_value=None),
+        get_current=AsyncMock(return_value=current),
+        update=AsyncMock(),
     )
     result = await use_case._execute(
         local_user, SyncRemnaUserDto(User.model_validate(_user()), creating=False)

@@ -1,6 +1,7 @@
 from aiogram.enums import ButtonStyle
 from aiogram_dialog import Dialog, Window
 from aiogram_dialog.widgets.input import MessageInput
+from aiogram_dialog.widgets.kbd import ListGroup
 from aiogram_dialog.widgets.style import Style
 from aiogram_dialog.widgets.text import Format
 from magic_filter import F
@@ -23,6 +24,7 @@ from .autopay import (
 )
 from .getters import (
     confirm_getter,
+    connections_getter,
     duration_getter,
     getter_connect,
     payment_method_getter,
@@ -36,6 +38,7 @@ from .handlers import (
     on_get_subscription,
     on_payment_method_select,
     on_plan_select,
+    on_renew_additional,
     on_subscription_plans,
     on_subscription_start,
 )
@@ -60,7 +63,7 @@ subscription = Window(
             text=I18nFormat("btn-subscription.renew"),
             id=f"{PAYMENT_PREFIX}{PurchaseType.RENEW}",
             on_click=on_subscription_plans,
-            when=F["has_active_subscription"] & F["is_not_unlimited"],
+            when=F["can_renew"],
         ),
         Button(
             text=I18nFormat("btn-subscription.change"),
@@ -68,6 +71,18 @@ subscription = Window(
             on_click=on_subscription_plans,
             when=F["has_active_subscription"],
         ),
+    ),
+    SwitchTo(
+        I18nFormat("btn-connections"),
+        id="show_connections",
+        state=Subscription.CONNECTIONS,
+        when=F["has_additional"],
+    ),
+    SwitchTo(
+        I18nFormat("btn-additional"),
+        id="add_subscription",
+        state=Subscription.ADDITIONAL,
+        when=F["can_add"],
     ),
     Row(
         SwitchTo(
@@ -238,7 +253,8 @@ payment_method = Window(
 confirm = Window(
     Banner(BannerName.SUBSCRIPTION),
     I18nFormat("msg-subscription-confirm"),
-    I18nFormat("msg-subscription-payment-markup", when=F["payment_markup"]),
+    I18nFormat("msg-renew-extra", "renewal_id"),
+    I18nFormat("msg-subscription-payment-markup", F["payment_markup"]),
     Row(
         Url(
             text=I18nFormat("btn-subscription.pay"),
@@ -429,8 +445,61 @@ yookassa_autopay_window = Window(
     getter=yookassa_autopay_getter,
 )
 
+additional_window = Window(
+    I18nFormat("msg-additional", F["can_add"]),
+    I18nFormat("msg-limit-reached", ~F["can_add"]),
+    I18nFormat("msg-offer-renew", F["can_renew"] & ~F["has_additional"]),
+    Button(
+        I18nFormat("btn-subscription.renew"),
+        id=f"{PAYMENT_PREFIX}{PurchaseType.RENEW}",
+        on_click=on_subscription_plans,
+        when=F["can_renew"],
+    ),
+    Button(
+        I18nFormat("btn-additional"),
+        id="confirm_additional",
+        on_click=on_subscription_plans,
+        when=F["can_add"],
+    ),
+    Button(
+        I18nFormat("btn-subscription.change"),
+        id=f"{PAYMENT_PREFIX}{PurchaseType.CHANGE}",
+        on_click=on_subscription_plans,
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=Subscription.MAIN),
+    state=Subscription.ADDITIONAL,
+    getter=subscription_getter,
+)
+
+connections_window = Window(
+    I18nFormat("msg-connections"),
+    I18nFormat("msg-no-connections", "no_links"),
+    ListGroup(
+        Url(text=Format("🚀 {item[title]}"), url=Format("{item[url]}")),
+        id="connection_links",
+        items="links",
+        item_id_getter=lambda item: item["id"],
+    ),
+    Column(
+        Select(
+            I18nFormat("btn-renew-extra", title=F["item"]["title"]),
+            id="renew_extra",
+            items="renewals",
+            item_id_getter=lambda item: item["id"],
+            type_factory=int,
+            on_click=on_renew_additional,
+        )
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=Subscription.MAIN),
+    *back_main_menu_button,
+    state=Subscription.CONNECTIONS,
+    getter=connections_getter,
+)
+
 router = Dialog(
     subscription,
+    additional_window,
+    connections_window,
     autopay_window,
     autopay_confirm_window,
     autopay_email_window,

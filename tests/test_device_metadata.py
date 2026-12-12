@@ -167,6 +167,7 @@ async def test_panel_import_is_idempotent_and_preserves_a_known_legacy_uuid():
         create=AsyncMock(side_effect=create_user),
     )
     subscriptions = SimpleNamespace(
+        get_by_remna_id=AsyncMock(return_value=None),
         get_current=AsyncMock(side_effect=lambda *args, **kwargs: state.subscription),
         create=AsyncMock(side_effect=create_subscription),
         update=AsyncMock(),
@@ -206,7 +207,12 @@ async def test_panel_import_skips_anonymous_blacklisted_and_email_conflicts():
         create=AsyncMock(),
     )
     sync = SyncRemnaUser(
-        AsyncMock(), users, Mock(), SimpleNamespace(default_locale=Locale.RU), Mock(), Mock()
+        AsyncMock(),
+        users,
+        AsyncMock(get_by_remna_id=AsyncMock(return_value=None)),
+        SimpleNamespace(default_locale=Locale.RU),
+        Mock(),
+        Mock(),
     )
     for remote in (
         panel_user(telegram_id=None),

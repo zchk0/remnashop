@@ -1,3 +1,4 @@
+from decimal import Decimal
 from html import escape
 from typing import Any
 
@@ -57,6 +58,7 @@ async def menu_getter(
     bot_service: FromDishka[BotService],
     i18n: FromDishka[TranslatorRunner],
     get_menu_data: FromDishka[GetMenuData],
+    subscription_dao: FromDishka[SubscriptionDao],
     settings_dao: FromDishka[SettingsDao],
     get_earning_tasks: FromDishka[GetEarningTasks],
     **kwargs: Any,
@@ -88,6 +90,7 @@ async def menu_getter(
             "purchase_discount": purchase_discount,
             "show_purchase_discount": show_purchase_discount,
             # ui / config
+            "has_additional": bool(await subscription_dao.get_additional(user.id)),
             "is_mini_app": config.bot.is_mini_app,
             "is_mini_app_reserve": config.bot.is_mini_app and settings.extra.mini_app_reserve,
             "support_url": support_url,
@@ -129,7 +132,11 @@ async def menu_getter(
             trial_price_str = ""
             if trial_plan and menu_data.is_trial_available:
                 currency = settings.default_currency
-                raw_price = trial_plan.durations[0].get_price(currency)
+                raw_price = (
+                    Decimal(0)
+                    if trial_plan.durations[0].free
+                    else trial_plan.durations[0].get_price(currency)
+                )
                 trial_is_free = raw_price == 0
                 trial_price_str = (
                     f"{raw_price.normalize():f} {currency.symbol}" if not trial_is_free else ""

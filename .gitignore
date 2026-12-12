@@ -48,6 +48,7 @@ tests/*
 !tests/test_tobevpn_notifications.py
 !tests/test_i18n_startup.py
 !tests/test_logger_privacy.py
+!tests/test_subscription_options.py
 .DS_Store
 traefik
 logs/*

@@ -82,6 +82,10 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
             numeric_id = getattr(remna_user, "id", None)
             if user is None and numeric_id and numeric_id != panel_ref:
                 user = await self.user_dao.get_by_remna_uuid(numeric_id)
+            if user is None:
+                outcome = await self._sync_additional(remna_user)
+                if outcome is not None:
+                    return outcome
             if user is None and data.match_telegram and remna_user.telegram_id:
                 user = await self.user_dao.get_by_telegram_id(remna_user.telegram_id)
 
@@ -119,6 +123,18 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
             changed = await self._update_subscription(subscription, remna_subscription)
             await self.uow.commit()
             return PanelSyncOutcome.UPDATED if changed else PanelSyncOutcome.UNCHANGED
+
+    async def _sync_additional(self, remote: RemnaUserDto) -> PanelSyncOutcome | None:
+        extra = await self.subscription_dao.get_by_remna_id(remote_user_ref(remote))
+        if not extra or not extra.plan_snapshot.additional:
+            return None
+        if extra.status == SubscriptionStatus.DELETED:
+            return PanelSyncOutcome.SKIPPED
+        changed = await self._update_subscription(
+            extra, RemnaSubscriptionDto.from_remna_user(remote)
+        )
+        await self.uow.commit()
+        return PanelSyncOutcome.UPDATED if changed else PanelSyncOutcome.UNCHANGED
 
     async def _create_owner(self, data: SyncRemnaUserDto) -> UserDto | None:
         remote = data.remna_user

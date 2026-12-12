@@ -17,10 +17,12 @@ from src.core.enums import (
     PaymentGatewayType,
     PromocodeActivationStatus,
     PromocodeRewardType,
+    PurchaseType,
+    SubscriptionStatus,
     TransactionStatus,
 )
 from src.core.utils.time import datetime_now
-from src.infrastructure.database.models import PromocodeActivation, Subscription, Transaction
+from src.infrastructure.database.models import PromocodeActivation, Subscription, Transaction, User
 
 from .settings import get_shop_zone
 
@@ -53,6 +55,9 @@ def paid_subscription_query(
             Transaction.user_id == user_id,
             Transaction.is_test.is_(False),
             Transaction.plan_snapshot["id"].as_integer() == plan_id,
+            Transaction.plan_snapshot["panel_key"]
+            .as_string()
+            .is_not_distinct_from(Subscription.plan_snapshot["panel_key"].as_string()),
             Transaction.status.in_((TransactionStatus.COMPLETED, TransactionStatus.REFUNDED)),
         )
         .order_by(completed_at.desc(), Transaction.id.desc())
@@ -103,6 +108,45 @@ class TransactionDaoImpl(TransactionDao):
             list[Transaction],
             list[TransactionDto],
         )
+
+    async def check_additional_capacity(self, user_id: int, limit: int) -> bool:
+        # Keep the user lock until the order is persisted. Two checkouts cannot reserve one slot.
+        current_id = await self.session.scalar(
+            select(User.current_subscription_id)
+            .where(User.id == user_id)
+            .with_for_update(key_share=True)
+        )
+        if not current_id or limit <= 1:
+            return False
+        active = await self.session.scalar(
+            select(func.count(Subscription.id)).where(
+                Subscription.user_id == user_id,
+                Subscription.status != SubscriptionStatus.DELETED,
+                Subscription.plan_snapshot["additional"].as_boolean().is_(True),
+            )
+        )
+        pending = await self.session.scalar(
+            select(func.count(Transaction.id)).where(
+                Transaction.user_id == user_id,
+                or_(
+                    Transaction.status == TransactionStatus.PENDING,
+                    and_(
+                        Transaction.status == TransactionStatus.COMPLETED,
+                        ~select(Subscription.id)
+                        .where(
+                            Subscription.user_id == user_id,
+                            Subscription.plan_snapshot["panel_key"].as_string()
+                            == Transaction.plan_snapshot["panel_key"].as_string(),
+                        )
+                        .correlate(Transaction)
+                        .exists(),
+                    ),
+                ),
+                Transaction.purchase_type == PurchaseType.NEW,
+                Transaction.plan_snapshot["additional"].as_boolean().is_(True),
+            )
+        )
+        return 1 + (active or 0) + (pending or 0) < limit
 
     async def create(self, transaction: TransactionDto) -> TransactionDto:
         transaction_data = self.retort.dump(transaction)
@@ -163,7 +207,12 @@ class TransactionDaoImpl(TransactionDao):
     async def has_paid_subscription(
         self, user_id: int, subscription_id: int, plan_id: int, subscription_created_at: datetime
     ) -> bool:
-        stmt = paid_subscription_query(user_id, subscription_id, plan_id, subscription_created_at)
+        paid = paid_subscription_query(user_id, subscription_id, plan_id, subscription_created_at)
+        stmt = (
+            select(paid.scalar_subquery())
+            .select_from(Subscription)
+            .where(Subscription.id == subscription_id, Subscription.user_id == user_id)
+        )
         return bool(await self.session.scalar(stmt))
 
     async def get_all(self, limit: int = 100, offset: int = 0) -> list[TransactionDto]:

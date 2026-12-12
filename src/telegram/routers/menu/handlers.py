@@ -18,6 +18,7 @@ from src.application.dto import (
     PlanSnapshotDto,
     TelegramUserDto,
 )
+from src.application.services.trial_captcha import TrialCaptcha
 from src.application.use_cases.misc.queries.menu import GetMenuData
 from src.application.use_cases.referral.queries.code import GenerateReferralQr
 from src.application.use_cases.remnawave.commands.management import (
@@ -32,7 +33,7 @@ from src.application.use_cases.subscription.commands.purchase import (
 )
 from src.application.use_cases.user.commands.language import SetUserLanguage
 from src.application.use_cases.user.commands.profile_edit import ResetOwnReferralCode
-from src.application.use_cases.user.queries.plans import GetAvailableTrial
+from src.application.use_cases.user.queries.plans import GetAvailablePlanByCode, GetAvailableTrial
 from src.core.config import AppConfig
 from src.core.constants import USER_KEY
 from src.core.enums import Locale, MediaType
@@ -113,27 +114,36 @@ async def on_channel_confirm(
 @inject
 async def on_get_trial(
     callback: CallbackQuery,
-    widget: Button,
+    widget: Button | Select,
     dialog_manager: DialogManager,
     notifier: FromDishka[Notifier],
     redirect: FromDishka[Redirect],
     retort: FromDishka[Retort],
     get_available_trial: FromDishka[GetAvailableTrial],
+    by_code: FromDishka[GetAvailablePlanByCode],
     activate_trial_subscription: FromDishka[ActivateTrialSubscription],
+    captcha: FromDishka[TrialCaptcha],
     settings_dao: FromDishka[SettingsDao],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    plan = await get_available_trial.system(user)
+    code = dialog_manager.dialog_data.pop("trial_code", None)
+    plan = await by_code(user, code) if code else await get_available_trial.system(user)
 
-    if not plan:
+    if not plan or not plan.is_trial or not plan.durations:
         await notifier.notify_user(user=user, i18n_key="ntf-common.trial-unavailable")
         return
 
     settings = await settings_dao.get()
     currency = settings.default_currency
-    raw_price = plan.durations[0].get_price(currency)
+    raw_price = 0 if plan.durations[0].free else plan.durations[0].get_price(currency)
 
     if raw_price == 0:
+        if await captcha.required(user.id, settings.extra.trial_captcha_mode):
+            if code:
+                await dialog_manager.start(MainMenu.CAPTCHA, data={"trial_code": code})
+            else:
+                await dialog_manager.switch_to(MainMenu.CAPTCHA)
+            return
         trial = PlanSnapshotDto.from_plan(plan, plan.durations[0].days)
 
         try:
