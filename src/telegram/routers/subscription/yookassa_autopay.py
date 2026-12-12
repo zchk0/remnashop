@@ -16,7 +16,7 @@ from src.application.services import PricingService
 from src.application.use_cases.gateways.commands.payment import CreatePayment, CreatePaymentDto
 from src.core.constants import USER_KEY
 from src.core.enums import PaymentGatewayType, PurchaseType
-from src.core.exceptions import GatewayNotConfiguredError
+from src.core.exceptions import CheckoutPriceChangedError, GatewayNotConfiguredError
 from src.infrastructure.services.yookassa_autopay import YooKassaAutopayService
 from src.telegram.states import Subscription
 
@@ -88,6 +88,10 @@ async def on_yookassa_autopay_consent(
     await callback.answer()
     try:
         result = await autopay.enroll(user.id, create_checkout)
+    except CheckoutPriceChangedError:
+        await notifier.notify_user(user, i18n_key="ntf-subscription.checkout-price-changed")
+        await manager.switch_to(Subscription.PAYMENT_METHOD)
+        return
     except (ValueError, HTTPError, GatewayNotConfiguredError):
         await notifier.notify_user(user, i18n_key="ntf-yookassa-autopay-unavailable")
         return

@@ -82,7 +82,7 @@ from src.core.utils.i18n_helpers import (
     i18n_format_traffic_limit,
 )
 from src.core.utils.time import datetime_now
-from src.infrastructure.payment_gateways import PlategaGateway, RivaraGateway
+from src.infrastructure.payment_gateways import PlategaGateway, RivaraGateway, ValutixGateway
 from src.infrastructure.payment_gateways.base import (
     STATUS_CHECK_GATEWAYS,
     BasePaymentGateway,
@@ -264,6 +264,12 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
                     payment_method=rivara_method.id,
                     customer_email=_rivara_customer_email(actor),
                 )
+            elif isinstance(gateway_instance, ValutixGateway):
+                payment = await gateway_instance.handle_create_payment(
+                    amount=pricing.final_amount,
+                    details=details,
+                    user_id=actor.id,
+                )
             else:
                 payment = await gateway_instance.handle_create_payment(
                     amount=pricing.final_amount,
@@ -393,6 +399,12 @@ class CreateTestPayment(Interactor[PaymentGatewayType, PaymentResultDto]):
                 details=i18n.get("test-payment"),
                 payment_method=rivara_method.id,
                 customer_email=_rivara_customer_email(actor),
+            )
+        elif isinstance(gateway_instance, ValutixGateway):
+            payment = await gateway_instance.handle_create_payment(
+                amount=test_pricing.final_amount,
+                details=i18n.get("test-payment"),
+                user_id=actor.id,
             )
         else:
             payment = await gateway_instance.handle_create_payment(

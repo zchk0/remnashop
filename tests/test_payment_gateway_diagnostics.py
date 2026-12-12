@@ -258,7 +258,7 @@ async def test_real_valutix_payment_request_produces_readable_diagnostic(monkeyp
         )
         async with gateway._client:
             with pytest.raises(httpx.ConnectTimeout) as raised:
-                await gateway.handle_create_payment(Decimal("100"), "Test payment")
+                await gateway.handle_create_payment(Decimal("100"), "Test payment", user_id=42)
     assert raised.value is error
     diagnostic = find_payment_gateway_timeout(error)
     assert diagnostic.gateway_type == PaymentGatewayType.VALUTIX

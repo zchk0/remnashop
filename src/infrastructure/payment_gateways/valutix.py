@@ -53,10 +53,16 @@ class ValutixGateway(BasePaymentGateway):
             headers={"X-Api-Token": self.data.settings.api_key.get_secret_value()},  # type: ignore[union-attr]
         )
 
-    async def handle_create_payment(self, amount: Decimal, details: str) -> PaymentResultDto:
+    async def handle_create_payment(
+        self, amount: Decimal, details: str, *, user_id: int | None = None
+    ) -> PaymentResultDto:
+        if user_id is None or user_id <= 0:
+            raise ValueError("Valutix requires a saved customer ID")
+
         payload = {
             "amount": str(amount),
             "externalId": str(uuid.uuid4()),
+            "externalUserId": str(user_id),
             "purpose": details[:255],
             "successUrl": await self._get_bot_redirect_url(),
             "failUrl": await self._get_bot_redirect_url(),

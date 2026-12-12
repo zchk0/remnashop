@@ -1254,7 +1254,7 @@ yookassa-method = { $method ->
 }
 
 msg-yookassa-autopay-consent =
-    YooKassa will save your payment method after the initial payment. When the subscription expires, we will charge { $price } { $currency } for each new { $days }-day period.
+    YooKassa will save your bank card after the initial payment. When the subscription expires, we will charge { $price } { $currency } to this card for each new { $days }-day period.
     { $markup ->
         [0] { empty }
        *[charged] Each charge includes a markup of { $markup } { $currency }.
