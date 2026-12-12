@@ -191,6 +191,7 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 )
 
                 subscription.plan_snapshot = plan
+                await self.user_dao.lock_for_update(user.id)
                 await self.subscription_dao.update(subscription)
                 if user.purchase_discount:
                     user.purchase_discount = 0
@@ -205,17 +206,17 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                         f"No subscription found for change for user '{user.remna_name}'"
                     )
 
-                await self.subscription_dao.update_status(
-                    subscription_id=subscription.id,
-                    status=SubscriptionStatus.DELETED,
-                )
-
                 updated_user = await self.remnawave.update_user_subscription(
                     uuid=subscription_ref(subscription),
                     plan=plan,
                     reset_traffic=reset_traffic,
                 )
 
+                await self.user_dao.lock_for_update(user.id)
+                await self.subscription_dao.update_status(
+                    subscription_id=subscription.id,
+                    status=SubscriptionStatus.DELETED,
+                )
                 new_sub = self._build_subscription_dto(updated_user, plan)
                 await self.subscription_dao.create(
                     subscription=new_sub,

@@ -54,6 +54,7 @@ class SetUserSubscription(Interactor[SetUserSubscriptionDto, None]):
                     plan=plan_snapshot,
                     reset_traffic=True,
                 )
+                await self.user_dao.lock_for_update(target_user.id)
                 await self.subscription_dao.update_status(
                     subscription_id=subscription.id,
                     status=SubscriptionStatus.DELETED,

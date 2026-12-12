@@ -463,10 +463,9 @@ class RemnaWebhookService:
                 return
 
             user_id = subscription.user_id
+            current_subscription = await self.subscription_dao.get_current(user_id, for_update=True)
             subscription.status = SubscriptionStatus.DELETED
             await self.subscription_dao.update(subscription)
-
-            current_subscription = await self.subscription_dao.get_current(user_id)
 
             if current_subscription:
                 if current_subscription.id != subscription.id:

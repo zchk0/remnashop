@@ -1,3 +1,4 @@
+import asyncio
 from collections import Counter
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
@@ -5,6 +6,7 @@ from enum import StrEnum
 
 from loguru import logger
 from remnapy.exceptions import NotFoundError
+from sqlalchemy.exc import DBAPIError
 
 from src.application.common import Cryptographer, Interactor, Remnawave
 from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
@@ -60,6 +62,19 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
         return await self.sync_with_outcome(data) == PanelSyncOutcome.UPDATED
 
     async def sync_with_outcome(self, data: SyncRemnaUserDto) -> PanelSyncOutcome:
+        for delay in (0.05, 0.1):
+            try:
+                return await self._sync_once(data)
+            except DBAPIError as error:
+                if getattr(error.orig, "sqlstate", None) != "40P01":
+                    raise
+                # The unit of work has rolled back. Only repeat the local sync,
+                # which does not call the panel or send notifications.
+                logger.warning("PostgreSQL deadlock while syncing a panel user, retrying")
+                await asyncio.sleep(delay)
+        return await self._sync_once(data)
+
+    async def _sync_once(self, data: SyncRemnaUserDto) -> PanelSyncOutcome:
         remna_user = data.remna_user
         panel_ref = remote_user_ref(remna_user)
         async with self.uow:

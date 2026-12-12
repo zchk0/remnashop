@@ -17,6 +17,7 @@ from pydantic import SecretStr
 from remnapy import RemnawaveSDK
 from remnapy.enums import ErrorCode, TrafficLimitStrategy
 from remnapy.exceptions import ConflictError
+from sqlalchemy.exc import DBAPIError
 from starlette.requests import Request
 
 from src.application.common import Remnawave
@@ -48,6 +49,7 @@ from src.core.enums import (
     SubscriptionStatus,
 )
 from src.core.utils.panel_identity import panel_user_ref, remote_user_ref, subscription_ref
+from src.infrastructure.database.uow import UnitOfWorkImpl
 from src.infrastructure.di.providers import get_aiogram_providers, get_taskiq_providers
 from src.infrastructure.di.providers.services import ServicesProvider
 from src.infrastructure.remnawave_v3.client import RemnawaveV3Client
@@ -304,9 +306,21 @@ async def test_v3_purchase_renewal_and_trial_conversion_keep_numeric_id(
     subscription_dao = SimpleNamespace(
         create=AsyncMock(), update=AsyncMock(), update_status=AsyncMock()
     )
+
+    async def lock_user(user_id):
+        assert user_id == user.id
+        assert panel.requests
+        subscription_dao.update.assert_not_awaited()
+        subscription_dao.update_status.assert_not_awaited()
+
+    user_dao = SimpleNamespace(
+        lock_for_update=AsyncMock(side_effect=lock_user),
+        set_trial_available=AsyncMock(),
+        update=AsyncMock(),
+    )
     use_case = PurchaseSubscription(
         _Uow(),
-        SimpleNamespace(set_trial_available=AsyncMock(), update=AsyncMock()),
+        user_dao,
         subscription_dao,
         panel.service,
     )
@@ -324,6 +338,45 @@ async def test_v3_purchase_renewal_and_trial_conversion_keep_numeric_id(
     assert "uuid" not in first
     if not is_creation:
         assert first["id"] == 42
+        user_dao.lock_for_update.assert_awaited_once_with(user.id)
+
+
+@pytest.mark.parametrize("sqlstate", ["40P01", "23503"])
+async def test_sync_retries_the_local_transaction_only_for_deadlock(sqlstate):
+    class PostgresError(Exception):
+        pass
+
+    cause = PostgresError("simulated database failure")
+    cause.sqlstate = sqlstate
+    failure = DBAPIError("UPDATE subscriptions", None, cause)
+    session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
+    actor = UserDto(id=7, name="Test", telegram_id=123)
+    subscriptions = SimpleNamespace(
+        get_current=AsyncMock(side_effect=[_subscription(), _subscription()]),
+        update=AsyncMock(side_effect=[failure, None]),
+    )
+    sync = SyncRemnaUser(
+        UnitOfWorkImpl(session),
+        SimpleNamespace(get_by_remna_uuid=AsyncMock(return_value=actor)),
+        subscriptions,
+        SimpleNamespace(),
+        RemnawaveImpl.__new__(RemnawaveImpl),
+        SimpleNamespace(),
+    )
+    data = SyncRemnaUserDto(User.model_validate(_user(hwidDeviceLimit=15)), creating=False)
+
+    if sqlstate == "40P01":
+        assert await sync.system(data)
+        assert subscriptions.get_current.await_count == 2
+        assert subscriptions.update.await_count == 2
+        session.commit.assert_awaited_once()
+    else:
+        with pytest.raises(DBAPIError) as raised:
+            await sync.system(data)
+        assert raised.value is failure
+        subscriptions.update.assert_awaited_once()
+        session.commit.assert_not_awaited()
+    session.rollback.assert_awaited_once()
 
 
 def test_sync_preserves_legacy_alias_for_same_id_and_clears_it_after_recreation():
@@ -466,6 +519,7 @@ async def test_deleted_history_does_not_unlink_another_current_v3_subscription()
     service.user_dao = SimpleNamespace(clear_current_subscription=AsyncMock())
     await service._process_delete_subscription(User.model_validate(_user()))
     service.subscription_dao.get_by_remna_id.assert_awaited_once_with(42)
+    service.subscription_dao.get_current.assert_awaited_once_with(history.user_id, for_update=True)
     service.user_dao.clear_current_subscription.assert_not_awaited()
     assert history.status == SubscriptionStatus.DELETED
 

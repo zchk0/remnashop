@@ -152,7 +152,7 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
         self, user_id: int, *, for_update: bool = False
     ) -> Optional[SubscriptionDto]:
         if for_update:
-            await self.session.execute(select(User.id).where(User.id == user_id).with_for_update())
+            await self.user_dao.lock_for_update(user_id)
         stmt = (
             select(Subscription)
             .join(User, User.current_subscription_id == Subscription.id)

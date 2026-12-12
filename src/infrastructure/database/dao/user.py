@@ -100,6 +100,13 @@ class UserDaoImpl(UserDao):
         logger.debug(f"User id='{user_id}' not found")
         return None
 
+    async def lock_for_update(self, user_id: int) -> None:
+        # FOR NO KEY UPDATE serializes changes to the user and their current
+        # subscription while allowing foreign-key checks against the user ID.
+        await self.session.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
+
     async def get_by_telegram_id(self, telegram_id: int) -> Optional[UserDto]:
         stmt = select(User).where(User.telegram_id == telegram_id)
         db_user = await self.session.scalar(stmt)

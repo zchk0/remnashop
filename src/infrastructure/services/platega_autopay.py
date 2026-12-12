@@ -437,6 +437,7 @@ class PlategaAutopayService:
         if payment.email:
             await self.remnawave.update_user_email(subscription_ref(target), payment.email)
         await self._reset_traffic(event, target, transaction)
+        await self.user_dao.lock_for_update(user.id)
         if event.target["renew"]:
             target.id = event.target["current_id"]
             # Trackable DTOs start clean after loading; update through the existing DTO.

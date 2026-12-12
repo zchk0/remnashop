@@ -206,6 +206,7 @@ def _service():
     )
     service.user_dao = SimpleNamespace(
         get_by_id=AsyncMock(return_value=UserDto(id=1, name="User")),
+        lock_for_update=AsyncMock(),
         set_trial_available=AsyncMock(),
         update=AsyncMock(),
     )

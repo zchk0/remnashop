@@ -100,6 +100,14 @@ class SyncSubscriptionFromRemnawave(Interactor[int, None]):
             remna_user = await self.remnawave.get_user_by_uuid(subscription_ref(subscription))
 
             if not remna_user:
+                current = await self.subscription_dao.get_current(target_user.id, for_update=True)
+                if (
+                    current is None
+                    or current.id != subscription.id
+                    or subscription_ref(current) != subscription_ref(subscription)
+                ):
+                    await self.uow.commit()
+                    return
                 await self.subscription_dao.update_status(
                     subscription.id,
                     SubscriptionStatus.DELETED,
