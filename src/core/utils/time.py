@@ -2,6 +2,7 @@ import time
 from calendar import monthrange
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from remnapy.enums.users import TrafficLimitStrategy
 
@@ -14,6 +15,13 @@ TOBEVPN_SCHEDULE_FORMAT = "%d.%m.%Y %H:%M"
 
 def datetime_now() -> datetime:
     return datetime.now(tz=TIMEZONE)
+
+
+def shop_zone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except (ValueError, ZoneInfoNotFoundError):
+        return ZoneInfo("UTC")
 
 
 def parse_tobevpn_schedule(value: str) -> datetime:

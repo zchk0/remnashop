@@ -19,6 +19,7 @@ from .handlers import (
     on_default_route_chat_id_input,
     on_default_route_clear,
     on_default_route_thread_id_input,
+    on_report_schedule_input,
     on_route_chat_id_input,
     on_route_clear,
     on_route_thread_id_input,
@@ -126,6 +127,14 @@ system_type = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-notifications-system-type"),
     Row(
+        SwitchTo(
+            text=I18nFormat("btn-report-schedule"),
+            id="schedule",
+            state=RemnashopNotifications.REPORT_SCHEDULE,
+        ),
+        when=F["is_report"],
+    ),
+    Row(
         Button(
             text=I18nFormat("btn-notifications.active-toggle"),
             id="toggle",
@@ -147,6 +156,18 @@ system_type = Window(
     ),
     IgnoreUpdate(),
     state=RemnashopNotifications.SYSTEM_TYPE,
+    getter=system_type_getter,
+)
+
+report_schedule = Window(
+    Banner(BannerName.DASHBOARD),
+    I18nFormat("msg-report-schedule"),
+    SwitchTo(
+        text=I18nFormat("btn-back.general"), id="back", state=RemnashopNotifications.SYSTEM_TYPE
+    ),
+    MessageInput(func=on_report_schedule_input),
+    IgnoreUpdate(),
+    state=RemnashopNotifications.REPORT_SCHEDULE,
     getter=system_type_getter,
 )
 
@@ -289,6 +310,7 @@ router = Dialog(
     user,
     system,
     system_type,
+    report_schedule,
     system_route,
     system_route_chat_id,
     system_route_thread_id,

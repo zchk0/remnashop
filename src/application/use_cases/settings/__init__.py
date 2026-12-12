@@ -20,6 +20,7 @@ from .commands.extra import (
 from .commands.notifications import (
     ToggleNotification,
     UpdateDefaultNotificationRoute,
+    UpdateReportSchedule,
     UpdateSystemNotificationRoute,
 )
 from .commands.referral import (
@@ -42,6 +43,7 @@ SETTINGS_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     ChangeAccessMode,
     ToggleConditionRequirement,
     ToggleNotification,
+    UpdateReportSchedule,
     TogglePayments,
     ToggleReferralSystem,
     ToggleRegistration,

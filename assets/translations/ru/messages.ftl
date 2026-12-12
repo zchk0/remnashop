@@ -2102,3 +2102,8 @@ msg-device-details =
     Последний запрос подписки: { $last_fetched_at_local }
 msg-device-rename = Отправьте имя устройства длиной до 32 символов.
 msg-subscription-local-expiry = <b>Действует до:</b> { $expire_at_local }
+
+msg-report-schedule =
+    Часовой пояс магазина — { $shop_timezone }. Отчёт за вчера приходит в { $report_hour }:05 по местному времени.
+
+    Введите часовой пояс и час отправки от 0 до 23, например <code>Asia/Novosibirsk 9</code>. Изменение пояса влияет на календарные границы статистики магазина.

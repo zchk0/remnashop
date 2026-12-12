@@ -317,6 +317,8 @@ class SystemNotificationType(UpperStrEnum):
     TRIAL_ACTIVATED = auto()
     EARNING_TASK_COMPLETED = auto()
     #
+    DAILY_REPORT = auto()
+    SERVICE_ALERT = auto()
     NODE_STATUS_CHANGED = auto()
     NODE_TRAFFIC_REACHED = auto()
     TORRENT_BLOCKER = auto()

@@ -3,14 +3,20 @@ import smtplib
 from email.message import EmailMessage
 
 from loguru import logger
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from src.application.common.email_sender import EmailSender
 from src.core.config import AppConfig
+from src.core.constants import TTL_1D
 from src.core.exceptions import EmailDeliveryError
+
+SMTP_FAILURE_KEY = "remnashop:smtp_failed"
 
 
 class SmtpEmailSender(EmailSender):
-    def __init__(self, config: AppConfig) -> None:
+    def __init__(self, config: AppConfig, redis: Redis) -> None:
+        self._redis = redis
         self._config = config
 
     @property
@@ -28,10 +34,23 @@ class SmtpEmailSender(EmailSender):
         try:
             await asyncio.to_thread(self._send_sync, to=to, subject=subject, body=body)
         except Exception as e:
-            logger.error(f"Failed to send email to '{to}': {e}")
+            if not isinstance(e, smtplib.SMTPRecipientsRefused):
+                await self._record_health(failed=True)
+            logger.error(f"Email delivery failed ({type(e).__name__})")
             raise EmailDeliveryError(
                 "Failed to send verification email. Please try again later."
             ) from e
+
+        await self._record_health(failed=False)
+
+    async def _record_health(self, *, failed: bool) -> None:
+        try:
+            if failed:
+                await self._redis.set(SMTP_FAILURE_KEY, "1", ex=TTL_1D)
+            else:
+                await self._redis.delete(SMTP_FAILURE_KEY)
+        except RedisError:
+            logger.warning("Could not update SMTP health in Redis")
 
     def _send_sync(self, *, to: str, subject: str, body: str) -> None:
         email = self._config.email

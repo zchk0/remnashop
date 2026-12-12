@@ -17,6 +17,7 @@ from src.core.utils.panel_identity import PanelUserRef
 from src.infrastructure.database.models import Referral, Subscription, User
 
 from .earning import user_has_available_tasks
+from .settings import get_shop_zone
 
 
 class UserDaoImpl(UserDao):
@@ -653,7 +654,9 @@ class UserDaoImpl(UserDao):
     async def count_new(self, days: int) -> int:
         now = datetime.now(timezone.utc)
         if days == 0:
-            since = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            since = now.astimezone(await get_shop_zone(self.session)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
         else:
             since = now - timedelta(days=days)
 

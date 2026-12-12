@@ -515,6 +515,8 @@ notification-type = { $notification_type ->
     [PROMOCODE_ACTIVATED] Активация промокода
     [TRIAL_ACTIVATED] Активация пробника
     [EARNING_TASK_COMPLETED] Выполнение задания
+    [DAILY_REPORT] Ежедневный отчёт
+    [SERVICE_ALERT] Сбои сервисов и всплески
     [NODE_STATUS_CHANGED] Статус узла
     [NODE_TRAFFIC_REACHED] Трафик узла
     [TORRENT_BLOCKER] Обнаружение Torrent

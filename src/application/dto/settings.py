@@ -28,6 +28,7 @@ from .earning import EarningSettingsDto
 
 def get_default_notifications() -> dict[str, bool]:
     system_keys = {ntf.value: True for ntf in SystemNotificationType}
+    system_keys[SystemNotificationType.DAILY_REPORT.value] = False
     user_keys = {ntf.value: True for ntf in UserNotificationType}
     return {**system_keys, **user_keys}
 
@@ -89,6 +90,8 @@ class SystemNotificationRouteDto:
 
 @dataclass(kw_only=True)
 class NotificationsSettingsDto(TrackableMixin):
+    shop_timezone: str = "UTC"
+    daily_report_hour: int = 0
     settings: dict[str, bool] = field(default_factory=get_default_notifications)
     routes: dict[str, SystemNotificationRouteDto] = field(
         default_factory=get_default_notifications_routes
@@ -96,7 +99,7 @@ class NotificationsSettingsDto(TrackableMixin):
     default_route: SystemNotificationRouteDto = field(default_factory=SystemNotificationRouteDto)
 
     def is_enabled(self, ntf_type: NotificationType) -> bool:
-        return self.settings.get(ntf_type, True)
+        return self.settings.get(ntf_type, ntf_type != SystemNotificationType.DAILY_REPORT)
 
     def toggle(self, ntf_type: NotificationType) -> None:
         new_settings = self.settings.copy()

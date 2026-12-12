@@ -38,7 +38,8 @@ async def system_types_getter(
 
     types = []
     for field, value in settings.notifications.system:
-        has_route = settings.notifications.get_route(field) is not None
+        route = settings.notifications.get_route(field)
+        has_route = bool(route and route.is_configured)
         is_system = field == SystemNotificationType.SYSTEM
 
         types.append(
@@ -70,6 +71,9 @@ async def system_type_getter(
         "notification_type": notification_type,
         "is_active": True if is_system else enabled,
         "can_toggle": not is_system,
+        "is_report": notification_type == SystemNotificationType.DAILY_REPORT,
+        "shop_timezone": settings.notifications.shop_timezone,
+        "report_hour": f"{settings.notifications.daily_report_hour:02d}",
         "has_route": route.is_configured if route else False,
         "chat_id": route.chat_id or False if route else False,
         "thread_id": route.thread_id or False if route else False,

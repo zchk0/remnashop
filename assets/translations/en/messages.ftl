@@ -2102,3 +2102,8 @@ msg-device-details =
     Last subscription request: { $last_fetched_at_local }
 msg-device-rename = Send a device name of up to 32 characters.
 msg-subscription-local-expiry = <b>Expires:</b> { $expire_at_local }
+
+msg-report-schedule =
+    Shop time zone is { $shop_timezone }. Yesterday’s report is sent at { $report_hour }:05 local time.
+
+    Enter the time zone and the hour from 0 to 23, e.g. <code>Asia/Novosibirsk 9</code>. The time zone also sets calendar boundaries for shop statistics.

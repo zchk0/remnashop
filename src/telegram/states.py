@@ -219,6 +219,7 @@ class RemnashopNotifications(StatesGroup):
     USER = State()
     SYSTEM = State()
     SYSTEM_TYPE = State()
+    REPORT_SCHEDULE = State()
     SYSTEM_ROUTE = State()
     SYSTEM_ROUTE_CHAT_ID = State()
     SYSTEM_ROUTE_THREAD_ID = State()

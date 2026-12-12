@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Optional
 
@@ -200,7 +200,7 @@ class RemnaWebhookService:
                 )
             )
 
-    async def handle_node_event(self, event: str, node: NodeDto) -> None:
+    async def handle_node_event(self, event: str, node: NodeDto, timestamp: datetime) -> None:
         logger.info(f"Received node event '{event}' for node '{node.name}'")
 
         if event not in {
@@ -211,51 +211,28 @@ class RemnaWebhookService:
             logger.warning(f"Unhandled node event '{event}' for node '{node.name}'")
             return
 
-        if event == RemnaNodeEvent.CONNECTION_LOST:
-            await self.event_bus.publish(
-                NodeConnectionLostEvent(
-                    country=country_code_to_flag(code=node.country_code),
-                    name=node.name,
-                    address=node.address,
-                    port=node.port,
-                    traffic_used=i18n_format_bytes_to_unit(node.traffic_used_bytes),
-                    traffic_limit=i18n_format_bytes_to_unit(node.traffic_limit_bytes or None),
-                    last_status_message=node.last_status_message,
-                    last_status_change=node.last_status_change.strftime(DATETIME_VIEW_FORMAT)
-                    if node.last_status_change
-                    else None,
-                )
+        event_class = {
+            RemnaNodeEvent.CONNECTION_LOST: NodeConnectionLostEvent,
+            RemnaNodeEvent.CONNECTION_RESTORED: NodeConnectionRestoredEvent,
+            RemnaNodeEvent.TRAFFIC_NOTIFY: NodeTrafficReachedEvent,
+        }[RemnaNodeEvent(event)]
+        # Panel health checks may overwrite last_status_change while a node is offline.
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        changed = node.last_status_change if event == RemnaNodeEvent.TRAFFIC_NOTIFY else timestamp
+        await self.event_bus.publish(
+            event_class(
+                occurred_at=timestamp,
+                country=country_code_to_flag(code=node.country_code),
+                name=node.name,
+                address=node.address,
+                port=node.port,
+                traffic_used=i18n_format_bytes_to_unit(node.traffic_used_bytes),
+                traffic_limit=i18n_format_bytes_to_unit(node.traffic_limit_bytes or None),
+                last_status_message=node.last_status_message,
+                last_status_change=changed.strftime(DATETIME_VIEW_FORMAT) if changed else None,
             )
-        elif event == RemnaNodeEvent.CONNECTION_RESTORED:
-            await self.event_bus.publish(
-                NodeConnectionRestoredEvent(
-                    country=country_code_to_flag(code=node.country_code),
-                    name=node.name,
-                    address=node.address,
-                    port=node.port,
-                    traffic_used=i18n_format_bytes_to_unit(node.traffic_used_bytes),
-                    traffic_limit=i18n_format_bytes_to_unit(node.traffic_limit_bytes or None),
-                    last_status_message=node.last_status_message,
-                    last_status_change=node.last_status_change.strftime(DATETIME_VIEW_FORMAT)
-                    if node.last_status_change
-                    else None,
-                )
-            )
-        elif event == RemnaNodeEvent.TRAFFIC_NOTIFY:
-            await self.event_bus.publish(
-                NodeTrafficReachedEvent(
-                    country=country_code_to_flag(code=node.country_code),
-                    name=node.name,
-                    address=node.address,
-                    port=node.port,
-                    traffic_used=i18n_format_bytes_to_unit(node.traffic_used_bytes),
-                    traffic_limit=i18n_format_bytes_to_unit(node.traffic_limit_bytes or None),
-                    last_status_message=node.last_status_message,
-                    last_status_change=node.last_status_change.strftime(DATETIME_VIEW_FORMAT)
-                    if node.last_status_change
-                    else None,
-                )
-            )
+        )
 
     async def _process_expiration_event(
         self,

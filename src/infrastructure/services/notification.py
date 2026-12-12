@@ -25,6 +25,7 @@ from aiogram.types import (
 from aiogram.utils.formatting import Text
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from loguru import logger
+from redis.asyncio import Redis
 
 from src.application.common import EventPublisher, Notifier, TranslatorHub
 from src.application.common.dao import SettingsDao, UserDao
@@ -43,6 +44,7 @@ from src.application.events.system import (
     BlacklistRegistrationAttemptEvent,
     BotUpdateEvent,
     EarningTaskCompletedEvent,
+    NodeStatusChangedEvent,
     PromocodeActivatedEvent,
     RemnashopWelcomeEvent,
     SubscriptionRevokedEvent,
@@ -62,10 +64,12 @@ from src.application.events.user import (
     UserNotConnectedEvent,
 )
 from src.core.config import AppConfig
-from src.core.constants import RAW_BUTTON_TEXT_PREFIX
-from src.core.enums import Locale, Role
+from src.core.constants import DATETIME_VIEW_FORMAT, RAW_BUTTON_TEXT_PREFIX
+from src.core.enums import Locale, MediaType, Role
 from src.core.types import AnyKeyboard, NotificationType
+from src.core.utils.time import shop_zone
 from src.infrastructure.payment_gateways.diagnostics import find_payment_gateway_timeout
+from src.infrastructure.services.admin_telegram import AdminCard, AdminTelegramQueue
 from src.infrastructure.services.event_bus import on_event
 from src.infrastructure.services.notification_queue import NotificationWorker
 from src.telegram.keyboards import (
@@ -90,8 +94,10 @@ class NotificationService(Notifier):
         settings_dao: SettingsDao,
         worker: NotificationWorker,
         event_publisher: EventPublisher,
+        redis: Redis,
     ) -> None:
         self.bot = bot
+        self.admin_queue = AdminTelegramQueue(redis, self._send_admin_card)
         self.config = config
         self.translator_hub = translator_hub
         self.user_dao = user_dao
@@ -201,6 +207,11 @@ class NotificationService(Notifier):
 
         payload = event.as_payload()
         payload.reply_markup = self._resolve_keyboard(event)
+        if isinstance(event, NodeStatusChangedEvent):
+            zone = shop_zone(settings.notifications.shop_timezone)
+            payload.i18n_kwargs["last_status_change"] = event.occurred_at.astimezone(zone).strftime(
+                DATETIME_VIEW_FORMAT + " %Z"
+            )
         await self.notify_system(payload, notification_type=event.notification_type)
 
     async def deliver_system_event(self, event: SystemEvent) -> None:
@@ -316,32 +327,14 @@ class NotificationService(Notifier):
             else None
         )
 
+        if chat_id is None:
+            raise ValueError("Missing chat ID")
+        card = self._admin_card(payload, chat_id, text, reply_markup, thread_id=thread_id)
         try:
-            if payload.is_text:
-                return await self.bot.send_message(
-                    chat_id=chat_id,  # type:ignore[arg-type]
-                    text=text,
-                    message_thread_id=thread_id,
-                    link_preview_options=self._get_link_preview_options(payload),
-                    disable_notification=payload.disable_notification,
-                    reply_markup=reply_markup,
-                )
-            elif payload.media:
-                method = self._get_media_method(payload)
-                if not method:
-                    logger.warning(f"Unknown media type for payload '{payload}'")
-                    return
-                media = self._build_media(payload.media)
-                return await method(
-                    chat_id,
-                    media,
-                    caption=text,
-                    message_thread_id=thread_id,
-                    disable_notification=payload.disable_notification,
-                    reply_markup=reply_markup,
-                )
-            else:
-                logger.error(f"Payload must contain text or media for route {chat_id}:{thread_id}")
+            # Campaign posts and the transactional outbox own their retries.
+            if raise_on_error:
+                return await self._send_admin_card(card)
+            return await self.admin_queue.deliver(card)
 
         except (
             TelegramForbiddenError,
@@ -362,6 +355,62 @@ class NotificationService(Notifier):
                 raise
 
         return None
+
+    def _admin_card(
+        self,
+        payload: MessagePayloadDto,
+        chat_id: int,
+        text: str,
+        markup: AnyKeyboard | None,
+        *,
+        thread_id: int | None = None,
+        personal: bool = False,
+    ) -> AdminCard:
+        preview = self._get_link_preview_options(payload)
+        return AdminCard(
+            chat_id=chat_id,
+            thread_id=thread_id,
+            text=text,
+            markup=markup,
+            silent=payload.disable_notification,
+            media=payload.media,
+            media_type=payload.media_type,
+            effect=payload.message_effect if personal else None,
+            preview_disabled=preview.is_disabled is True,
+            preview_url=preview.url,
+            delete_after=payload.delete_after if personal else None,
+        )
+
+    async def _send_admin_card(self, card: AdminCard) -> Message | None:
+        kwargs: dict[str, Any] = {
+            "message_thread_id": card.thread_id,
+            "disable_notification": card.silent,
+            "reply_markup": card.markup,
+        }
+        if card.effect:
+            kwargs["message_effect_id"] = card.effect
+        message: Message
+        if card.media_type and card.media:
+            method = self._get_media_method(card.media_type)
+            if not method:
+                raise ValueError("Unsupported admin notification media")
+            message = await method(
+                card.chat_id, self._build_media(card.media), caption=card.text, **kwargs
+            )
+        else:
+            message = await self.bot.send_message(
+                chat_id=card.chat_id,
+                text=card.text,
+                link_preview_options=LinkPreviewOptions(
+                    is_disabled=card.preview_disabled, url=card.preview_url
+                ),
+                **kwargs,
+            )
+        if message and card.delete_after:
+            asyncio.create_task(
+                self._schedule_message_deletion(card.chat_id, message.message_id, card.delete_after)
+            )
+        return message
 
     async def notify_channel(self, chat_id: int, payload: MessagePayloadDto) -> Optional[Message]:
         return await self._send_to_route(
@@ -401,7 +450,7 @@ class NotificationService(Notifier):
         logger.debug(f"Starting broadcast to '{len(users)}' users")
 
         results = await asyncio.gather(
-            *(self._send_message(user, payload) for user in users),
+            *(self._send_message(user, payload, admin=not raise_on_error) for user in users),
             return_exceptions=True,
         )
 
@@ -418,6 +467,8 @@ class NotificationService(Notifier):
         self,
         user: Union[TempUserDto, UserDto],
         payload: MessagePayloadDto,
+        *,
+        admin: bool = False,
     ) -> Optional[Message]:
         if user.telegram_id is None:
             logger.debug(f"Skipping notification for web-only user {user.log}")
@@ -450,6 +501,16 @@ class NotificationService(Notifier):
         }
 
         try:
+            if admin:
+                return await self.admin_queue.deliver(
+                    self._admin_card(
+                        payload,
+                        user.telegram_id,
+                        text,
+                        reply_markup,
+                        personal=True,
+                    )
+                )
             if payload.is_text:
                 message = await self.bot.send_message(
                     chat_id=user.telegram_id,
@@ -458,7 +519,7 @@ class NotificationService(Notifier):
                     **kwargs,
                 )
             elif payload.media:
-                method = self._get_media_method(payload)
+                method = self._get_media_method(payload.media_type)
                 media = self._build_media(payload.media)
 
                 if not method:
@@ -506,17 +567,17 @@ class NotificationService(Notifier):
             )
         return LinkPreviewOptions(is_disabled=False, url=url)
 
-    def _get_media_method(self, payload: MessagePayloadDto) -> Optional[Callable[..., Any]]:
-        if payload.is_photo:
+    def _get_media_method(self, media_type: MediaType | None) -> Optional[Callable[..., Any]]:
+        if media_type is MediaType.PHOTO:
             return self.bot.send_photo
 
-        if payload.is_video:
+        if media_type is MediaType.VIDEO:
             return self.bot.send_video
 
-        if payload.is_document:
+        if media_type is MediaType.DOCUMENT:
             return self.bot.send_document
 
-        if payload.is_animation:
+        if media_type is MediaType.GIF:
             return self.bot.send_animation
 
         return None

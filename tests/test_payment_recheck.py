@@ -36,6 +36,7 @@ from src.core.exceptions import (
     PlategaPaymentCheckUnavailableError,
     PurchaseError,
 )
+from src.core.utils.i18n_helpers import i18n_format_days
 from src.core.utils.time import datetime_now
 from src.infrastructure.payment_gateways import PlategaGateway
 from src.infrastructure.payment_gateways.base import PaymentStatus
@@ -590,3 +591,14 @@ async def test_admin_gets_result_or_api_error_without_leaving_transaction_card(
         payload = notification["payload"]
         assert payload.i18n_key == "ntf-user.payment-recheck-success"
         assert "подписка начислена" in i18n.get(payload.i18n_key, **payload.i18n_kwargs)
+
+
+async def test_renewal_notification_uses_paid_term_even_when_old_plan_is_longer(payment):
+    payment.transaction.purchase_type = PurchaseType.RENEW
+    payment.process.subscription_dao.get_current.return_value = SimpleNamespace(
+        plan_snapshot=replace(payment.transaction.plan_snapshot, duration=365)
+    )
+    await payment.recheck(payment.actor, payment.transaction.payment_id)
+    event = payment.process.event_publisher.publish.await_args.args[0]
+    assert event.event_key == "event-subscription.renew"
+    assert event.as_payload().i18n_kwargs["plan_duration"] == i18n_format_days(30)

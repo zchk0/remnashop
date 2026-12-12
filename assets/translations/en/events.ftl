@@ -615,3 +615,44 @@ event-remnashop-welcome =
     A VPN service covering everything from our own apps for multiple platforms to simple subscription configurations for your preferred clients.
 
     ⭐ <i>Star us on <a href="{ $repository }">GitHub</a> and join our <a href="https://t.me/@alstrive">community</a>.</i>
+
+event-shop-report =
+    📊 <b>Daily report for { $day } · { $zone }</b>
+    Registrations — { $new_users }
+    Trials started — { $new_trials }
+    First payments — { $payers }, including trial conversions — { $converted }
+
+    <b>Revenue — { $revenue }</b>
+    Purchases — { $new }
+    Renewals — { $renew }
+    Plan changes — { $change }
+
+    <b>Active now</b>
+    Trial subscriptions — { $active_trials }
+    Paid subscriptions — { $active_paid }
+    Paid with no first connection — { $never }
+
+    <b>Top referrers for the day</b>
+    { $top }
+
+service-issue =
+    { $kind ->
+    [smtp] SMTP delivery errors
+    [gateway] failed payments through { $gateway } in the past hour
+    [outbox] promo code events waiting over 5 minutes
+    [exhausted] promo code events out of retries
+    [signup] registration surge in the past hour
+    [trial] trial activation surge in the past hour
+    *[other] service issue
+    }
+
+event-service-alert =
+    ⚠️ <b>Needs attention</b>
+    { service-issue }{ $kind ->
+    [smtp] .
+    *[other] { " — " }{ $value }
+    }
+
+event-service-recovered =
+    ✅ <b>Alert cleared</b>
+    { service-issue }

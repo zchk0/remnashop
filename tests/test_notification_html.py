@@ -12,7 +12,13 @@ from fluent_compiler.bundle import FluentBundle
 from fluentogram.translator import FluentTranslator
 from remnapy.enums import TrafficLimitStrategy
 
-from src.application.dto import MediaDescriptorDto, SystemNotificationRouteDto, TempUserDto, UserDto
+from src.application.dto import (
+    MediaDescriptorDto,
+    SettingsDto,
+    SystemNotificationRouteDto,
+    TempUserDto,
+    UserDto,
+)
 from src.application.events import ErrorEvent
 from src.application.events.system import (
     ChannelCheckErrorEvent,
@@ -26,13 +32,20 @@ from src.application.events.system import (
 )
 from src.application.events.user import ReferralAttachedEvent, SubscriptionLimitedEvent
 from src.application.services.broadcast import BroadcastSender
-from src.core.constants import RAW_BUTTON_TEXT_PREFIX, USER_KEY
-from src.core.enums import Locale, MediaType, PlanType
+from src.core.constants import CONTAINER_KEY, RAW_BUTTON_TEXT_PREFIX, USER_KEY
+from src.core.enums import Locale, MediaType, PlanType, SystemNotificationType
 from src.core.utils.i18n_helpers import i18n_format_days, i18n_format_traffic_limit
 from src.infrastructure.di.providers.retort import RetortProvider
 from src.infrastructure.services.notification import NotificationService
 from src.infrastructure.services.translator import TranslatorRunnerImpl
+from src.infrastructure.taskiq.tasks.shop import alert_payload
 from src.telegram.routers.dashboard.broadcast.handlers import on_link_preview_toggle, on_preview
+from src.telegram.routers.dashboard.remnashop.notifications.dialog import (
+    report_schedule,
+    system_type,
+)
+from src.telegram.routers.dashboard.remnashop.notifications.getters import system_type_getter
+from src.telegram.routers.dashboard.remnashop.notifications.handlers import on_report_schedule_input
 
 NAME = '<🐈 Alice & "Bob">'
 REASON = 'Bad Request: Unsupported start tag "<invalid>" & connection failed'
@@ -251,6 +264,7 @@ async def test_notification_delivery_preserves_safe_html(translator, destination
         user_dao=AsyncMock(),
         settings_dao=AsyncMock(),
         worker=AsyncMock(),
+        redis=SimpleNamespace(exists=AsyncMock(return_value=0)),
         event_publisher=publisher,
     )
     payload = UserRegisteredEvent(telegram_id=123, name=NAME).as_payload()
@@ -306,6 +320,7 @@ async def test_broadcast_link_preview_uses_the_saved_toggle(translator, button_u
         user_dao=AsyncMock(),
         settings_dao=AsyncMock(),
         worker=AsyncMock(),
+        redis=SimpleNamespace(exists=AsyncMock(return_value=0)),
         event_publisher=AsyncMock(),
     )
 
@@ -321,3 +336,69 @@ async def test_broadcast_link_preview_uses_the_saved_toggle(translator, button_u
     await on_link_preview_toggle.__dishka_orig_func__(None, None, manager, retort)
     await on_preview.__dishka_orig_func__(None, None, manager, retort, notifier, sender)
     assert bot.send_message.await_args.kwargs["link_preview_options"].is_disabled is True
+
+
+@pytest.mark.parametrize("locale", ["ru", "en"])
+def test_daily_report_and_service_alerts_in_admin_languages(locale):
+    translator = _translator(locale)
+    report = translator.get(
+        "event-shop-report",
+        day="31.12.2026",
+        zone="Asia/Novosibirsk",
+        new_users=30,
+        new_trials=20,
+        payers=4,
+        converted=2,
+        revenue="30.00 USD · 200.00 RUB",
+        new="3",
+        renew="1",
+        change="0",
+        active_trials=10,
+        active_paid=50,
+        never="—",
+        top="&lt;User&gt; — 3",
+    )
+    for expected in ("31.12.2026", "Asia/Novosibirsk", "30.00 USD", "200.00 RUB", "<User>"):
+        assert expected in plain_text(report)
+    for problem in ("smtp", "gateway:PLATEGA", "signup", "trial", "outbox", "exhausted"):
+        for active in (True, False):
+            payload = alert_payload(problem, active, 35)
+            text = plain_text(translator.get(payload.i18n_key, **payload.i18n_kwargs))
+            assert ("35" in text) == (active and problem != "smtp")
+            assert ("PLATEGA" in text) == problem.startswith("gateway")
+    assert "09:05" in translator.get("btn-report-schedule", shop_timezone="UTC", report_hour="09")
+
+
+async def test_report_schedule_in_telegram_only_appears_for_daily_report(translator):
+    settings = SettingsDto()
+    settings.notifications.shop_timezone = "Asia/Novosibirsk"
+    settings.notifications.daily_report_hour = 9
+    dao = SimpleNamespace(get=AsyncMock(return_value=settings))
+    user = UserDto(name="Admin")
+    manager = SimpleNamespace(
+        dialog_data={},
+        is_preview=lambda: False,
+        switch_to=AsyncMock(),
+        middleware_data={
+            USER_KEY: user,
+            CONTAINER_KEY: SimpleNamespace(get=AsyncMock(return_value=translator)),
+        },
+    )
+    for kind in (SystemNotificationType.SERVICE_ALERT, SystemNotificationType.DAILY_REPORT):
+        manager.dialog_data["notification_type"] = kind.value
+        data = await system_type_getter.__dishka_orig_func__(manager, dao)
+        rows = await system_type.keyboard.render_keyboard(data, manager)
+        buttons = [button.text for row in rows for button in row]
+        assert any("09:05" in button for button in buttons) == (
+            kind == SystemNotificationType.DAILY_REPORT
+        )
+    assert "Ежедневный отчёт" in await system_type.render_text(data, manager)
+    assert "Asia/Novosibirsk" in await report_schedule.render_text(data, manager)
+    save, notifier = AsyncMock(), AsyncMock()
+    handler = on_report_schedule_input.__dishka_orig_func__
+    await handler(SimpleNamespace(text="UTC 24"), None, manager, notifier, save)
+    save.assert_not_awaited()
+    notifier.notify_user.assert_awaited_once()
+    await handler(SimpleNamespace(text="Europe/Moscow 8"), None, manager, notifier, save)
+    assert save.await_args.args[1].zone == "Europe/Moscow"
+    assert save.await_args.args[1].hour == 8

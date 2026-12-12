@@ -7,7 +7,7 @@ from adaptix import Retort
 from adaptix.conversion import ConversionRetort
 from loguru import logger
 from redis.asyncio import Redis
-from sqlalchemy import Numeric, and_, case, func, or_, select, update
+from sqlalchemy import Numeric, Select, SQLColumnExpression, and_, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import TransactionDao
@@ -20,12 +20,69 @@ from src.core.enums import (
     TransactionStatus,
 )
 from src.core.utils.time import datetime_now
-from src.infrastructure.database.models import PromocodeActivation, Transaction
+from src.infrastructure.database.models import PromocodeActivation, Subscription, Transaction
 
-_RECEIVED_PAYMENT = and_(
+from .settings import get_shop_zone
+
+# Legacy orders predate fulfilled_at. A manual issue earns revenue only on payment.
+RECEIVED_AT = func.coalesce(
+    Transaction.paid_after_issue_at, Transaction.fulfilled_at, Transaction.created_at
+)
+RECEIVED_PAYMENT = and_(
     Transaction.status == TransactionStatus.COMPLETED,
     or_(Transaction.issued_by.is_(None), Transaction.paid_after_issue_at.is_not(None)),
 )
+
+
+def paid_subscription_query(
+    user_id: int | SQLColumnExpression[int],
+    subscription_id: int | SQLColumnExpression[int],
+    plan_id: int | SQLColumnExpression[int],
+    subscription_created_at: datetime | SQLColumnExpression[datetime],
+) -> Select[tuple[bool]]:
+    # Transactions record the purchased plan, but have no foreign key to the subscription.
+    completed_at = func.coalesce(Transaction.fulfilled_at, Transaction.created_at)
+    amount = Transaction.pricing["final_amount"].as_string().cast(Numeric)
+    latest = (
+        select(
+            completed_at.label("completed_at"),
+            Transaction.fulfilled_at,
+            and_(RECEIVED_PAYMENT, amount > 0).label("paid"),
+        )
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.is_test.is_(False),
+            Transaction.plan_snapshot["id"].as_integer() == plan_id,
+            Transaction.status.in_((TransactionStatus.COMPLETED, TransactionStatus.REFUNDED)),
+        )
+        .order_by(completed_at.desc(), Transaction.id.desc())
+        .limit(1)
+        .correlate(Subscription)
+        .subquery()
+    )
+    free_replacement = (
+        select(PromocodeActivation.id)
+        .where(
+            PromocodeActivation.user_id == user_id,
+            PromocodeActivation.status == PromocodeActivationStatus.APPLIED,
+            PromocodeActivation.reward_type_snapshot == PromocodeRewardType.SUBSCRIPTION,
+            or_(
+                PromocodeActivation.target_subscription_id == subscription_id,
+                PromocodeActivation.target_subscription_id.is_(None),
+            ),
+            PromocodeActivation.activated_at >= latest.c.completed_at,
+        )
+        .correlate(Subscription, latest)
+        .exists()
+    )
+    return (
+        select(latest.c.paid)
+        .correlate(Subscription)
+        .where(
+            or_(latest.c.fulfilled_at.is_(None), latest.c.fulfilled_at >= subscription_created_at),
+            ~free_replacement,
+        )
+    )
 
 
 class TransactionDaoImpl(TransactionDao):
@@ -106,43 +163,7 @@ class TransactionDaoImpl(TransactionDao):
     async def has_paid_subscription(
         self, user_id: int, subscription_id: int, plan_id: int, subscription_created_at: datetime
     ) -> bool:
-        # Transactions record the purchased plan, but have no foreign key to the subscription.
-        completed_at = func.coalesce(Transaction.fulfilled_at, Transaction.created_at)
-        amount = Transaction.pricing["final_amount"].as_string().cast(Numeric)
-        latest = (
-            select(
-                completed_at.label("completed_at"),
-                Transaction.fulfilled_at,
-                and_(_RECEIVED_PAYMENT, amount > 0).label("paid"),
-            )
-            .where(
-                Transaction.user_id == user_id,
-                Transaction.is_test.is_(False),
-                Transaction.plan_snapshot["id"].as_integer() == plan_id,
-                Transaction.status.in_((TransactionStatus.COMPLETED, TransactionStatus.REFUNDED)),
-            )
-            .order_by(completed_at.desc(), Transaction.id.desc())
-            .limit(1)
-            .subquery()
-        )
-        free_replacement = (
-            select(PromocodeActivation.id)
-            .where(
-                PromocodeActivation.user_id == user_id,
-                PromocodeActivation.status == PromocodeActivationStatus.APPLIED,
-                PromocodeActivation.reward_type_snapshot == PromocodeRewardType.SUBSCRIPTION,
-                or_(
-                    PromocodeActivation.target_subscription_id == subscription_id,
-                    PromocodeActivation.target_subscription_id.is_(None),
-                ),
-                PromocodeActivation.activated_at >= latest.c.completed_at,
-            )
-            .exists()
-        )
-        stmt = select(latest.c.paid).where(
-            or_(latest.c.fulfilled_at.is_(None), latest.c.fulfilled_at >= subscription_created_at),
-            ~free_replacement,
-        )
+        stmt = paid_subscription_query(user_id, subscription_id, plan_id, subscription_created_at)
         return bool(await self.session.scalar(stmt))
 
     async def get_all(self, limit: int = 100, offset: int = 0) -> list[TransactionDto]:
@@ -330,7 +351,7 @@ class TransactionDaoImpl(TransactionDao):
         return total
 
     async def count_paying_users(self) -> int:
-        stmt = select(func.count(func.distinct(Transaction.user_id))).where(_RECEIVED_PAYMENT)
+        stmt = select(func.count(func.distinct(Transaction.user_id))).where(RECEIVED_PAYMENT)
 
         return await self.session.scalar(stmt) or 0
 
@@ -355,7 +376,7 @@ class TransactionDaoImpl(TransactionDao):
         return await self.session.scalar(stmt) or 0
 
     async def get_gateway_stats(self) -> list[GatewayStatsDto]:
-        now = datetime_now()
+        now = datetime_now().astimezone(await get_shop_zone(self.session))
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         week_ago = (now - timedelta(days=now.weekday())).replace(
             hour=0, minute=0, second=0, microsecond=0
@@ -369,7 +390,7 @@ class TransactionDaoImpl(TransactionDao):
         plan_amount = func.coalesce(Transaction.pricing["plan_amount"].as_float(), final_amount)
         is_free = final_amount == 0
         is_completed = Transaction.status == TransactionStatus.COMPLETED
-        received = _RECEIVED_PAYMENT
+        received = and_(RECEIVED_PAYMENT, Transaction.is_test.is_(False))
 
         stmt = select(
             Transaction.gateway_type,
@@ -380,7 +401,7 @@ class TransactionDaoImpl(TransactionDao):
             func.sum(
                 case(
                     (
-                        and_(received, Transaction.created_at >= today_start),
+                        and_(received, RECEIVED_AT >= today_start),
                         final_amount,
                     ),
                     else_=0.0,
@@ -389,7 +410,7 @@ class TransactionDaoImpl(TransactionDao):
             func.sum(
                 case(
                     (
-                        and_(received, Transaction.created_at >= week_ago),
+                        and_(received, RECEIVED_AT >= week_ago),
                         final_amount,
                     ),
                     else_=0.0,
@@ -398,7 +419,7 @@ class TransactionDaoImpl(TransactionDao):
             func.sum(
                 case(
                     (
-                        and_(received, Transaction.created_at >= month_ago),
+                        and_(received, RECEIVED_AT >= month_ago),
                         final_amount,
                     ),
                     else_=0.0,
@@ -409,8 +430,8 @@ class TransactionDaoImpl(TransactionDao):
                     (
                         and_(
                             received,
-                            Transaction.created_at >= last_month_start,
-                            Transaction.created_at < last_month_end,
+                            RECEIVED_AT >= last_month_start,
+                            RECEIVED_AT < last_month_end,
                         ),
                         final_amount,
                     ),
@@ -455,7 +476,7 @@ class TransactionDaoImpl(TransactionDao):
                 func.sum(final_amount_expr).label("total_income"),
             )
             .where(
-                _RECEIVED_PAYMENT,
+                RECEIVED_PAYMENT,
                 plan_id_expr.isnot(None),
             )
             .group_by(plan_id_expr, Transaction.currency)
@@ -516,7 +537,7 @@ class TransactionDaoImpl(TransactionDao):
             select(Transaction.created_at)
             .where(
                 Transaction.user_id == user_id,
-                _RECEIVED_PAYMENT,
+                RECEIVED_PAYMENT,
             )
             .order_by(Transaction.created_at.desc())
             .limit(1)
@@ -529,7 +550,7 @@ class TransactionDaoImpl(TransactionDao):
             )
             .where(
                 Transaction.user_id == user_id,
-                _RECEIVED_PAYMENT,
+                RECEIVED_PAYMENT,
                 Transaction.pricing["final_amount"].as_float() > 0,
             )
             .group_by(Transaction.currency)

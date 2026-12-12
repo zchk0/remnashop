@@ -9,9 +9,11 @@ from src.application.common import Notifier
 from src.application.common.dao import SettingsDao
 from src.application.dto import TelegramUserDto
 from src.application.use_cases.settings.commands.notifications import (
+    ReportSchedule,
     ToggleNotification,
     UpdateDefaultNotificationRoute,
     UpdateDefaultNotificationRouteDto,
+    UpdateReportSchedule,
     UpdateSystemNotificationRoute,
     UpdateSystemNotificationRouteDto,
 )
@@ -213,3 +215,23 @@ async def on_default_route_thread_id_input(
         UpdateDefaultNotificationRouteDto(chat_id=chat_id, thread_id=thread_id),
     )
     await dialog_manager.switch_to(RemnashopNotifications.SYSTEM_DEFAULT_ROUTE)
+
+
+@inject
+async def on_report_schedule_input(
+    message: Message,
+    widget: MessageInput,
+    dialog_manager: DialogManager,
+    notifier: FromDishka[Notifier],
+    update_report_schedule: FromDishka[UpdateReportSchedule],
+) -> None:
+    dialog_manager.show_mode = ShowMode.EDIT
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    try:
+        zone, hour = (message.text or "").split()
+        data = ReportSchedule(zone, int(hour))
+    except ValueError:
+        await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
+        return
+    await update_report_schedule(user, data)
+    await dialog_manager.switch_to(RemnashopNotifications.SYSTEM_TYPE)

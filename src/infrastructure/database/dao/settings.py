@@ -1,4 +1,5 @@
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from adaptix import Retort
 from adaptix.conversion import ConversionRetort
@@ -10,11 +11,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.application.common.dao import SettingsDao
 from src.application.dto import SettingsDto
 from src.core.constants import TTL_6H
+from src.core.utils.time import shop_zone
 from src.infrastructure.database.models import Settings
 from src.infrastructure.redis.cache import invalidate_cache, provide_cache
 from src.infrastructure.redis.keys import SETTINGS_PREFIX
 
 from .base import BaseDaoImpl
+
+
+async def get_shop_zone(session: AsyncSession) -> ZoneInfo:
+    name = await session.scalar(
+        select(Settings.notifications["shop_timezone"].as_string()).limit(1)
+    )
+    return shop_zone(name or "UTC")
 
 
 class SettingsDaoImpl(SettingsDao, BaseDaoImpl):

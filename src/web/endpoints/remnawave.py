@@ -5,6 +5,7 @@ from dishka import FromDishka
 from dishka.integrations.fastapi import inject
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from loguru import logger
+from pydantic import AwareDatetime, TypeAdapter
 from remnapy.controllers import WebhookUtility
 from remnapy.models.webhook import (
     NodeDto,
@@ -62,7 +63,9 @@ async def _dispatch_v3_webhook(
             event_name, data.user, data.hwid_user_device
         )
     elif isinstance(data, NodeDto):
-        await remna_webhook_service.handle_node_event(event_name, data)
+        await remna_webhook_service.handle_node_event(
+            event_name, data, TypeAdapter(AwareDatetime).validate_python(raw_payload["timestamp"])
+        )
     elif isinstance(data, V3TorrentReport):
         await remna_webhook_service.handle_torrent_blocker_event(data)
     else:
@@ -108,7 +111,7 @@ async def _process_remnawave_webhook(
 
         elif WebhookUtility.is_node_event(payload.event):
             node = cast(NodeDto, WebhookUtility.get_typed_data(payload))
-            await remna_webhook_service.handle_node_event(payload.event, node)
+            await remna_webhook_service.handle_node_event(payload.event, node, payload.timestamp)
 
         elif WebhookUtility.is_torrent_blocker_event(payload.event):
             report = cast(TorrentBlockerReportDto, WebhookUtility.get_typed_data(payload))

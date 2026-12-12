@@ -31,6 +31,8 @@ from src.infrastructure.database.models.promocode import (
     YearlyRewardGrant,
 )
 
+from .settings import get_shop_zone
+
 
 class PromocodeDaoImpl(PromocodeDao):
     def __init__(self, session: AsyncSession, conversion_retort: ConversionRetort) -> None:
@@ -195,7 +197,9 @@ class PromocodeDaoImpl(PromocodeDao):
 
     async def get_statistics(self) -> PromocodeStatisticsDto:
         now = datetime_now()
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start = now.astimezone(await get_shop_zone(self.session)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
         week_ago = now - timedelta(days=7)
         month_ago = now - timedelta(days=30)
 
@@ -280,7 +284,9 @@ class PromocodeDaoImpl(PromocodeDao):
             return None
 
         now = datetime_now()
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start = now.astimezone(await get_shop_zone(self.session)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
         week_ago = now - timedelta(days=7)
         month_ago = now - timedelta(days=30)
 

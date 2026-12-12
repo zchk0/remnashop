@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from loguru import logger
 
@@ -104,3 +105,33 @@ class UpdateDefaultNotificationRoute(
             f"chat={chat_id}, thread={data.thread_id}"
         )
         return updated
+
+
+@dataclass(frozen=True)
+class ReportSchedule:
+    zone: str
+    hour: int
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.hour <= 23 or len(self.zone) > 80:
+            raise ValueError("Invalid shop time")
+        try:
+            ZoneInfo(self.zone)
+        except ZoneInfoNotFoundError as e:
+            raise ValueError("Unknown shop time zone") from e
+
+
+class UpdateReportSchedule(Interactor[ReportSchedule, None]):
+    required_permission = Permission.SETTINGS_NOTIFICATIONS
+
+    def __init__(self, uow: UnitOfWork, settings_dao: SettingsDao) -> None:
+        self.uow = uow
+        self.settings_dao = settings_dao
+
+    async def _execute(self, actor: UserDto, data: ReportSchedule) -> None:
+        async with self.uow:
+            settings = await self.settings_dao.get_fresh(for_update=True)
+            settings.notifications.shop_timezone = data.zone
+            settings.notifications.daily_report_hour = data.hour
+            await self.settings_dao.update(settings)
+            await self.uow.commit()

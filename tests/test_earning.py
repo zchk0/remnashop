@@ -694,7 +694,7 @@ async def test_channel_counters_use_successful_completions_and_exclude_paused_ta
             )
         ),
     )
-    service = GetEarningChannels(dao)
+    service = GetEarningChannels(dao, SimpleNamespace(get=AsyncMock(return_value=SettingsDto())))
     with pytest.raises(PermissionDeniedError):
         await service(UserDto(name="User"))
     result = await service(UserDto(name="Admin", role=Role.ADMIN))

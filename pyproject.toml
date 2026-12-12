@@ -35,6 +35,7 @@ dependencies = [
     "qrcode[pil]>=8.2",
     "pyjwt>=2.13.0",
     "greenlet>=3.3.0",
+    "tzdata>=2026.6",
 ]
 
 [tool.uv.sources]

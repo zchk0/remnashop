@@ -734,3 +734,5 @@ btn-device-clear-name = Clear name
 btn-device-delete = Delete device
 btn-sync-import-users = Sync and import missing users
 btn-sync-existing-users = Sync existing users
+
+btn-report-schedule = 🕒 { $shop_timezone } · { $report_hour }:05
