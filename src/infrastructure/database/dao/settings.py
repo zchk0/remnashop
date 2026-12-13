@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import SettingsDao
-from src.application.dto import SettingsDto
+from src.application.dto import BlacklistSourceDto, SettingsDto
 from src.core.constants import TTL_6H
 from src.core.utils.time import shop_zone
 from src.infrastructure.database.models import Settings
@@ -43,7 +43,15 @@ class SettingsDaoImpl(SettingsDao, BaseDaoImpl):
 
     @invalidate_cache(key_builder=SETTINGS_PREFIX)
     async def create_default(self) -> SettingsDto:
-        settings_data = self.retort.dump(SettingsDto())
+        defaults = SettingsDto()
+        defaults.blacklist.sources = [
+            BlacklistSourceDto(
+                id=1,
+                name="remnashop/blacklist",
+                url="https://raw.githubusercontent.com/remnashop/blacklist/main/blacklist.txt",
+            )
+        ]
+        settings_data = self.retort.dump(defaults)
         settings_data.pop("id", None)
         db_settings = Settings(**settings_data)
         self.session.add(db_settings)

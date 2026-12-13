@@ -14,6 +14,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=256)
     name: Optional[str] = Field(default=None, min_length=1, max_length=128)
     referral_code: Optional[str] = Field(default=None, min_length=3, max_length=64)
+    ad_code: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("email")
     @classmethod
@@ -130,6 +131,11 @@ class TelegramAuthRequest(BaseModel):
     photo_url: Optional[str] = None
     auth_date: int
     hash: str
+
+
+class TelegramLoginRequest(TelegramAuthRequest):
+    referral_code: str | None = Field(default=None, min_length=3, max_length=64)
+    ad_code: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class TelegramWebAppAuthRequest(BaseModel):

@@ -142,7 +142,7 @@ async def setup_purchase(db):
         AsyncMock(),
         outbox,
     )
-    worker = DeliveryWorker(db, outbox, users, dao, process, rewards, notifications)
+    worker = DeliveryWorker(db, outbox, users, dao, process, rewards, notifications, AsyncMock())
     command = ProcessPaymentDto(
         order.payment_id, TransactionStatus.COMPLETED, order.gateway_type, status_checked=True
     )

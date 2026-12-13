@@ -1,5 +1,5 @@
 from aiogram import Dispatcher
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, Response
@@ -23,6 +23,8 @@ from .endpoints import (
 )
 from .endpoints.device_notifications import router as device_notifications_router
 from .endpoints.valutix_report import router as valutix_report_router
+from .errors import install_errors
+from .limits import api_quota
 
 
 def resolve_cors(origins: list[str]) -> tuple[list[str], bool]:
@@ -50,6 +52,8 @@ def get_app(config: AppConfig, dispatcher: Dispatcher) -> FastAPI:
         allow_headers=["*"],
     )
 
+    install_errors(app)
+    limits = [Depends(api_quota)]
     app.include_router(health_router)
     if config.metrics_enabled:
         registry = CollectorRegistry()
@@ -62,19 +66,19 @@ def get_app(config: AppConfig, dispatcher: Dispatcher) -> FastAPI:
                 generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST}
             )
 
-    app.include_router(payments_router)
+    app.include_router(payments_router, dependencies=limits)
     app.include_router(remnawave_router)
-    app.include_router(banners_router)
+    app.include_router(banners_router, dependencies=limits)
     if config.valutix_report_token:
         app.include_router(valutix_report_router)
     if config.tobevpn.is_enabled:
-        app.include_router(devices_router)
-        app.include_router(device_notifications_router)
+        app.include_router(devices_router, dependencies=limits)
+        app.include_router(device_notifications_router, dependencies=limits)
     else:
         logger.info("ToBeVPN device endpoints are disabled: TOBEVPN_ENABLED is false")
 
     if config.web_enabled:
-        app.include_router(public_router)
+        app.include_router(public_router, dependencies=limits)
 
     if config.swagger_enabled:
 

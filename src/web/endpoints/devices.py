@@ -2274,6 +2274,7 @@ async def ensure_user(  # noqa: C901
     device_dao: FromDishka[LinkedDeviceDao],
     remnawave: FromDishka[Remnawave],
     remnawave_sdk: FromDishka[PanelClient],
+    settings_dao: FromDishka[SettingsDao],
 ) -> dict:
     """Find or create an anonymous panel user for a device."""
     device_id = _resolve_device_id(auth, request.device_id)
@@ -2333,6 +2334,16 @@ async def ensure_user(  # noqa: C901
             }
     except Exception as e:
         logger.warning(f"ensure_user lookup failed: {e}")
+
+    access = (await settings_dao.get_fresh()).access
+    denial = access.registration_denial()
+    if denial:
+        message = (
+            "Registration is closed"
+            if denial == "REGISTRATION_CLOSED"
+            else "Registration requires an invitation"
+        )
+        return {"success": False, "message": message, "code": denial}
 
     trial_plan = await _get_anonymous_trial_plan(plan_dao)
     if not trial_plan:

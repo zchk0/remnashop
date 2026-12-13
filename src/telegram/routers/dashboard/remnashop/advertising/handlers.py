@@ -69,7 +69,12 @@ async def on_active_toggle(
     if not raw:
         return
     link = retort.load(raw, AdLinkDto)
-    link.is_active = not link.is_active
+    if widget.widget_id == "allow_bot":
+        link.allow_bot = not link.allow_bot
+    elif widget.widget_id == "allow_webcabinet":
+        link.allow_webcabinet = not link.allow_webcabinet
+    else:
+        link.is_active = not link.is_active
     dialog_manager.dialog_data[AdLinkDto.__name__] = retort.dump(link)
 
 
@@ -165,7 +170,12 @@ async def on_link_confirm(
             result = await create_ad_link(
                 user,
                 CreateAdLinkDto(
-                    name=link.name, code=link.code or None, promocode_id=link.promocode_id
+                    name=link.name,
+                    code=link.code or None,
+                    promocode_id=link.promocode_id,
+                    allow_bot=link.allow_bot,
+                    allow_webcabinet=link.allow_webcabinet,
+                    is_active=link.is_active,
                 ),
             )
             dialog_manager.dialog_data[AdLinkDto.__name__] = retort.dump(result)

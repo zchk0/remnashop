@@ -45,6 +45,8 @@ async def configurator_getter(
         "name": link.name,
         "code": link.code or "0",
         "is_active": int(link.is_active),
+        "allow_bot": int(link.allow_bot),
+        "allow_webcabinet": int(link.allow_webcabinet),
         "is_edit": is_edit,
         "link_url": link_url,
         "promo_id": link.promocode_id or "—",

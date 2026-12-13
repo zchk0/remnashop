@@ -67,7 +67,12 @@ class PromocodeDaoImpl(PromocodeDao):
     async def matches_ad(self, code: str, promo_id: int) -> bool:
         stmt = (
             select(AdLink.id)
-            .where(AdLink.code == code, AdLink.promocode_id == promo_id, AdLink.is_active.is_(True))
+            .where(
+                AdLink.code == code,
+                AdLink.promocode_id == promo_id,
+                AdLink.is_active.is_(True),
+                AdLink.allow_bot.is_(True),
+            )
             .with_for_update(read=True)
         )
         return await self.session.scalar(stmt) is not None

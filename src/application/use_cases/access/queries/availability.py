@@ -72,26 +72,17 @@ class CheckAccess(Interactor[CheckAccessDto, bool]):
         return await self._process_new_user(data, settings)
 
     async def _process_new_user(self, data: CheckAccessDto, settings: SettingsDto) -> bool:
-        if not settings.access.registration_allowed:
-            await self.notifier.notify_user(
-                user=data.temp_user,
-                i18n_key="ntf-access.registration-disabled",
+        denial = settings.access.registration_denial(
+            invited=data.is_referral_event or data.is_ad_link_event
+        )
+        if denial:
+            key = (
+                "ntf-access.registration-invite-only"
+                if denial == "REGISTRATION_INVITE_ONLY"
+                else "ntf-access.registration-disabled"
             )
-            logger.info(f"Registration is globally disabled for user '{data.telegram_id}'")
-            return False
-
-        if settings.access.mode == AccessMode.INVITED:
-            if data.is_referral_event or data.is_ad_link_event:
-                logger.info(
-                    f"Access allowed for referral/ad-link event for user '{data.telegram_id}'"
-                )
-                return True
-
-            await self.notifier.notify_user(
-                user=data.temp_user,
-                i18n_key="ntf-access.registration-invite-only",
-            )
-            logger.info(f"Access denied for user '{data.telegram_id}' because not a referral")
+            await self.notifier.notify_user(user=data.temp_user, i18n_key=key)
+            logger.info(f"Registration denied for '{data.telegram_id}': {denial}")
             return False
 
         logger.info(f"New user '{data.telegram_id}' allowed to register")

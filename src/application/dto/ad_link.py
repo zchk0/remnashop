@@ -8,6 +8,8 @@ class AdLinkDto(BaseDto, TrackableMixin, TimestampMixin):
     name: str = ""
     code: str = ""
     is_active: bool = True
+    allow_bot: bool = True
+    allow_webcabinet: bool = True
     promocode_id: int | None = None
 
 

@@ -22,6 +22,7 @@ class RegisterEmailUserDto:
     password: str
     name: Optional[str] = None
     referral_code: Optional[str] = None
+    ad_code: str | None = None
 
 
 class RegisterEmailUser(Interactor[RegisterEmailUserDto, UserDto]):
@@ -43,10 +44,6 @@ class RegisterEmailUser(Interactor[RegisterEmailUserDto, UserDto]):
         if await self.user_dao.get_by_email(data.email):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already exists")
 
-        referral_code = data.referral_code
-        if referral_code and not await self.user_dao.get_by_referral_code(referral_code):
-            referral_code = None
-
         new_user = UserDto(
             telegram_id=None,
             auth_type=AuthType.EMAIL,
@@ -59,7 +56,9 @@ class RegisterEmailUser(Interactor[RegisterEmailUserDto, UserDto]):
 
         try:
             return await self.register_web_user.system(
-                RegisterWebUserDto(user=new_user, referral_code=referral_code)
+                RegisterWebUserDto(
+                    user=new_user, referral_code=data.referral_code, ad_code=data.ad_code
+                )
             )
         except IntegrityError as e:
             raise HTTPException(

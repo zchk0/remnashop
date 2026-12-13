@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 
 from src.application.common import Interactor
-from src.application.common.dao import UserDao
+from src.application.common.dao import SettingsDao, UserDao
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import UserDto
@@ -20,7 +20,7 @@ from src.application.use_cases.user.commands.web_registration import (
     RegisterWebUserDto,
 )
 from src.core.config import AppConfig
-from src.core.enums import AuthType
+from src.core.enums import AuthType, Deeplink
 
 
 @dataclass
@@ -30,6 +30,8 @@ class TelegramAuthData:
     last_name: "str | None"
     username: "str | None"
     payload: dict[str, Any]
+    referral_code: str | None = None
+    ad_code: str | None = None
 
 
 async def _get_or_create_telegram_user(
@@ -57,10 +59,16 @@ async def _get_or_create_telegram_user(
     )
 
     try:
-        return await register_web_user.system(RegisterWebUserDto(user=new_user))
+        return await register_web_user.system(
+            RegisterWebUserDto(
+                user=new_user, referral_code=data.referral_code, ad_code=data.ad_code
+            )
+        )
     except IntegrityError as e:
         existing = await user_dao.get_by_telegram_id(data.id)
         if existing:
+            if existing.is_blocked:
+                raise HTTPException(403, detail="User is blocked") from e
             return existing
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="User creation conflict"
@@ -122,7 +130,10 @@ class AuthenticateTelegramWebApp(Interactor[str, UserDto]):
             )
         user_payload = json.loads(raw_user)
 
+        prefix, _, code = fields.get("start_param", "").partition("_")
         auth_data = TelegramAuthData(
+            referral_code=code if prefix == Deeplink.REFERRAL else None,
+            ad_code=code if prefix == Deeplink.ADVERTISING else None,
             id=int(user_payload["id"]),
             first_name=str(user_payload.get("first_name", "")),
             last_name=user_payload.get("last_name"),
@@ -144,7 +155,10 @@ class LinkTelegramData:
 class LinkTelegram(Interactor[LinkTelegramData, UserDto]):
     required_permission = Permission.PUBLIC
 
-    def __init__(self, config: AppConfig, uow: UnitOfWork, user_dao: UserDao) -> None:
+    def __init__(
+        self, config: AppConfig, uow: UnitOfWork, user_dao: UserDao, settings_dao: SettingsDao
+    ) -> None:
+        self.settings_dao = settings_dao
         self.config = config
         self.uow = uow
         self.user_dao = user_dao
@@ -173,6 +187,8 @@ class LinkTelegram(Interactor[LinkTelegramData, UserDto]):
                 detail="Telegram account already linked to another user",
             )
 
+        if data.id in (await self.settings_dao.get_fresh()).blacklist.blocked_ids:
+            raise HTTPException(403, detail="User is blocked")
         actor.telegram_id = data.id
         if data.username is not None:
             actor.username = data.username

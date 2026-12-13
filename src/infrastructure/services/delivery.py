@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import TransactionDao, UserDao
 from src.application.common.delivery import Delivery
+from src.application.services.blacklist import BlacklistSubscriptions
 from src.application.services.notice import NoticePlan
 from src.application.use_cases.gateways.commands.payment import ProcessPayment, purchase_event
 from src.application.use_cases.referral.commands.rewards import (
@@ -30,6 +31,7 @@ class DeliveryWorker:
         payments: ProcessPayment,
         rewards: AssignReferralRewards,
         notifications: NotificationService,
+        blacklist: BlacklistSubscriptions,
     ) -> None:
         self.session = session
         self.outbox = outbox
@@ -38,6 +40,7 @@ class DeliveryWorker:
         self.payments = payments
         self.rewards = rewards
         self.notifications = notifications
+        self.blacklist = blacklist
 
     async def sweep(self) -> None:
         due = await self.outbox.due()
@@ -70,6 +73,8 @@ class DeliveryWorker:
         await self.session.commit()
 
     async def _deliver(self, job: Delivery) -> str:
+        if job.kind == "blacklist":
+            return await self.blacklist.apply(job)
         user = await self.users.get_by_id(job.user_id)
         if user is None:
             return "skipped"

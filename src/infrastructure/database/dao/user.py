@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, cast
+from uuid import UUID
 
 from adaptix import Retort
 from adaptix.conversion import ConversionRetort
@@ -333,7 +334,11 @@ class UserDaoImpl(UserDao):
         return self._convert_to_dto_list(list(db_users))
 
     async def unblock_all(self) -> None:
-        stmt = update(User).where(User.is_blocked.is_(True)).values(is_blocked=False)
+        stmt = (
+            update(User)
+            .where(User.is_blocked.is_(True))
+            .values(is_blocked=False, source_block_id=None)
+        )
         await self.session.execute(stmt)
         logger.debug("All users unblocked")
 
@@ -344,6 +349,28 @@ class UserDaoImpl(UserDao):
         logger.debug(f"Retrieved '{count}' blocked users")
         return count
 
+    async def block_from_source(self, ids: list[int], block_id: UUID) -> list[int]:
+        stmt = (
+            update(User)
+            .where(User.telegram_id.in_(ids), User.is_blocked.is_(False), User.role == Role.USER)
+            .values(is_blocked=True, source_block_id=block_id)
+            .returning(User.id)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def lock_source_block(self, user_id: int, block_id: UUID) -> bool:
+        stmt = (
+            select(User.id)
+            .where(
+                User.id == user_id,
+                User.is_blocked.is_(True),
+                User.role == Role.USER,
+                User.source_block_id == block_id,
+            )
+            .with_for_update(key_share=True)
+        )
+        return await self.session.scalar(stmt) is not None
+
     async def block_by_telegram_ids(self, telegram_ids: list[int]) -> int:
         if not telegram_ids:
             return 0
@@ -351,7 +378,7 @@ class UserDaoImpl(UserDao):
             update(User)
             .where(User.telegram_id.in_(telegram_ids))
             .where(User.is_blocked.is_(False))
-            .values(is_blocked=True)
+            .values(is_blocked=True, source_block_id=None)
             .returning(User.telegram_id)
         )
         result = await self.session.execute(stmt)
@@ -387,7 +414,7 @@ class UserDaoImpl(UserDao):
         stmt = (
             update(User)
             .where(User.id == user_id)
-            .values(is_blocked=~User.is_blocked)
+            .values(is_blocked=~User.is_blocked, source_block_id=None)
             .returning(User.is_blocked)
         )
 

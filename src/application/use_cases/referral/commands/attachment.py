@@ -46,7 +46,7 @@ class AttachReferral(Interactor[AttachReferralDto, Optional[UserDto]]):
 
         referrer = await self.user_dao.get_by_referral_code(data.referral_code)
 
-        if not referrer:
+        if not referrer or referrer.is_blocked:
             logger.info(f"Referral skipped: referrer not found for code '{data.referral_code}'")
             return None
 

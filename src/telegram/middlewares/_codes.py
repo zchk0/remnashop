@@ -45,7 +45,7 @@ async def remember_ad_offer(event: TelegramObject, user_id: int, container: Asyn
         link = await links.get_by_code(code)
         redis = await container.get(Redis)
         key = f"pending_ad_offer:{user_id}"
-        if link and link.is_active and link.promocode_id:
+        if link and link.is_active and link.allow_bot and link.promocode_id:
             await redis.set(key, f"{link.promocode_id}:{code}", ex=900)
         else:
             await redis.delete(key)

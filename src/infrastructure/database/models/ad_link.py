@@ -15,3 +15,5 @@ class AdLink(BaseSql, TimestampMixin):
         ForeignKey("promocodes.id", ondelete="SET NULL")
     )
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    allow_bot: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    allow_webcabinet: Mapped[bool] = mapped_column(default=True, server_default=text("true"))

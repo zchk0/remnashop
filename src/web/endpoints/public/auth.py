@@ -43,6 +43,7 @@ from src.web.schemas import (
     RequestEmailVerificationCodeRequest,
     RequestEmailVerificationCodeResponse,
     TelegramAuthRequest,
+    TelegramLoginRequest,
     TelegramWebAppAuthRequest,
 )
 
@@ -95,6 +96,7 @@ async def register_public_user(
             password=body.password,
             name=body.name,
             referral_code=body.referral_code,
+            ad_code=body.ad_code,
         )
     )
     return await _issue_and_set(user, response, config, auth_session)
@@ -149,7 +151,7 @@ async def logout(
 @router.post("/telegram", response_model=AuthResponse)
 @inject
 async def telegram_login(
-    body: TelegramAuthRequest,
+    body: TelegramLoginRequest,
     response: Response,
     config: FromDishka[AppConfig],
     authenticate_telegram: FromDishka[AuthenticateTelegram],
@@ -161,7 +163,9 @@ async def telegram_login(
             first_name=body.first_name,
             last_name=body.last_name,
             username=body.username,
-            payload=body.model_dump(exclude_none=True),
+            referral_code=body.referral_code,
+            ad_code=body.ad_code,
+            payload=body.model_dump(exclude_none=True, exclude={"referral_code", "ad_code"}),
         )
     )
     return await _issue_and_set(user, response, config, auth_session)

@@ -2,13 +2,19 @@ from typing import Final
 
 from src.application.common import Interactor
 
-from .commands.sources import AddBlacklistSource, RemoveBlacklistSource, SyncBlacklistSources
+from .commands.sources import (
+    AddBlacklistSource,
+    RemoveBlacklistSource,
+    SetBlacklistAction,
+    SyncBlacklistSources,
+)
 from .queries.fetch import FetchBlacklistIds, ParseBlacklistIds
 from .queries.sources import GetBlacklistSources
 
 BLACKLIST_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     AddBlacklistSource,
     RemoveBlacklistSource,
+    SetBlacklistAction,
     SyncBlacklistSources,
     GetBlacklistSources,
     FetchBlacklistIds,
@@ -20,6 +26,7 @@ __all__ = [
     "FetchBlacklistIds",
     "ParseBlacklistIds",
     "RemoveBlacklistSource",
+    "SetBlacklistAction",
     "SyncBlacklistSources",
     "GetBlacklistSources",
     "BLACKLIST_USE_CASES",

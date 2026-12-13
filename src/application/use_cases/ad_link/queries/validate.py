@@ -11,4 +11,4 @@ class ValidateAdLinkCode(Interactor[str, bool]):
 
     async def _execute(self, actor: UserDto, code: str) -> bool:
         link = await self.ad_link_dao.get_by_code(code)
-        return link is not None and link.is_active
+        return link is not None and link.is_active and link.allow_bot

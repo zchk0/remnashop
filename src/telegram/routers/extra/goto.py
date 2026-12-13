@@ -164,6 +164,7 @@ async def on_ad_offer(
     if (
         link
         and link.is_active
+        and link.allow_bot
         and link.promocode_id
         and expected_promo_id in (None, link.promocode_id)
     ):

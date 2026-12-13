@@ -347,6 +347,12 @@ class UserNotificationType(UpperStrEnum):
     REFERRAL_REWARD_FAILED = auto()
 
 
+class BlacklistSubscriptionAction(UpperStrEnum):
+    NONE = auto()
+    DISABLE = auto()
+    DELETE = auto()
+
+
 class AccessMode(UpperStrEnum):
     PUBLIC = auto()  # Access is allowed for everyone
     INVITED = auto()  # Invited users only

@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, false
 from sqlalchemy.orm import Mapped, mapped_column
@@ -57,6 +58,7 @@ class User(BaseSql, TimestampMixin):
     points: Mapped[int]
 
     is_blocked: Mapped[bool]
+    source_block_id: Mapped[UUID | None]
     is_bot_blocked: Mapped[bool]
     is_rules_accepted: Mapped[bool]
     is_trial_available: Mapped[bool]

@@ -14,6 +14,7 @@ from .auth import (
     RequestEmailVerificationCodeRequest,
     RequestEmailVerificationCodeResponse,
     TelegramAuthRequest,
+    TelegramLoginRequest,
     TelegramWebAppAuthRequest,
 )
 from .health import (
@@ -77,6 +78,7 @@ __all__ = [
     "RequestEmailVerificationCodeRequest",
     "RequestEmailVerificationCodeResponse",
     "TelegramAuthRequest",
+    "TelegramLoginRequest",
     "TelegramWebAppAuthRequest",
     # plans
     "PublicPlanLandingListResponse",

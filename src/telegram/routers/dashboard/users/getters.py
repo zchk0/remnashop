@@ -89,7 +89,7 @@ async def blacklist_sources_getter(
     settings_dao: FromDishka[SettingsDao],
     **kwargs: Any,
 ) -> dict[str, Any]:
-    settings = await settings_dao.get()
+    settings = await settings_dao.get_fresh()
     sources = settings.blacklist.sources
 
     items = []
@@ -99,6 +99,7 @@ async def blacklist_sources_getter(
 
     return {
         "sources": items,
+        "subscription_action": settings.blacklist.subscription_action.value,
         "sources_count": len(items),
         "has_sources": bool(items),
     }

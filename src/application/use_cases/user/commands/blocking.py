@@ -54,11 +54,9 @@ class BlockUsersByIds(Interactor[list[int], BlockUsersResult]):
         already_in_list = 0
 
         async with self.uow:
-            if to_block:
-                blocked_existing = await self.user_dao.block_by_telegram_ids(to_block)
-
+            # Source sync takes the settings row before locking customers.
             if unknown_ids:
-                settings = await self.settings_dao.get()
+                settings = await self.settings_dao.get_fresh(for_update=True)
                 existing_set = set(settings.blacklist.blocked_ids)
                 new_ids = [tid for tid in unknown_ids if tid not in existing_set]
                 already_in_list = len(unknown_ids) - len(new_ids)
@@ -68,6 +66,8 @@ class BlockUsersByIds(Interactor[list[int], BlockUsersResult]):
                     )
                     await self.settings_dao.update(settings)
                 blocked_ids = len(new_ids)
+            if to_block:
+                blocked_existing = await self.user_dao.block_by_telegram_ids(to_block)
 
             await self.uow.commit()
 
@@ -138,14 +138,14 @@ class ClearBlockedIds(Interactor[None, int]):
         self.settings_dao = settings_dao
 
     async def _execute(self, actor: UserDto, data: None) -> int:
-        settings = await self.settings_dao.get()
-        count = len(settings.blacklist.blocked_ids)
-
-        if count > 0:
-            async with self.uow:
+        async with self.uow:
+            settings = await self.settings_dao.get_fresh(for_update=True)
+            count = len(settings.blacklist.blocked_ids)
+            if count:
                 settings.blacklist.blocked_ids = []
                 await self.settings_dao.update(settings)
-                await self.uow.commit()
+            await self.uow.commit()
+        if count:
             logger.info(f"{actor.log} Cleared {count} blocked IDs from settings")
 
         return count

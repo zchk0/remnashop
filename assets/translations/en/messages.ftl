@@ -934,6 +934,13 @@ msg-users-blacklist-block =
 msg-users-blacklist-sources =
     <b>🔗 Auto-updated blocklists</b>
 
+    <b>Subscriptions</b> — { $action ->
+        [DISABLE] disable
+        [DELETE] delete
+       *[NONE] keep
+    }
+    Applies to all profiles on new blocks from any source. Deletion is permanent. Unblocking does not automatically restore VPN access.
+
     Tap a list to delete it.
     Synchronization runs automatically every 6 hours.
 

@@ -140,6 +140,9 @@ btn-users =
     .blacklist-view = 🗒️ Blocked users
     .blacklist-block = ⛔ Block by ID
     .blacklist-sources = 🔗 Auto-updated lists
+    .source-keep = Keep
+    .source-disable = Disable
+    .source-delete = Delete
     .blacklist-sources-sync = 🔄 Synchronize
     .blacklist-block-clear = 🗑 Clear ID list
 
@@ -705,6 +708,14 @@ btn-gateway-markups-toggle = { $enabled ->
 }
 
 btn-ad-links =
+    .channel-bot = { $enabled ->
+        [1] ✅ Bot
+       *[0] ❌ Bot
+    }
+    .channel-web = { $enabled ->
+        [1] ✅ Web
+       *[0] ❌ Web
+    }
     .save = ✅ Save
     .create = 🆕 Create link
     .create-confirm = ✅ Create link

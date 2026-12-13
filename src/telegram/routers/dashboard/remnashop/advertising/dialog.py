@@ -87,6 +87,18 @@ configurator = Window(
         ),
     ),
     Row(
+        Button(
+            I18nFormat("btn-ad-links.channel-bot", enabled=F["allow_bot"]),
+            id="allow_bot",
+            on_click=on_active_toggle,
+        ),
+        Button(
+            I18nFormat("btn-ad-links.channel-web", enabled=F["allow_webcabinet"]),
+            id="allow_webcabinet",
+            on_click=on_active_toggle,
+        ),
+    ),
+    Row(
         SwitchTo(
             text=I18nFormat("btn-ad-links.name"),
             id="name",

@@ -61,7 +61,14 @@ class AdLinkDaoImpl(AdLinkDao):
             logger.warning(f"AdLink id={link.id} not found for update")
             return None
         for key, value in link.changed_data.items():
-            if key in {"name", "code", "is_active", "promocode_id"}:
+            if key in {
+                "name",
+                "code",
+                "is_active",
+                "allow_bot",
+                "allow_webcabinet",
+                "promocode_id",
+            }:
                 setattr(db_link, key, value)
         await self.session.flush()
         await self.session.refresh(db_link)

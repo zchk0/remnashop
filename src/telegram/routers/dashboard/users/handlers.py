@@ -17,6 +17,7 @@ from src.application.use_cases.blacklist.commands.sources import (
     AddBlacklistSource,
     AddBlacklistSourceDto,
     RemoveBlacklistSource,
+    SetBlacklistAction,
     SyncBlacklistSources,
 )
 from src.application.use_cases.blacklist.queries.fetch import FetchBlacklistIds, ParseBlacklistIds
@@ -27,6 +28,7 @@ from src.application.use_cases.user.commands.blocking import (
 )
 from src.application.use_cases.user.queries.search import SearchUsers, SearchUsersDto
 from src.core.constants import USER_KEY
+from src.core.enums import BlacklistSubscriptionAction
 from src.core.utils.validators import is_valid_url
 from src.telegram.states import DashboardUsers
 from src.telegram.utils import is_double_click
@@ -171,6 +173,24 @@ async def on_block_input(
             delete_after=None,
         ),
     )
+
+
+@inject
+async def on_source_action(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    notifier: FromDishka[Notifier],
+    set_action: FromDishka[SetBlacklistAction],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    action = BlacklistSubscriptionAction((widget.widget_id or "").removeprefix("source_"))
+    if action != BlacklistSubscriptionAction.NONE and not is_double_click(
+        dialog_manager, key=f"subscription_action_{action.value}", cooldown=5
+    ):
+        await notifier.notify_user(user, i18n_key="ntf-common.double-click-confirm")
+        return
+    await set_action(user, action)
 
 
 @inject

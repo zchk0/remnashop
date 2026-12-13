@@ -15,6 +15,9 @@ class CreateAdLinkDto:
     name: str
     code: Optional[str] = None
     promocode_id: int | None = None
+    allow_bot: bool = True
+    allow_webcabinet: bool = True
+    is_active: bool = True
 
 
 class CreateAdLink(Interactor[CreateAdLinkDto, AdLinkDto]):
@@ -44,7 +47,9 @@ class CreateAdLink(Interactor[CreateAdLinkDto, AdLinkDto]):
                     AdLinkDto(
                         name=data.name,
                         code=data.code,
-                        is_active=True,
+                        is_active=data.is_active,
+                        allow_bot=data.allow_bot,
+                        allow_webcabinet=data.allow_webcabinet,
                         promocode_id=data.promocode_id,
                     )
                 )
@@ -55,7 +60,9 @@ class CreateAdLink(Interactor[CreateAdLinkDto, AdLinkDto]):
                         AdLinkDto(
                             name=data.name,
                             code=code,
-                            is_active=True,
+                            is_active=data.is_active,
+                            allow_bot=data.allow_bot,
+                            allow_webcabinet=data.allow_webcabinet,
                             promocode_id=data.promocode_id,
                         )
                     )

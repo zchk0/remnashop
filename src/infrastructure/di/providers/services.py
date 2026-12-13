@@ -26,6 +26,7 @@ from src.application.services import (
     PricingService,
     RemnaWebhookService,
 )
+from src.application.services.blacklist import BlacklistSubscriptions
 from src.application.services.broadcast import BroadcastSender
 from src.application.services.expiry import ExpiryService
 from src.application.services.traffic_ranking import LifetimeTrafficRanking
@@ -85,6 +86,7 @@ class ServicesProvider(Provider):
     outbox = provide(
         PostgresOutbox, provides=AnyOf[PostgresOutbox, Outbox, Outbox | None], scope=Scope.REQUEST
     )
+    blacklist_subscriptions = provide(BlacklistSubscriptions, scope=Scope.REQUEST)
     delivery_worker = provide(DeliveryWorker, scope=Scope.REQUEST)
     referral_days = provide(ReferralDays, scope=Scope.REQUEST)
     referral_links = provide(ReferralLinks, scope=Scope.REQUEST)

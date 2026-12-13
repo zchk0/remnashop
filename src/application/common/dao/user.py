@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from typing import Optional, Protocol, runtime_checkable
+from uuid import UUID
 
 from src.application.dto import UserDto
 from src.application.dto.earning import EarningSettingsDto
@@ -170,5 +171,9 @@ class UserDao(Protocol):
     async def count_new(self, days: int) -> int: ...
 
     async def count_bot_blocked(self) -> int: ...
+
+    async def block_from_source(self, ids: list[int], block_id: UUID) -> list[int]: ...
+
+    async def lock_source_block(self, user_id: int, block_id: UUID) -> bool: ...
 
     async def block_by_telegram_ids(self, telegram_ids: list[int]) -> int: ...

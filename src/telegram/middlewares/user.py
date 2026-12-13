@@ -1,6 +1,6 @@
 from typing import Any, Awaitable, Callable, Optional
 
-from aiogram.types import ChatMemberUpdated, TelegramObject
+from aiogram.types import CallbackQuery, ChatMemberUpdated, Message, TelegramObject
 from aiogram.types import User as AiogramUser
 from aiogram_dialog.api.internal import FakeUser
 from dishka import AsyncContainer
@@ -63,6 +63,10 @@ class UserMiddleware(EventTypedMiddleware):
                 ad_link_code=ad_link_code,
             )
         )
+
+        # AccessMiddleware ran before a first registration could match the blacklist.
+        if user and user.is_blocked and isinstance(event, (Message, CallbackQuery)):
+            return
 
         if user and not isinstance(aiogram_user, FakeUser):
             user = await update_user_profile.system(

@@ -21,6 +21,7 @@ from .handlers import (
     on_blacklist_view,
     on_block_input,
     on_clear_blocked_ids,
+    on_source_action,
     on_source_add_input,
     on_source_delete,
     on_source_sync,
@@ -273,7 +274,16 @@ blacklist_block = Window(
 
 blacklist_sources = Window(
     Banner(BannerName.DASHBOARD),
-    I18nFormat("msg-users-blacklist-sources"),
+    I18nFormat("msg-users-blacklist-sources", action=F["subscription_action"]),
+    Row(
+        Button(I18nFormat("btn-users.source-keep"), id="source_NONE", on_click=on_source_action),
+        Button(
+            I18nFormat("btn-users.source-disable"), id="source_DISABLE", on_click=on_source_action
+        ),
+        Button(
+            I18nFormat("btn-users.source-delete"), id="source_DELETE", on_click=on_source_action
+        ),
+    ),
     ScrollingGroup(
         ListGroup(
             Button(

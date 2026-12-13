@@ -92,7 +92,9 @@ async def test_private_and_prior_audiences_use_recipient_and_creation_date():
     dao.prior_customer.assert_awaited_once_with(17, code.created_at)
 
 
-@pytest.mark.parametrize("scenario", ["disabled", "gift", "auto", "repeat", "replace", "changed"])
+@pytest.mark.parametrize(
+    "scenario", ["disabled", "web_only", "gift", "auto", "repeat", "replace", "changed"]
+)
 async def test_advertising_start_respects_confirmation_and_yearly_grants(scenario):
     code = offer(is_reusable=scenario == "repeat")
     if scenario == "gift":
@@ -101,7 +103,11 @@ async def test_advertising_start_respects_confirmation_and_yearly_grants(scenari
         code.reward_type = PromocodeRewardType.SUBSCRIPTION
     manager, links, promos, activate = AsyncMock(), AsyncMock(), AsyncMock(), AsyncMock()
     links.get_by_code.return_value = SimpleNamespace(
-        id=1, code="abc", is_active=scenario != "disabled", promocode_id=5
+        id=1,
+        code="abc",
+        is_active=scenario != "disabled",
+        allow_bot=scenario != "web_only",
+        promocode_id=5,
     )
     promos.get_by_id.return_value = code
     await on_ad_offer.__dishka_orig_func__(
@@ -294,7 +300,7 @@ async def test_ad_after_rules_and_channel_resumes_once_for_the_same_shop_user():
     )
     redis = FakeRedis(decode_responses=True)
     links = AsyncMock()
-    links.get_by_code.return_value = SimpleNamespace(is_active=True, promocode_id=5)
+    links.get_by_code.return_value = SimpleNamespace(is_active=True, allow_bot=True, promocode_id=5)
     container = AsyncMock()
     container.get.side_effect = [links, redis, redis, redis, redis]
     await remember_ad_offer(message, 11, container)

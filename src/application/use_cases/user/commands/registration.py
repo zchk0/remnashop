@@ -72,7 +72,7 @@ class GetOrCreateUser(Interactor[GetOrCreateUserDto, Optional[UserDto]]):
             role = Role.OWNER if is_owner else None
 
             settings = await self.settings_dao.get()
-            is_blocked = data.telegram_id in settings.blacklist.blocked_ids
+            is_blocked = not is_owner and data.telegram_id in settings.blacklist.blocked_ids
 
             ad_link = await self._resolve_ad_link(data.ad_link_code)
             ad_link_id = ad_link.id if ad_link else None
@@ -153,7 +153,7 @@ class GetOrCreateUser(Interactor[GetOrCreateUserDto, Optional[UserDto]]):
         if not ad_link_code:
             return None
         ad_link = await self.ad_link_dao.get_by_code(ad_link_code)
-        if ad_link and ad_link.is_active:
+        if ad_link and ad_link.is_active and ad_link.allow_bot:
             return ad_link
         return None
 

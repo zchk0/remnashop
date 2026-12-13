@@ -1,15 +1,19 @@
 from dataclasses import dataclass
 from typing import Optional
+from uuid import UUID, uuid4
 
 from loguru import logger
 
 from src.application.common import Interactor
-from src.application.common.dao import SettingsDao, UserDao
+from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
+from src.application.common.delivery import Outbox
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import BlacklistSourceDto, UserDto
 from src.application.use_cases.blacklist.queries.fetch import FetchBlacklistIds
+from src.core.enums import BlacklistSubscriptionAction, SubscriptionStatus
 from src.core.exceptions import BlacklistSourceAlreadyExistsError
+from src.core.utils.panel_identity import subscription_ref
 
 
 @dataclass(frozen=True)
@@ -26,7 +30,7 @@ class AddBlacklistSource(Interactor[AddBlacklistSourceDto, BlacklistSourceDto]):
         self.settings_dao = settings_dao
 
     async def _execute(self, actor: UserDto, data: AddBlacklistSourceDto) -> BlacklistSourceDto:
-        settings = await self.settings_dao.get()
+        settings = await self.settings_dao.get_fresh(for_update=True)
         sources = settings.blacklist.sources
 
         if any(s.url == data.url for s in sources):
@@ -54,7 +58,7 @@ class RemoveBlacklistSource(Interactor[int, bool]):
         self.settings_dao = settings_dao
 
     async def _execute(self, actor: UserDto, source_id: int) -> bool:
-        settings = await self.settings_dao.get()
+        settings = await self.settings_dao.get_fresh(for_update=True)
         sources = settings.blacklist.sources
         new_sources = [s for s in sources if s.id != source_id]
 
@@ -78,6 +82,22 @@ class SyncResult:
     already_blocked: int
 
 
+class SetBlacklistAction(Interactor[BlacklistSubscriptionAction, None]):
+    required_permission = Permission.BLACKLIST
+
+    def __init__(self, uow: UnitOfWork, settings_dao: SettingsDao) -> None:
+        self.uow = uow
+        self.settings_dao = settings_dao
+
+    async def _execute(self, actor: UserDto, data: BlacklistSubscriptionAction) -> None:
+        async with self.uow:
+            settings = await self.settings_dao.get_fresh(for_update=True)
+            settings.blacklist.subscription_action = data
+            await self.settings_dao.update(settings)
+            await self.uow.commit()
+        logger.info(f"{actor.log} Changed blacklist subscription action to {data.value}")
+
+
 class SyncBlacklistSources(Interactor[None, SyncResult]):
     required_permission = Permission.BLACKLIST
 
@@ -87,14 +107,41 @@ class SyncBlacklistSources(Interactor[None, SyncResult]):
         user_dao: UserDao,
         settings_dao: SettingsDao,
         fetch_blacklist_ids: FetchBlacklistIds,
+        subscriptions: SubscriptionDao,
+        outbox: Outbox,
     ) -> None:
         self.uow = uow
         self.user_dao = user_dao
         self.settings_dao = settings_dao
         self.fetch_blacklist_ids = fetch_blacklist_ids
+        self.subscriptions = subscriptions
+        self.outbox = outbox
+
+    async def _stage(
+        self, user_id: int, block_id: UUID, action: BlacklistSubscriptionAction
+    ) -> None:
+        main = await self.subscriptions.get_current(user_id)
+        additional = await self.subscriptions.get_additional(user_id)
+        profiles = {sub.id: sub for sub in additional}
+        if main:
+            profiles[main.id] = main
+        for sub in profiles.values():
+            if sub.status == SubscriptionStatus.DELETED:
+                continue
+            await self.outbox.stage(
+                "blacklist",
+                uuid4(),
+                user_id,
+                {
+                    "block_id": str(block_id),
+                    "action": action.value,
+                    "subscription_id": sub.id,
+                    "reference": str(subscription_ref(sub)),
+                },
+            )
 
     async def _execute(self, actor: UserDto, data: None) -> SyncResult:
-        settings = await self.settings_dao.get()
+        settings = await self.settings_dao.get_fresh()
         active_sources = settings.blacklist.sources
 
         if not active_sources:
@@ -113,37 +160,40 @@ class SyncBlacklistSources(Interactor[None, SyncResult]):
                 synced += 1
                 continue
 
-            existing_users = await self.user_dao.get_by_telegram_ids(ids)
-            existing_map = {u.telegram_id: u for u in existing_users}
-            to_block = [
-                tid for tid in ids if tid in existing_map and not existing_map[tid].is_blocked
-            ]
-            already_blocked_users = [
-                tid for tid in ids if tid in existing_map and existing_map[tid].is_blocked
-            ]
-            unknown_ids = [tid for tid in ids if tid not in existing_map]
-
-            current = await self.settings_dao.get()
-            existing_set = set(current.blacklist.blocked_ids)
-            new_unknown = [tid for tid in unknown_ids if tid not in existing_set]
-            already_in_list = [tid for tid in unknown_ids if tid in existing_set]
-
+            ids = sorted({tid for tid in ids if 0 < tid < 2**63})
             async with self.uow:
+                current = await self.settings_dao.get_fresh(for_update=True)
+                rules = current.blacklist
+                if source not in rules.sources:
+                    await self.uow.commit()
+                    continue
+                action = rules.subscription_action
+                existing_set = set(rules.blocked_ids)
+                new_unknown: list[int] = []
+                block_id = uuid4()
                 blocked = 0
-                if to_block:
-                    blocked = await self.user_dao.block_by_telegram_ids(to_block)
-
+                for index in range(0, len(ids), 5000):
+                    batch = ids[index : index + 5000]
+                    users = await self.user_dao.get_by_telegram_ids(batch)
+                    known = {u.telegram_id for u in users}
+                    total_already_blocked += sum(u.is_blocked for u in users)
+                    unknown = [tid for tid in batch if tid not in known]
+                    total_already_blocked += sum(tid in existing_set for tid in unknown)
+                    new_unknown.extend(tid for tid in unknown if tid not in existing_set)
+                    newly_blocked = await self.user_dao.block_from_source(batch, block_id)
+                    blocked += len(newly_blocked)
+                    if action != BlacklistSubscriptionAction.NONE:
+                        for user_id in newly_blocked:
+                            await self._stage(user_id, block_id, action)
                 if new_unknown:
-                    current.blacklist.blocked_ids = list(
-                        dict.fromkeys(current.blacklist.blocked_ids + new_unknown)
-                    )
+                    rules.blocked_ids = [*rules.blocked_ids, *new_unknown]
                     await self.settings_dao.update(current)
-
                 await self.uow.commit()
+            if blocked and action != BlacklistSubscriptionAction.NONE:
+                await self.outbox.wake()
 
             total_blocked_users += blocked
             total_blocked_ids += len(new_unknown)
-            total_already_blocked += len(already_blocked_users) + len(already_in_list)
             logger.info(
                 f"{actor.log} Synced blacklist source '{source.url}': "
                 f"{len(ids)} IDs fetched, {blocked} users blocked, "

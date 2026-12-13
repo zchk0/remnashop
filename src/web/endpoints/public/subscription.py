@@ -2,7 +2,7 @@ from typing import Optional
 
 from dishka import FromDishka
 from dishka.integrations.fastapi import inject
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.application.common import Remnawave, TranslatorHub, TranslatorRunner
 from src.application.common.dao import (
@@ -54,6 +54,7 @@ from src.application.use_cases.subscription.commands.purchase import (
 )
 from src.application.use_cases.user.queries.plans import GetAvailablePlans, GetAvailableTrial
 from src.core.enums import (
+    AccessMode,
     PaymentGatewayType,
     PurchaseType,
     TransactionStatus,
@@ -485,7 +486,20 @@ async def activate_trial_web(
     )
 
 
-@router.post("/trial/purchase", response_model=PaymentInitResponse)
+@inject
+async def check_web_payments(user: CurrentUser, settings: FromDishka[SettingsDao]) -> None:
+    if user.is_privileged:
+        return
+    access = (await settings.get_fresh()).access
+    if not access.payments_allowed or access.mode == AccessMode.RESTRICTED:
+        raise HTTPException(403, detail="Payments are disabled")
+
+
+@router.post(
+    "/trial/purchase",
+    response_model=PaymentInitResponse,
+    dependencies=[Depends(check_web_payments)],
+)
 @inject
 async def purchase_trial_web(
     body: TrialPurchaseRequest,
@@ -554,7 +568,9 @@ async def purchase_trial_web(
     )
 
 
-@router.post("/purchase", response_model=PaymentInitResponse)
+@router.post(
+    "/purchase", response_model=PaymentInitResponse, dependencies=[Depends(check_web_payments)]
+)
 @inject
 async def purchase_subscription(
     body: PurchaseRequest,
@@ -627,7 +643,9 @@ async def purchase_subscription(
     )
 
 
-@router.post("/extend", response_model=PaymentInitResponse)
+@router.post(
+    "/extend", response_model=PaymentInitResponse, dependencies=[Depends(check_web_payments)]
+)
 @inject
 async def extend_subscription(
     body: ExtendRequest,

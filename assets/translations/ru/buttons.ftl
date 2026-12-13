@@ -140,6 +140,9 @@ btn-users =
     .blacklist-view = 🗒️ Список заблокированных
     .blacklist-block = ⛔ Заблокировать по ID
     .blacklist-sources = 🔗 Автообновляемые списки
+    .source-keep = Сохранить
+    .source-disable = Отключить
+    .source-delete = Удалить
     .blacklist-sources-sync = 🔄 Синхронизировать
     .blacklist-block-clear = 🗑 Очистить список ID
 
@@ -705,6 +708,14 @@ btn-gateway-markups-toggle = { $enabled ->
 }
 
 btn-ad-links =
+    .channel-bot = { $enabled ->
+        [1] ✅ Бот
+       *[0] ❌ Бот
+    }
+    .channel-web = { $enabled ->
+        [1] ✅ Сайт
+       *[0] ❌ Сайт
+    }
     .save = ✅ Сохранить
     .create = 🆕 Создать ссылку
     .create-confirm = ✅ Создать ссылку

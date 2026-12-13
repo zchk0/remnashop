@@ -8,6 +8,7 @@ from pydantic import SecretStr
 from src.core.constants import REPOSITORY, T_ME
 from src.core.enums import (
     AccessMode,
+    BlacklistSubscriptionAction,
     ButtonType,
     Currency,
     MediaType,
@@ -44,10 +45,15 @@ class AccessSettingsDto(TrackableMixin):
     registration_allowed: bool = True
     payments_allowed: bool = True
 
-    def can_register(self) -> bool:
-        if self.mode == AccessMode.RESTRICTED:
-            return False
-        return self.registration_allowed
+    def registration_denial(self, *, invited: bool = False) -> str | None:
+        if self.mode == AccessMode.RESTRICTED or not self.registration_allowed:
+            return "REGISTRATION_CLOSED"
+        if self.mode == AccessMode.INVITED and not invited:
+            return "REGISTRATION_INVITE_ONLY"
+        return None
+
+    def can_register(self, *, invited: bool = False) -> bool:
+        return self.registration_denial(invited=invited) is None
 
 
 @dataclass(kw_only=True)
@@ -223,6 +229,7 @@ class BlacklistSourceDto:
 
 @dataclass(kw_only=True)
 class BlacklistSettingsDto(TrackableMixin):
+    subscription_action: BlacklistSubscriptionAction = BlacklistSubscriptionAction.NONE
     blocked_ids: list[int] = field(default_factory=list)
     sources: list[BlacklistSourceDto] = field(default_factory=list)
 

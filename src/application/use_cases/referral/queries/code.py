@@ -25,7 +25,7 @@ class ValidateReferralCode(Interactor[ValidateReferralCodeDto, bool]):
 
     async def _execute(self, actor: UserDto, data: ValidateReferralCodeDto) -> bool:
         referrer = await self.user_dao.get_by_referral_code(data.referral_code)
-        if not referrer or referrer.id == data.user_id:
+        if not referrer or referrer.is_blocked or referrer.id == data.user_id:
             logger.warning(
                 f"Invalid referral code '{data.referral_code}' "
                 f"or self-referral by user_id '{data.user_id}'"
