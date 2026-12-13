@@ -253,6 +253,7 @@ ntf-promocode =
 ntf-rivara-method-unavailable = ❌ <i>This payment method is currently unavailable. Choose another one.</i>
 
 ntf-ad-link =
+    .pause-first = Pause and save the link first.
     .created = ✅ <i>Advertising link created.</i>
     .updated = ✅ <i>Advertising link updated.</i>
     .deleted = ✅ <i>Advertising link deleted.</i>
@@ -286,3 +287,6 @@ ntf-days-refused = Check your balance, subscription and traffic. Wait for any pe
 ntf-days-complete = Your subscription was extended using bonus days.
 ntf-days-pending = Days reserved. Your renewal will be retried automatically.
 event-bonus-credited = Your bonus balance increased by { $value } days. Choose a subscription under Invite.
+
+ntf-invite-confirm-reset = Tap again within 10 seconds. Previous invitation links will stop working.
+ntf-ad-confirm-delete = Tap again to remove the link and its statistics. Accounts will be preserved.

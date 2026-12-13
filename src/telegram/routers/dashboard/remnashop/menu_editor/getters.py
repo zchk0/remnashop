@@ -23,6 +23,8 @@ async def menu_editor_getter(
     buttons = retort.dump(settings.menu.buttons, list[MenuButtonDto])
     dialog_manager.dialog_data["buttons"] = buttons
     return {
+        "ref_bot": settings.menu.referral_bot_position,
+        "ref_web": settings.menu.referral_web_position,
         "buttons": [
             {**raw, "text": button.label_with_icon(i18n.get(button.text))}
             for raw, button in zip(buttons, settings.menu.buttons, strict=True)

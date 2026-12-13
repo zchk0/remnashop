@@ -206,6 +206,8 @@ class RemnashopAdvertising(StatesGroup):
     NAME = State()
     CODE = State()
     STATS = State()
+    FINANCE = State()
+    PAYOUT = State()
 
 
 class RemnashopGateways(StatesGroup):

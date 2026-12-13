@@ -1,17 +1,22 @@
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Optional
 
 from adaptix import Retort
 from adaptix.conversion import ConversionRetort
 from loguru import logger
-from sqlalchemy import delete, distinct, func, select
+from sqlalchemy import Date, Numeric, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.common.dao import AdLinkDao
 from src.application.dto import AdLinkDto, AdLinkStatsDto
-from src.core.enums import TransactionStatus
+from src.application.dto.ad_link import AdLinkRevenue
 from src.infrastructure.database.models import AdLink
+from src.infrastructure.database.models.subscription import Subscription
 from src.infrastructure.database.models.transaction import Transaction
 from src.infrastructure.database.models.user import User
+
+from .settings import get_shop_zone
+from .transaction import PAID_PURCHASE, RECEIVED_AT
 
 
 class AdLinkDaoImpl(AdLinkDao):
@@ -31,6 +36,12 @@ class AdLinkDaoImpl(AdLinkDao):
     async def create(self, link: AdLinkDto) -> AdLinkDto:
         data = self.retort.dump(link)
         data.pop("id", None)
+        # Pass typed NUMERIC/enum values to asyncpg even when the dialog codec uses strings.
+        data.update(
+            cost=link.cost,
+            cost_currency=link.cost_currency,
+            revenue_share_percent=link.revenue_share_percent,
+        )
         db_link = AdLink(**data)
         self.session.add(db_link)
         await self.session.flush()
@@ -68,6 +79,9 @@ class AdLinkDaoImpl(AdLinkDao):
                 "allow_bot",
                 "allow_webcabinet",
                 "promocode_id",
+                "cost",
+                "cost_currency",
+                "revenue_share_percent",
             }:
                 setattr(db_link, key, value)
         await self.session.flush()
@@ -76,80 +90,112 @@ class AdLinkDaoImpl(AdLinkDao):
         return self._to_dto(db_link)
 
     async def delete(self, link_id: int) -> bool:
-        stmt = delete(AdLink).where(AdLink.id == link_id).returning(AdLink.id)
-        result = await self.session.execute(stmt)
-        deleted = result.scalar_one_or_none()
-        if deleted:
-            logger.debug(f"AdLink id={link_id} deleted")
-            return True
-        logger.debug(f"AdLink id={link_id} not found for deletion")
-        return False
+        paused = (
+            select(AdLink.id)
+            .where(AdLink.id == link_id, AdLink.is_active.is_(False))
+            .with_for_update()
+        )
+        if await self.session.scalar(paused) is None:
+            return False
+        await self.session.execute(
+            update(User)
+            .where(User.ad_link_id == link_id)
+            .values(
+                ad_link_channel=None,
+                ad_link_id=None,
+            )
+        )
+        await self.session.execute(delete(AdLink).where(AdLink.id == link_id))
+        return True
+
+    async def get_revenue(
+        self, link_id: int, start: date | None = None, end: date | None = None
+    ) -> AdLinkRevenue:
+        amount = Transaction.pricing["final_amount"].as_string().cast(Numeric)
+        stmt = (
+            select(Transaction.currency, func.count(), func.sum(amount))
+            .join(User, User.id == Transaction.user_id)
+            .where(User.ad_link_id == link_id, PAID_PURCHASE)
+            .group_by(Transaction.currency)
+            .order_by(Transaction.currency)
+        )
+        if start is not None and end is not None:
+            zone = await get_shop_zone(self.session)
+            first = datetime.combine(start, time.min, zone)
+            after = datetime.combine(end + timedelta(days=1), time.min, zone)
+            stmt = stmt.where(
+                RECEIVED_AT >= first.astimezone(UTC), RECEIVED_AT < after.astimezone(UTC)
+            )
+        rows = (await self.session.execute(stmt)).all()
+        return AdLinkRevenue(
+            payments=sum(count for _, count, _ in rows),
+            revenue={currency: total for currency, _, total in rows},
+        )
 
     async def get_stats(self, link_id: int) -> AdLinkStatsDto:
-        registrations = (
-            await self.session.scalar(select(func.count(User.id)).where(User.ad_link_id == link_id))
-            or 0
-        )
-
-        trials = (
-            await self.session.scalar(
-                select(func.count(User.id)).where(
-                    User.ad_link_id == link_id,
-                    User.is_trial_available.is_(False),
-                )
-            )
-            or 0
-        )
-
-        # Users with at least one paid purchase (final_amount > 0).
-        paid_buyers_filter = (
-            User.ad_link_id == link_id,
-            Transaction.status == TransactionStatus.COMPLETED,
-            Transaction.pricing["final_amount"].as_float() > 0,
-        )
-
-        buyers = (
-            await self.session.scalar(
-                select(func.count(distinct(User.id)))
-                .join(Transaction, Transaction.user_id == User.id)
-                .where(*paid_buyers_filter)
-            )
-            or 0
-        )
-
-        # Buyers who also activated their trial.
-        trial_buyers = (
-            await self.session.scalar(
-                select(func.count(distinct(User.id)))
-                .join(Transaction, Transaction.user_id == User.id)
-                .where(*paid_buyers_filter, User.is_trial_available.is_(False))
-            )
-            or 0
-        )
-
-        amounts_stmt = (
+        # Aggregate each history before joining. Several profiles or renewals still mean one buyer.
+        profiles = (
             select(
-                Transaction.currency.label("currency"),
-                func.sum(Transaction.pricing["final_amount"].as_float()).label("total"),
+                Subscription.user_id,
+                func.min(Subscription.created_at).label("started"),
+                func.bool_or(Subscription.free_trial).label("free"),
+            )
+            .join(User, User.id == Subscription.user_id)
+            .where(User.ad_link_id == link_id, Subscription.is_trial.is_(True))
+            .group_by(Subscription.user_id)
+            .subquery()
+        )
+        trial_plan = Transaction.plan_snapshot["is_trial"].as_boolean()
+        purchases = (
+            select(
+                Transaction.user_id,
+                func.min(RECEIVED_AT).filter(trial_plan.is_(True)).label("trial"),
+                func.max(RECEIVED_AT).filter(trial_plan.is_not(True)).label("regular"),
             )
             .join(User, User.id == Transaction.user_id)
-            .where(
-                User.ad_link_id == link_id,
-                Transaction.status == TransactionStatus.COMPLETED,
-                Transaction.pricing["final_amount"].as_float() > 0,
-            )
-            .group_by(Transaction.currency)
+            .where(User.ad_link_id == link_id, PAID_PURCHASE)
+            .group_by(Transaction.user_id)
+            .subquery()
         )
-        amounts_rows = (await self.session.execute(amounts_stmt)).mappings().all()
-
-        revenue: dict[str, float] = {
-            row["currency"].symbol: float(row["total"] or 0) for row in amounts_rows
-        }
-
+        started = func.least(profiles.c.started, purchases.c.trial)
+        # Paid takes precedence if the same customer has tried both.
+        paid = purchases.c.trial.is_not(None)
+        day = func.timezone((await get_shop_zone(self.session)).key, User.created_at).cast(Date)
+        stmt = (
+            select(
+                day.label("day"),
+                func.count().label("registrations"),
+                func.count().filter(User.ad_link_channel == "BOT").label("bot"),
+                func.count().filter(User.ad_link_channel == "WEBCABINET").label("web"),
+                func.count(started).label("trials"),
+                func.count().filter(profiles.c.free.is_(True), ~paid).label("free_trials"),
+                func.count().filter(paid).label("paid_trials"),
+                func.count()
+                .filter(started.is_(None), User.is_trial_available.is_(False))
+                .label("flag_only"),
+                func.count(purchases.c.regular).label("buyers"),
+                func.count().filter(purchases.c.regular >= started).label("trial_buyers"),
+            )
+            .select_from(User)
+            .outerjoin(profiles, profiles.c.user_id == User.id)
+            .outerjoin(purchases, purchases.c.user_id == User.id)
+            .where(User.ad_link_id == link_id)
+            .group_by(day)
+            .order_by(day.desc())
+        )
+        rows = (await self.session.execute(stmt)).mappings().all()
+        revenue = await self.get_revenue(link_id)
         return AdLinkStatsDto(
-            registrations=registrations,
-            trials=trials,
-            buyers=buyers,
-            trial_buyers=trial_buyers,
-            revenue=revenue,
+            registrations=sum(row["registrations"] for row in rows),
+            bot=sum(row["bot"] for row in rows),
+            web=sum(row["web"] for row in rows),
+            trials=sum(row["trials"] for row in rows),
+            free_trials=sum(row["free_trials"] for row in rows),
+            paid_trials=sum(row["paid_trials"] for row in rows),
+            flag_only=sum(row["flag_only"] for row in rows),
+            buyers=sum(row["buyers"] for row in rows),
+            trial_buyers=sum(row["trial_buyers"] for row in rows),
+            daily={row["day"]: row["registrations"] for row in rows},
+            payments=revenue.payments,
+            revenue=revenue.revenue,
         )

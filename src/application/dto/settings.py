@@ -207,6 +207,8 @@ class MenuButtonDto(TrackableMixin):
 
 @dataclass(kw_only=True)
 class MenuSettingsDto(TrackableMixin):
+    referral_bot_position: str = "middle"
+    referral_web_position: str = "middle"
     buttons: list[MenuButtonDto] = field(
         default_factory=lambda: [MenuButtonDto(index=i) for i in range(1, 7)]
     )

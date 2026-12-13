@@ -13,17 +13,26 @@ from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, CopyText, ListGroup, Row, Start, SwitchTo
 
-from .getters import code_getter, configurator_getter, links_getter, name_getter, stats_getter
+from .getters import (
+    code_getter,
+    configurator_getter,
+    links_getter,
+    name_getter,
+    payout_getter,
+    stats_getter,
+)
 from .handlers import (
     on_active_toggle,
     on_code_input,
     on_code_regenerate,
+    on_finance_input,
     on_link_confirm,
     on_link_create,
     on_link_delete,
     on_link_select,
     on_name_input,
     on_offer_input,
+    on_period_input,
 )
 
 links = Window(
@@ -115,7 +124,16 @@ configurator = Window(
             text=I18nFormat("btn-ad-links.url"),
             copy_text=Format("{link_url}"),
         ),
-        when=F["code"] != "0",
+        when=F["link_url"],
+    ),
+    Row(
+        CopyText(text=I18nFormat("btn-invite.copy-web"), copy_text=Format("{web_url}")),
+        when=F["web_url"],
+    ),
+    Row(
+        SwitchTo(
+            I18nFormat("btn-ad-links.finance"), id="finance", state=RemnashopAdvertising.FINANCE
+        ),
     ),
     Row(
         Button(
@@ -136,6 +154,7 @@ configurator = Window(
         Button(
             text=I18nFormat("btn-ad-links.delete"),
             id="delete_link",
+            when=F["can_delete"],
             on_click=on_link_delete,
             style=Style(ButtonStyle.DANGER),
         ),
@@ -195,16 +214,11 @@ code = Window(
 
 stats = Window(
     Banner(BannerName.DASHBOARD),
-    I18nFormat(
-        "msg-ad-link-stats",
-        name=F["name"],
-        registrations=F["registrations"],
-        trials=F["trials"],
-        buyers=F["buyers"],
-        reg_to_buy_rate=F["reg_to_buy_rate"],
-        trial_to_buy_rate=F["trial_to_buy_rate"],
-        revenue_lines=F["revenue_lines"],
-    ),
+    I18nFormat("msg-ad-link-stats", F["available"]),
+    I18nFormat("msg-ad-gone", ~F["available"]),
+    I18nFormat("msg-ad-no-rate", F["missing_rate"]),
+    I18nFormat("msg-ad-period", F["available"]),
+    MessageInput(func=on_period_input),
     Row(
         SwitchTo(
             text=I18nFormat("btn-back.general"),
@@ -217,4 +231,24 @@ stats = Window(
     getter=stats_getter,
 )
 
-router = Dialog(links, configurator, name, code, stats)
+finance = Window(
+    I18nFormat("msg-ad-finance"),
+    MessageInput(func=on_finance_input),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopAdvertising.CONFIGURATOR),
+    IgnoreUpdate(),
+    state=RemnashopAdvertising.FINANCE,
+)
+
+payout = Window(
+    I18nFormat("msg-ad-payout", F["available"]),
+    I18nFormat("msg-ad-gone", ~F["available"]),
+    I18nFormat("msg-ad-no-rate", F["missing_rate"]),
+    I18nFormat("msg-ad-period", F["available"]),
+    MessageInput(func=on_period_input),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopAdvertising.STATS),
+    IgnoreUpdate(),
+    state=RemnashopAdvertising.PAYOUT,
+    getter=payout_getter,
+)
+
+router = Dialog(links, configurator, name, code, stats, finance, payout)

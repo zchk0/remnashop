@@ -218,18 +218,22 @@ class ResetOwnReferralCode(Interactor[None, None]):
         if not extra.enabled:
             raise ValueError("Referral code reset is disabled")
 
-        if extra.cooldown_hours > 0 and actor.referral_code_reset_at:
-            available_at = actor.referral_code_reset_at + timedelta(hours=extra.cooldown_hours)
-            if datetime_now() < available_at:
-                raise CooldownError(available_at)
-
-        actor.referral_code_reset_at = datetime_now()
-
-        async def persist(referral_code: str) -> Optional[UserDto]:
-            actor.referral_code = referral_code
-            return await self.user_dao.update(actor)
-
         async with self.uow:
+            await self.user_dao.lock_for_update(actor.id)
+            user = await self.user_dao.get_by_id(actor.id)
+            if user is None:
+                raise ValueError("User no longer exists")
+            now = datetime_now()
+            if extra.cooldown_hours > 0 and user.referral_code_reset_at:
+                available_at = user.referral_code_reset_at + timedelta(hours=extra.cooldown_hours)
+                if now < available_at:
+                    raise CooldownError(available_at)
+
+            async def persist(referral_code: str) -> Optional[UserDto]:
+                user.referral_code_reset_at = now
+                user.referral_code = referral_code
+                return await self.user_dao.update(user)
+
             await self.uow.persist_with_unique_code(
                 generate=lambda: self.cryptographer.generate_unique_code(
                     self.user_dao.get_by_referral_code
@@ -239,4 +243,6 @@ class ResetOwnReferralCode(Interactor[None, None]):
             )
             await self.uow.commit()
 
+        actor.referral_code = user.referral_code
+        actor.referral_code_reset_at = now
         logger.info(f"{actor.log} Reset own referral code")

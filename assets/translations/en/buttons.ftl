@@ -82,8 +82,15 @@ btn-menu =
     } ⚠️
 
 btn-invite =
+    .copy-web = 📋 Website link
+    .position = 📋 { $channel } · { $position ->
+        [top] top
+        [bottom] bottom
+        [hidden] hidden
+        *[middle] middle
+    }
     .about = ❓ About the reward
-    .copy = 📋 Copy link
+    .copy = 📋 Telegram link
     .send = 📩 Invite
     .qr = 🧾 QR code
     .withdraw-points = 💎 Exchange points
@@ -708,6 +715,7 @@ btn-gateway-markups-toggle = { $enabled ->
 }
 
 btn-ad-links =
+    .finance = 💰 Cost and share
     .channel-bot = { $enabled ->
         [1] ✅ Bot
        *[0] ❌ Bot
@@ -724,7 +732,7 @@ btn-ad-links =
     .code = 🔗 Code
     .regenerate = 🔄 Regenerate
     .stats = 📊 Statistics
-    .url = 📋 Copy link
+    .url = 📋 Telegram link
 
     .title = { $is_active ->
     [1] 🟢

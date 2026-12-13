@@ -50,6 +50,7 @@ class RegisterWebUser(Interactor[RegisterWebUserDto, UserDto]):
         if link and (not link.is_active or not link.allow_webcabinet):
             link = None
         new_user.ad_link_id = link.id if link else None
+        new_user.ad_link_channel = "WEBCABINET" if link else None
         inviter = (
             await self.user_dao.get_by_referral_code(data.referral_code)
             if data.referral_code

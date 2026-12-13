@@ -42,6 +42,7 @@ from src.core.utils.i18n_helpers import i18n_format_expire_time
 from src.core.utils.i18n_keys import UtilKey
 from src.telegram.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT
 from src.telegram.states import MainMenu, Subscription
+from src.telegram.utils import is_double_click
 
 router = Router(name=__name__)
 
@@ -354,17 +355,6 @@ async def on_text_button_click(
 
 
 @inject
-async def on_withdraw_points(
-    callback: CallbackQuery,
-    widget: Button,
-    dialog_manager: DialogManager,
-    notifier: FromDishka[Notifier],
-) -> None:
-    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
-    await notifier.notify_user(user=user, i18n_key="ntf-common.withdraw-points")
-
-
-@inject
 async def on_invite(
     callback: CallbackQuery,
     widget: Button,
@@ -386,8 +376,15 @@ async def on_reset_referral_code(
     notifier: FromDishka[Notifier],
 ) -> None:
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    if not is_double_click(dialog_manager, key="reset_referral_code", cooldown=10):
+        await notifier.notify_user(user=user, i18n_key="ntf-invite-confirm-reset")
+        return
+    dialog_manager.dialog_data.pop("reset_referral_code", None)
     try:
         await reset_own_referral_code(user)
+    except ValueError:
+        await notifier.notify_user(user=user, i18n_key="ntf-common.invalid-value")
+        return
     except CooldownError as e:
         await notifier.notify_user(
             user=user,

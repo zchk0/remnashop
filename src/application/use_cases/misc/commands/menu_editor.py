@@ -162,3 +162,22 @@ class UpdateMenuButtonMedia(Interactor[UpdateMenuButtonMediaDto, MenuButtonDto])
         )
 
         return button
+
+
+class CycleReferralPosition(Interactor[str, None]):
+    required_permission = Permission.SETTINGS_MENU
+
+    def __init__(self, uow: UnitOfWork, settings_dao: SettingsDao) -> None:
+        self.uow = uow
+        self.settings_dao = settings_dao
+
+    async def _execute(self, actor: UserDto, channel: str) -> None:
+        if channel not in {"bot", "web"}:
+            raise ValueError("Invalid referral channel")
+        positions = {"top": "middle", "middle": "bottom", "bottom": "hidden", "hidden": "top"}
+        async with self.uow:
+            settings = await self.settings_dao.get_fresh(for_update=True)
+            attr = f"referral_{channel}_position"
+            setattr(settings.menu, attr, positions.get(getattr(settings.menu, attr), "middle"))
+            await self.settings_dao.update(settings)
+            await self.uow.commit()

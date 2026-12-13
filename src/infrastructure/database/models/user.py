@@ -63,6 +63,7 @@ class User(BaseSql, TimestampMixin):
     is_rules_accepted: Mapped[bool]
     is_trial_available: Mapped[bool]
 
+    ad_link_channel: Mapped[str | None] = mapped_column(String(16))
     ad_link_id: Mapped[Optional[int]] = mapped_column(
         Integer,
         ForeignKey("ad_links.id", ondelete="SET NULL"),

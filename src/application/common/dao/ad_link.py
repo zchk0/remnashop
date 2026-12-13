@@ -1,6 +1,8 @@
+from datetime import date
 from typing import Optional, Protocol, runtime_checkable
 
 from src.application.dto import AdLinkDto, AdLinkStatsDto
+from src.application.dto.ad_link import AdLinkRevenue
 
 
 @runtime_checkable
@@ -16,5 +18,9 @@ class AdLinkDao(Protocol):
     async def update(self, link: AdLinkDto) -> Optional[AdLinkDto]: ...
 
     async def delete(self, link_id: int) -> bool: ...
+
+    async def get_revenue(
+        self, link_id: int, start: date | None = None, end: date | None = None
+    ) -> AdLinkRevenue: ...
 
     async def get_stats(self, link_id: int) -> AdLinkStatsDto: ...

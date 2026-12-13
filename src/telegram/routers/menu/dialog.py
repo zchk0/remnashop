@@ -49,7 +49,6 @@ from .handlers import (
     on_reset_referral_code,
     on_show_qr,
     on_text_button_click,
-    on_withdraw_points,
     show_reason,
 )
 from .trial_captcha import captcha_window
@@ -290,9 +289,26 @@ device_confirm_delete_all = Window(
     getter=device_confirm_delete_getter,
 )
 
+
+def copy_invites(position: str) -> tuple[Row, Row]:
+    return (
+        Row(
+            CopyText(text=I18nFormat("btn-invite.copy"), copy_text=Format("{referral_url}")),
+            when=(F["ref_bot"] == position) & F["referral_url"],
+        ),
+        Row(
+            CopyText(
+                text=I18nFormat("btn-invite.copy-web"), copy_text=Format("{cabinet_referral_url}")
+            ),
+            when=(F["ref_web"] == position) & F["cabinet_referral_url"],
+        ),
+    )
+
+
 invite = Window(
     Banner(BannerName.REFERRAL),
     I18nFormat("msg-menu-invite"),
+    *copy_invites("top"),
     SwitchTo(
         I18nFormat("btn-redeem-days"),
         id="bonus",
@@ -306,12 +322,7 @@ invite = Window(
             state=MainMenu.INVITE_ABOUT,
         ),
     ),
-    Row(
-        CopyText(
-            text=I18nFormat("btn-invite.copy"),
-            copy_text=Format("{referral_url}"),
-        ),
-    ),
+    *copy_invites("middle"),
     Row(
         Button(
             text=I18nFormat("btn-invite.qr"),
@@ -327,20 +338,11 @@ invite = Window(
             id="send",
         ),
     ),
-    Row(
-        Button(
-            text=I18nFormat("btn-invite.withdraw-points"),
-            id="withdraw_points",
-            on_click=on_withdraw_points,
-            when=~F["has_points"],
-        ),
-        Url(
-            text=I18nFormat("btn-invite.withdraw-points"),
-            id="withdraw_points",
-            url=Format("{withdraw}"),
-            when=F["has_points"],
-        ),
-        when=F["is_points_reward"],
+    Url(
+        text=I18nFormat("btn-invite.withdraw-points"),
+        id="withdraw_points",
+        url=Format("{withdraw}"),
+        when=F["withdraw"],
     ),
     Row(
         Button(
@@ -350,6 +352,7 @@ invite = Window(
             when=F["referral_reset_enabled"],
         ),
     ),
+    *copy_invites("bottom"),
     Row(
         SwitchTo(
             text=I18nFormat("btn-back.general"),

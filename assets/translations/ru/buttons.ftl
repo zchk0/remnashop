@@ -82,8 +82,15 @@ btn-menu =
     } ⚠️
 
 btn-invite =
+    .copy-web = 📋 Ссылка на сайт
+    .position = 📋 { $channel } · { $position ->
+        [top] вверху
+        [bottom] внизу
+        [hidden] скрыта
+        *[middle] в центре
+    }
     .about = ❓ Подробнее о награде
-    .copy = 📋 Скопировать ссылку
+    .copy = 📋 Ссылка Telegram
     .send = 📩 Пригласить
     .qr = 🧾 QR-код
     .withdraw-points = 💎 Обменять баллы
@@ -708,6 +715,7 @@ btn-gateway-markups-toggle = { $enabled ->
 }
 
 btn-ad-links =
+    .finance = 💰 Расход и доля
     .channel-bot = { $enabled ->
         [1] ✅ Бот
        *[0] ❌ Бот
@@ -724,7 +732,7 @@ btn-ad-links =
     .code = 🔗 Код
     .regenerate = 🔄 Перегенерировать
     .stats = 📊 Статистика
-    .url = 📋 Скопировать ссылку
+    .url = 📋 Ссылка Telegram
 
     .title = { $is_active ->
     [1] 🟢

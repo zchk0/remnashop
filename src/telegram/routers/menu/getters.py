@@ -10,6 +10,7 @@ from loguru import logger
 from src.application.common import BotService, Remnawave, TranslatorHub, TranslatorRunner
 from src.application.common.dao import ReferralDao, SettingsDao, SubscriptionDao
 from src.application.dto import TelegramUserDto
+from src.application.services.advertising import cabinet_url
 from src.application.use_cases.earning.rewards import GetEarningTasks
 from src.application.use_cases.misc.queries.menu import GetMenuData
 from src.core.config import AppConfig
@@ -294,6 +295,7 @@ async def device_confirm_delete_getter(
 
 @inject
 async def invite_getter(
+    config: AppConfig,
     dialog_manager: DialogManager,
     user: TelegramUserDto,
     bot_service: FromDishka[BotService],
@@ -306,10 +308,16 @@ async def invite_getter(
     referrals = await referral_dao.get_referrals_count(user.id)
     payments = await referral_dao.get_referrals_with_payment_count(user.id)
     referral_url = await bot_service.get_referral_url(user.referral_code)
-    support_url = bot_service.get_support_url(
-        text=i18n.get("message.withdraw-points", telegram_id=user.telegram_id)
+    support_url = ""
+    if user.points > 0 and (config.bot.support_url or config.bot.support_username):
+        support_url = bot_service.get_support_url(
+            text=i18n.get("message.withdraw-points", telegram_id=user.telegram_id)
+        )
+    web = (
+        cabinet_url(config, "ref", user.referral_code)
+        if settings.access.can_register(invited=True)
+        else ""
     )
-
     return {
         "reward_type": settings.referral.reward.type,
         "referrals": referrals,
@@ -317,8 +325,9 @@ async def invite_getter(
         "bank_days": settings.referral.bank_days,
         "payments": payments,
         "points": user.points,
-        "is_points_reward": settings.referral.reward.is_points,
-        "has_points": True if user.points > 0 else False,
+        "ref_bot": settings.menu.referral_bot_position,
+        "ref_web": settings.menu.referral_web_position,
+        "cabinet_referral_url": web if len(web) <= 256 else "",
         "referral_url": referral_url,
         "withdraw": support_url,
         "referral_reset_enabled": int(settings.extra.referral_reset.enabled),

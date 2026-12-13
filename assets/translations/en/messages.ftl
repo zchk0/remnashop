@@ -2070,6 +2070,8 @@ msg-ad-link-configurator =
         [1] 🟢 Enabled
         *[0] 🔴 Disabled
     }
+    • Fixed cost — { $cost }
+    • Partner share — { $share }%
     </blockquote>
 
     Select a setting to edit.
@@ -2093,20 +2095,42 @@ msg-ad-link-code =
     Send your unique code or tap the button.
 
 msg-ad-link-stats =
-    <b>📊 Statistics: { $name }</b>
+    <b>📊 { $name }</b>
+    Registrations — { $registrations }
+    Telegram { $bot } · web { $web } · unknown { $unknown }
+    Trial users — { $trials }
+    Free { $free } · paid { $paid } · other { $other }
+    Unavailable flag only — { $flag_only }
+    Plan buyers — { $buyers }
+    Registration → trial { $reg_to_trial_rate }%
+    Registration → plan { $reg_to_buy_rate }%
+    Trial → plan { $trial_to_buy_rate }%
 
-    <blockquote>
-    • <b>Registrations</b>: { $registrations }
-    • <b>Trials</b>: { $trials }
-    • <b>Purchases</b>: { $buyers }
+    Payments including trials — { $payments }
+    Revenue — { $revenue }
+    In shop currency — { $gross }
+    Partner ({ $share }%) — { $payout }
+    Total cost with share — { $cost }
+    CPA { $cpa } · ROI { $roi }
 
-    • <b>Registration → purchase conversion</b>: { $reg_to_buy_rate }%
-    • <b>Trial → purchase conversion</b>: { $trial_to_buy_rate }%
-    </blockquote>
+    Latest days with registrations
+    { $daily }
 
-    <blockquote>
-    { $revenue_lines }
-    </blockquote>
+msg-ad-no-rate = Missing exchange rate. Partner share shown by currency.
+msg-ad-period = For a payment report enter inclusive dates, e.g. <code>01.12.2026 14.12.2026</code>.
+msg-ad-payout =
+    <b>Partner report · { $name }</b>
+    { $period } ({ $zone })
+    Payments — { $payments }
+    Revenue — { $revenue }
+    In shop currency — { $gross }
+    Share at current rate of { $share }% — { $payout }
+    Estimate only. No funds are transferred.
+
+msg-ad-finance =
+    Enter fixed cost, currency (RUB, USD, XTR) and partner revenue share (0–100%).
+    Example — <code>1000 RUB 15.5</code>
+    Save the link after input. The new rate applies to the entire report.
 
 msg-start-welcome = The main menu opens below.
 msg-menu-emoji = Send a single premium emoji or a pack link starting with <code>https://t.me/addemoji/</code>.
@@ -2208,3 +2232,5 @@ msg-redeem-days =
     Send subscription ID and number of days, for example <code>12 3</code>.
     Redeem 1 to 3650 days at a time. Traffic usage stays unchanged.
 msg-days-preview = Spend { $days_amount } days on subscription #{ $target_id }?
+
+msg-ad-gone = Campaign has been deleted.

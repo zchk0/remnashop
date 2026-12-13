@@ -14,6 +14,7 @@ from src.application.common import Notifier
 from src.application.dto import MenuButtonDto, TelegramUserDto
 from src.application.use_cases.misc.commands.menu_editor import (
     ConfirmMenuButtonChanges,
+    CycleReferralPosition,
     UpdateMenuButtonColor,
     UpdateMenuButtonColorDto,
     UpdateMenuButtonMedia,
@@ -287,3 +288,16 @@ async def on_confirm(
     await notifier.notify_user(user, i18n_key="ntf-menu-editor.button-saved")
     await dialog_manager.reset_stack()
     await dialog_manager.start(state=RemnashopMenuEditor.MAIN)
+
+
+@inject
+async def on_copy_position(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    cycle_position: FromDishka[CycleReferralPosition],
+) -> None:
+    await cycle_position(
+        dialog_manager.middleware_data[USER_KEY],
+        "bot" if widget.widget_id == "copy_referral_url" else "web",
+    )

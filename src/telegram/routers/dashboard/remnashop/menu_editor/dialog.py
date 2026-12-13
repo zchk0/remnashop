@@ -28,6 +28,7 @@ from .handlers import (
     on_button_selected,
     on_color_select,
     on_confirm,
+    on_copy_position,
     on_payload_input,
     on_subscribers_only_toggle,
     on_text_input,
@@ -37,6 +38,18 @@ from .handlers import (
 menu_editor = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-menu-editor-main"),
+    Row(
+        Button(
+            I18nFormat("btn-invite.position", channel="Telegram", position=F["ref_bot"]),
+            id="copy_referral_url",
+            on_click=on_copy_position,
+        ),
+        Button(
+            I18nFormat("btn-invite.position", channel="Web", position=F["ref_web"]),
+            id="copy_cabinet_referral_url",
+            on_click=on_copy_position,
+        ),
+    ),
     Group(
         Select(
             text=I18nFormat(

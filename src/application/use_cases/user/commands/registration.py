@@ -188,6 +188,7 @@ class GetOrCreateUser(Interactor[GetOrCreateUserDto, Optional[UserDto]]):
             language=locale,
             is_blocked=is_blocked,
             ad_link_id=ad_link_id,
+            ad_link_channel="BOT" if ad_link_id else None,
         )
 
 

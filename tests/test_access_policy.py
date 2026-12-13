@@ -89,7 +89,9 @@ async def test_invite_channel_and_referrer(bot, web):
     uow.persist_with_unique_code.return_value = user
     data = RegisterWebUserDto(user, ad_code="summer")
     if web:
-        assert (await register.system(data)).ad_link_id == 4
+        registered = await register.system(data)
+        assert registered.ad_link_id == 4
+        assert registered.ad_link_channel == "WEBCABINET"
         assert events.publish.await_args.args[0].ad_link_code == "summer"
     else:
         with pytest.raises(HTTPException, match="invitation"):

@@ -5,6 +5,7 @@ from src.application.common import Interactor
 from .commands.maintenance import CancelOldTransactions, ClearOldBroadcasts
 from .commands.menu_editor import (
     ConfirmMenuButtonChanges,
+    CycleReferralPosition,
     UpdateMenuButtonColor,
     UpdateMenuButtonMedia,
     UpdateMenuButtonPayload,
@@ -21,6 +22,7 @@ MISC_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     UpdateMenuButtonColor,
     UpdateMenuButtonMedia,
     ConfirmMenuButtonChanges,
+    CycleReferralPosition,
     GetMenuData,
     RedirectMenu,
     CancelOldTransactions,
