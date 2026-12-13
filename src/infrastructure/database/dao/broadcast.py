@@ -44,7 +44,7 @@ class BroadcastDaoImpl(BroadcastDao):
         )
 
     def _values(self, broadcast: BroadcastDto) -> dict:
-        broadcast_data = self.retort.dump(broadcast)
+        broadcast_data: dict = self.retort.dump(broadcast)
         for field in ("id", "messages", "created_at", "updated_at"):
             broadcast_data.pop(field, None)
         broadcast_data.update(

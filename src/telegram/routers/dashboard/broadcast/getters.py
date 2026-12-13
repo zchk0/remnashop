@@ -61,9 +61,7 @@ async def send_getter(
 ) -> dict[str, Any]:
     audience = dialog_manager.dialog_data["audience_type"]
     audience_count: int = dialog_manager.dialog_data["audience_count"]
-    excluded_telegram_ids: list[int] = dialog_manager.dialog_data.get(
-        "excluded_telegram_ids", []
-    )
+    excluded_telegram_ids: list[int] = dialog_manager.dialog_data.get("excluded_telegram_ids", [])
     exclude_registered_older_than_days = dialog_manager.dialog_data.get(
         "exclude_registered_older_than_days"
     )
@@ -107,9 +105,7 @@ async def excluded_users_getter(
     dialog_manager: DialogManager,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    excluded_telegram_ids: list[int] = dialog_manager.dialog_data.get(
-        "excluded_telegram_ids", []
-    )
+    excluded_telegram_ids: list[int] = dialog_manager.dialog_data.get("excluded_telegram_ids", [])
     visible_ids = excluded_telegram_ids[:20]
     ids_text = ", ".join(str(telegram_id) for telegram_id in visible_ids) or "—"
     if len(excluded_telegram_ids) > len(visible_ids):
@@ -130,9 +126,7 @@ async def excluded_users_getter(
             }
             for days in (0, 7, 30, 90)
         ],
-        "has_excluded_users": bool(
-            excluded_telegram_ids or exclude_registered_older_than_days
-        ),
+        "has_excluded_users": bool(excluded_telegram_ids or exclude_registered_older_than_days),
     }
 
 
@@ -284,14 +278,17 @@ async def view_getter(
         "scheduled_at": (
             format_tobevpn_schedule(broadcast.scheduled_at) if broadcast.scheduled_at else ""
         ),
-        "can_repeat": broadcast.status in (
-            BroadcastStatus.COMPLETED, BroadcastStatus.CANCELED, BroadcastStatus.ERROR
-        ) and bool(broadcast.payload),
+        "can_repeat": broadcast.status
+        in (BroadcastStatus.COMPLETED, BroadcastStatus.CANCELED, BroadcastStatus.ERROR)
+        and bool(broadcast.payload),
         "can_copy": broadcast.status != BroadcastStatus.DELETED and bool(broadcast.payload),
         "can_cancel": broadcast.status in (BroadcastStatus.PROCESSING, BroadcastStatus.SCHEDULED),
-        "can_delete": broadcast.status in (
-            BroadcastStatus.DRAFT, BroadcastStatus.COMPLETED,
-            BroadcastStatus.CANCELED, BroadcastStatus.ERROR,
+        "can_delete": broadcast.status
+        in (
+            BroadcastStatus.DRAFT,
+            BroadcastStatus.COMPLETED,
+            BroadcastStatus.CANCELED,
+            BroadcastStatus.ERROR,
         ),
         "is_draft": broadcast.status == BroadcastStatus.DRAFT,
     }

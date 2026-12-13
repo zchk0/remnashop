@@ -67,6 +67,7 @@ class CryptomusGateway(BasePaymentGateway):
         if str(data.get("order_id")) != str(transaction.payment_id):
             raise ValueError("Cryptomus/Heleket payment ID does not match the order")
         provider_status = str(data.get("status", ""))
+        status: TransactionStatus | None
         match provider_status:
             case "paid" | "paid_over":
                 validate_payment_amount(transaction, data.get("amount"), data.get("currency"))

@@ -1,13 +1,12 @@
-FROM python:3.12-alpine
+FROM ghcr.io/astral-sh/uv:python3.12-alpine@sha256:b6699d1d3cae78a8dddd468e674eb695106ca8e34372bfa93dc36a94159714ee
 WORKDIR /opt/remnashop
 
-RUN apk add --no-cache git postgresql-client
+RUN apk add --no-cache git postgresql-client tzdata
 
-COPY pyproject.toml .
-COPY uv.lock .
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked
+
 COPY docker-entrypoint.sh .
-
-RUN pip install --no-cache-dir uv && uv sync --frozen
 
 ENV UVICORN_RELOAD_ENABLED=true
 ENV PATH="/opt/remnashop/.venv/bin:$PATH"

@@ -1,4 +1,6 @@
 .venv
+.tests/
+remnawave_backup_panel_*.tar.gz
 __pycache__
 *.pyc
 *.pyo

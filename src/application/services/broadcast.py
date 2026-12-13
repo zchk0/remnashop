@@ -115,9 +115,7 @@ class BroadcastSender:
             disable_default_markup=True,
         )
 
-    async def send_email(
-        self, user: UserDto, payload: MessagePayloadDto, subject: str
-    ) -> None:
+    async def send_email(self, user: UserDto, payload: MessagePayloadDto, subject: str) -> None:
         if not user.email or not user.is_email_verified:
             raise ValueError("A broadcast email requires a verified address")
         body = await self.email_body(payload)

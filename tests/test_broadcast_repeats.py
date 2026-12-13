@@ -92,8 +92,14 @@ class _History:
         return list(self.recipient_deliveries.get((campaign_id, channel), set()))
 
     async def record_recipient_delivery(
-        self, campaign_id, channel, recipient_id, *,
-        broadcast_message_id=None, task_id=None, channel_message_id=None,
+        self,
+        campaign_id,
+        channel,
+        recipient_id,
+        *,
+        broadcast_message_id=None,
+        task_id=None,
+        channel_message_id=None,
     ):
         self.recipient_deliveries.setdefault((campaign_id, channel), set()).add(recipient_id)
         if broadcast_message_id is not None:
@@ -114,7 +120,8 @@ class _History:
 
     async def get_due(self, now):
         return [
-            broadcast for broadcast in self.broadcasts.values()
+            broadcast
+            for broadcast in self.broadcasts.values()
             if broadcast.scheduled_at is not None
             and (
                 (broadcast.status == BroadcastStatus.SCHEDULED and broadcast.scheduled_at <= now)
@@ -222,7 +229,8 @@ def _flow(monkeypatch):  # noqa: C901
 
     async def recipients(excluded, days=None, *, verified_email=False):
         return [
-            user for user in users
+            user
+            for user in users
             if user.telegram_id not in excluded
             and (not verified_email or (user.is_email_verified and user.email))
         ]
@@ -267,7 +275,9 @@ def _flow(monkeypatch):  # noqa: C901
         ),
         SimpleNamespace(
             get_referral_url=AsyncMock(return_value="https://t.me/test_bot?start=ref"),
-            get_start_url=AsyncMock(side_effect=lambda section: f"https://t.me/test_bot?start={section}"),
+            get_start_url=AsyncMock(
+                side_effect=lambda section: f"https://t.me/test_bot?start={section}"
+            ),
         ),
         settings,
         SimpleNamespace(is_enabled=True, send=AsyncMock()),
@@ -464,8 +474,11 @@ async def test_email_uses_verified_audience_and_personal_link(monkeypatch):
     flow.users.extend(
         (
             UserDto(
-                id=501, name="Web", email="verified@example.test",
-                is_email_verified=True, referral_code="own-code",
+                id=501,
+                name="Web",
+                email="verified@example.test",
+                is_email_verified=True,
+                referral_code="own-code",
             ),
             UserDto(id=502, name="Unverified", email="unverified@example.test"),
         )
@@ -541,9 +554,11 @@ async def test_channel_posts_once_and_converts_section_buttons(monkeypatch):
                 i18n_kwargs={"content": 'News <a href="{$referral_link}">Invite</a>'},
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=[
-                        [InlineKeyboardButton(
-                            text="Renew", callback_data=f"{BROADCAST_SECTION_PREFIX}renew"
-                        )],
+                        [
+                            InlineKeyboardButton(
+                                text="Renew", callback_data=f"{BROADCAST_SECTION_PREFIX}renew"
+                            )
+                        ],
                         [InlineKeyboardButton(text="Site", url="https://shop.example.test")],
                         [InlineKeyboardButton(text="Close", callback_data="Notification:CLOSE")],
                     ]
@@ -561,9 +576,10 @@ async def test_channel_posts_once_and_converts_section_buttons(monkeypatch):
     target, payload = flow.sender.notifier.notify_channel.await_args.args
     assert target == chat_id
     assert payload.i18n_kwargs["content"] == "News Invite"
-    assert [
-        button.url for row in payload.reply_markup.inline_keyboard for button in row
-    ] == ["https://t.me/test_bot?start=renew", "https://shop.example.test"]
+    assert [button.url for row in payload.reply_markup.inline_keyboard for button in row] == [
+        "https://t.me/test_bot?start=renew",
+        "https://shop.example.test",
+    ]
     assert broadcast.channel_message_id == 55
     assert broadcast.success_count == 1
     assert flow.sent == []
@@ -1116,7 +1132,10 @@ async def test_sql_expiry_keeps_drafts_scheduled_and_recently_sent_runs(cleanup_
         db.broadcasts.insert(),
         [
             {
-                "id": run_id, "campaign_id": uuid4(), "status": status, "created_at": old,
+                "id": run_id,
+                "campaign_id": uuid4(),
+                "status": status,
+                "created_at": old,
                 "scheduled_at": scheduled_at,
             }
             for run_id, status, scheduled_at in (

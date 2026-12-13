@@ -768,6 +768,8 @@ async def on_delivery_select(
     user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
     if dialog_manager.dialog_data.get("is_repeat"):
         return
+    if widget.widget_id is None:
+        return
     channel = BroadcastChannel(widget.widget_id)
     channel_id = None
     if channel == BroadcastChannel.CHANNEL:

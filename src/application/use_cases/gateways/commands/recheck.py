@@ -42,8 +42,10 @@ async def _get_payment_status(
     gateway: BasePaymentGateway, transaction: TransactionDto
 ) -> PaymentStatus:
     if isinstance(gateway, PlategaGateway):
-        status = await gateway.get_payment_status(transaction)
-        return PaymentStatus(status, TransactionStatus.COMPLETED if status == "CONFIRMED" else None)
+        platega_status = await gateway.get_payment_status(transaction)
+        return PaymentStatus(
+            platega_status, TransactionStatus.COMPLETED if platega_status == "CONFIRMED" else None
+        )
     if isinstance(gateway, RivaraGateway):
         if transaction.provider_payment_id is None:
             raise ValueError("Rivara Pay provider payment ID is missing")

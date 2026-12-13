@@ -7,7 +7,7 @@ from src.core.constants import API_V1, BOT_WEBHOOK_PATH
 from src.core.utils.validators import is_valid_url
 
 from .base import BaseConfig
-from .validators import validate_not_change_me, validate_username
+from .validators import WebhookDomain, validate_not_change_me, validate_username
 
 
 class BotConfig(BaseConfig, env_prefix="BOT_"):
@@ -19,6 +19,7 @@ class BotConfig(BaseConfig, env_prefix="BOT_"):
     mini_app: Union[bool, SecretStr] = False
     proxy_url: Optional[SecretStr] = None
 
+    webhook_domain: WebhookDomain = None
     reset_webhook: bool = False
     drop_pending_updates: bool = False
     setup_commands: bool = True
@@ -44,7 +45,8 @@ class BotConfig(BaseConfig, env_prefix="BOT_"):
         return False
 
     def webhook_url(self, domain: SecretStr) -> SecretStr:
-        url = f"https://{domain.get_secret_value()}{self.webhook_path}"
+        host = self.webhook_domain or domain
+        url = f"https://{host.get_secret_value()}{self.webhook_path}"
         return SecretStr(url)
 
     def safe_webhook_url(self, domain: SecretStr) -> str:

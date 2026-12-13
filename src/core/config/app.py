@@ -10,7 +10,6 @@ from src.core.constants import (
     ASSETS_DEFAULT_DIR,
     ASSETS_DIR,
     PAYMENTS_WEBHOOK_PATH,
-    TELEGRAM_WEBHOOK_DOMAIN_REGEX,
 )
 from src.core.enums import Locale, PaymentGatewayType
 from src.core.types import LocaleList, StringList
@@ -26,12 +25,12 @@ from .log import LogConfig
 from .redis import RedisConfig
 from .remnawave import RemnawaveConfig
 from .tobevpn import ToBeVpnConfig
-from .validators import validate_not_change_me
+from .validators import WebhookDomain, validate_not_change_me
 
 
 class AppConfig(BaseConfig, env_prefix="APP_"):
     domain: SecretStr
-    telegram_webhook_domain: SecretStr | None = Field(
+    telegram_webhook_domain: WebhookDomain = Field(
         default=None,
         validation_alias="TELEGRAM_WEBHOOK_DOMAIN",
     )
@@ -78,7 +77,7 @@ class AppConfig(BaseConfig, env_prefix="APP_"):
 
     @property
     def bot_webhook_domain(self) -> SecretStr:
-        return self.telegram_webhook_domain or self.domain
+        return self.bot.webhook_domain or self.telegram_webhook_domain or self.domain
 
     @property
     def default_banners_dir(self) -> Path:
@@ -119,40 +118,6 @@ class AppConfig(BaseConfig, env_prefix="APP_"):
 
         if not is_valid_domain(field.get_secret_value()):
             raise ValueError("APP_DOMAIN has invalid format")
-
-        return field
-
-    @field_validator("telegram_webhook_domain", mode="before")
-    @classmethod
-    def normalize_telegram_webhook_domain(cls, field: object) -> object:
-        if isinstance(field, SecretStr):
-            value = field.get_secret_value().strip()
-            return SecretStr(value) if value else None
-
-        if isinstance(field, str):
-            value = field.strip()
-            return value or None
-
-        return field
-
-    @field_validator("telegram_webhook_domain")
-    @classmethod
-    def validate_telegram_webhook_domain(
-        cls,
-        field: SecretStr | None,
-    ) -> SecretStr | None:
-        if field is None:
-            return field
-
-        value = field.get_secret_value()
-        if value.lower() == "change_me":
-            raise ValueError("TELEGRAM_WEBHOOK_DOMAIN must be set and not equal to 'change_me'")
-
-        if not re.match(TELEGRAM_WEBHOOK_DOMAIN_REGEX, value):
-            raise ValueError(
-                "TELEGRAM_WEBHOOK_DOMAIN must be a domain without scheme/trailing slash "
-                "and may include only ports 80, 88, 443 or 8443"
-            )
 
         return field
 

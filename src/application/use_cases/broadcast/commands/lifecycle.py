@@ -148,7 +148,9 @@ class StartBroadcast(Interactor[StartBroadcastDto, UUID]):
 
         source = await self.broadcast_dao.get_by_task_id(data.source_task_id)
         if source is None or source.status in (
-            BroadcastStatus.DRAFT, BroadcastStatus.SCHEDULED, BroadcastStatus.DELETED
+            BroadcastStatus.DRAFT,
+            BroadcastStatus.SCHEDULED,
+            BroadcastStatus.DELETED,
         ):
             raise BroadcastRepeatSourceNotFoundError
         campaign_id = source.campaign_id or source.task_id

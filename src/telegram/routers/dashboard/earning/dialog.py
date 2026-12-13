@@ -171,7 +171,8 @@ router = Dialog(
                     style=Style(color),
                 )
             )
-            for color in (None, *ButtonStyle)
+            # Match the menu editor palette. New Telegram styles may have no color label.
+            for color in (None, ButtonStyle.DANGER, ButtonStyle.SUCCESS, ButtonStyle.PRIMARY)
         ],
         Row(SwitchTo(I18nFormat("btn-back.general"), id="back", state=DashboardEarning.MAIN)),
         IgnoreUpdate(),

@@ -258,7 +258,7 @@ class ToBeVpnNotificationDao:
     ) -> Select[tuple[ToBeVpnNotification, datetime | None]]:
         visible = or_(
             ToBeVpnNotification.is_public.is_(True),
-            and_(ToBeVpnNotification.guests_only.is_(True), reader.is_guest),
+            and_(ToBeVpnNotification.guests_only.is_(True), literal(reader.is_guest)),
         )
         if reader.user_id is not None:
             visible = or_(
@@ -327,13 +327,13 @@ class ToBeVpnNotificationDao:
             return None
         if visible[1] is not None:
             return visible[1]
-        stmt = (
+        mark_read = (
             insert(ToBeVpnNotificationRead)
             .values(notification_id=notification_id, reader=reader.key, read_at=datetime.now(UTC))
             .on_conflict_do_nothing()
             .returning(ToBeVpnNotificationRead.read_at)
         )
-        return await self.session.scalar(stmt) or await self.session.scalar(
+        return await self.session.scalar(mark_read) or await self.session.scalar(
             select(ToBeVpnNotificationRead.read_at).where(
                 ToBeVpnNotificationRead.notification_id == notification_id,
                 ToBeVpnNotificationRead.reader == reader.key,

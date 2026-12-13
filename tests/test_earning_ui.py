@@ -102,6 +102,13 @@ async def test_user_can_select_task_and_admin_can_select_trial_plan():
     manager.switch_to.assert_awaited_with(DashboardEarning.TASK)
 
 
+def test_earning_palette_matches_menu_editor():
+    keyboard = admin_dialog.windows[DashboardEarning.COLOR].keyboard
+    for color in ("default", "danger", "success", "primary"):
+        assert keyboard.find(f"color_{color}") is not None
+    assert keyboard.find("color_link") is None
+
+
 @pytest.mark.parametrize("task_id", [0, 1])
 async def test_all_user_and_admin_windows_render_with_real_translations(task_id):
     translator = FluentTranslator(

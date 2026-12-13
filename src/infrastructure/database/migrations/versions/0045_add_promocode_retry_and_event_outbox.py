@@ -48,9 +48,7 @@ def upgrade() -> None:
         "promocode_activations",
         ["user_id"],
         unique=True,
-        postgresql_where=sa.text(
-            "status IN ('PENDING', 'FAILED', 'REQUIRES_REVIEW')"
-        ),
+        postgresql_where=sa.text("status IN ('PENDING', 'FAILED', 'REQUIRES_REVIEW')"),
     )
     op.create_index(
         "ix_promocode_activations_retry_due",

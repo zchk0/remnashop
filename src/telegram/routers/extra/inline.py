@@ -44,7 +44,9 @@ def get_public_banner_url(config: AppConfig, user_language: Locale) -> str | Non
     extension = banner_path.suffix.lstrip(".").lower()
     if extension == "mp4":
         return None
-    domain = config.bot_webhook_domain.get_secret_value()
+    # Existing deployments also serve banners on the legacy Telegram host.
+    # A webhook-only relay need not serve public assets.
+    domain = (config.telegram_webhook_domain or config.domain).get_secret_value()
     return f"https://{domain}{API_V1}{BANNERS_PATH}/{user_language}/{BannerName.MENU}.{extension}"
 
 

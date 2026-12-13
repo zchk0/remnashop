@@ -55,6 +55,8 @@ tests/*
 !tests/test_delivery.py
 !tests/test_access_policy.py
 !tests/test_stream.py
+!tests/test_telegram_webhook.py
+!tests/test_release.py
 .DS_Store
 traefik
 logs/*

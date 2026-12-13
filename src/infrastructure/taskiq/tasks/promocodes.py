@@ -35,8 +35,7 @@ async def retry_pending_promocode_activations(
         user = await user_dao.get_by_id(activation.user_id)
         if user is None:
             logger.error(
-                f"Cannot resume promocode activation '{activation.request_id}': "
-                "user not found"
+                f"Cannot resume promocode activation '{activation.request_id}': user not found"
             )
             continue
 
@@ -50,9 +49,7 @@ async def retry_pending_promocode_activations(
                 ),
             )
         except Exception:
-            logger.exception(
-                f"Failed to resume promocode activation '{activation.request_id}'"
-            )
+            logger.exception(f"Failed to resume promocode activation '{activation.request_id}'")
 
 
 @broker.task(schedule=[{"cron": "* * * * *"}], retry_on_error=False)

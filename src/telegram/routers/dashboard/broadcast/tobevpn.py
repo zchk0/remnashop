@@ -223,7 +223,7 @@ async def tobevpn_view_getter(
 @inject
 async def delete_tobevpn(
     callback: CallbackQuery,
-    widget: Select,
+    widget: Any,
     manager: DialogManager,
     notification_id: UUID,
     i18n: FromDishka[TranslatorRunner],

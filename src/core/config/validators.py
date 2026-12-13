@@ -1,8 +1,9 @@
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import SecretStr
+from pydantic import BeforeValidator, SecretStr
 from pydantic_core.core_schema import FieldValidationInfo
 
+from src.core.constants import TELEGRAM_WEBHOOK_DOMAIN_REGEX
 from src.core.utils.validators import is_valid_username
 
 
@@ -28,3 +29,24 @@ def validate_username(value: Any, info: FieldValidationInfo) -> Any:
         raise ValueError(f"{full_env_var_name} contains invalid Telegram username")
 
     return value
+
+
+def _webhook_domain(field: object) -> str | None:
+    if field is None:
+        return None
+    if isinstance(field, SecretStr):
+        field = field.get_secret_value()
+    if not isinstance(field, str):
+        raise ValueError("Invalid Telegram webhook domain")
+    value = field.strip()
+    if not value:
+        return None
+    if not TELEGRAM_WEBHOOK_DOMAIN_REGEX.fullmatch(value):
+        raise ValueError(
+            "Telegram webhook requires a domain without scheme or path, "
+            "optionally with port 80, 88, 443 or 8443"
+        )
+    return value
+
+
+WebhookDomain = Annotated[SecretStr | None, BeforeValidator(_webhook_domain)]

@@ -1,0 +1,113 @@
+name: Remnashop - Checks
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+  push:
+    branches:
+      - main
+  # the image workflows run these first: no image is built from a red commit
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: remnashop
+          POSTGRES_PASSWORD: remnashop
+          POSTGRES_DB: remnashop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U remnashop -d remnashop"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: valkey/valkey:9-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          version: "0.13.3"
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Lint and format
+        run: |
+          uv run --locked ruff check src scripts tests .github/scripts
+          uv run --locked ruff format --check src scripts tests .github/scripts
+
+      - name: Check types
+        run: uv run --locked mypy src scripts
+
+      - name: Run tests with PostgreSQL and Valkey
+        env:
+          APP_DOMAIN: test.example.org
+          APP_CRYPT_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+          BOT_TOKEN: "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi"
+          BOT_SECRET_TOKEN: test-only-secret
+          BOT_OWNER_ID: "1"
+          BOT_SUPPORT_URL: https://test.example.org/support
+          DATABASE_HOST: 127.0.0.1
+          DATABASE_PASSWORD: remnashop
+          REDIS_HOST: 127.0.0.1
+          REMNAWAVE_HOST: http://127.0.0.1:3000
+          REMNAWAVE_TOKEN: test-only-token
+          REMNAWAVE_WEBHOOK_SECRET: test-only-webhook
+          EARNING_TEST_DATABASE_URL: postgresql+asyncpg://remnashop:remnashop@127.0.0.1:5432/remnashop
+          TASKIQ_TEST_REDIS_URL: redis://127.0.0.1:6379/1
+        run: uv run --locked python -m pytest -q --tb=short tests
+
+      - name: Check Compose manifests
+        run: |
+          cp .env.example .env
+          for variant in local prod.internal prod.external; do
+            docker compose -f "docker-compose.$variant.yml" config --quiet
+            QUEUE_PASSWORD=test-only docker compose -f "docker-compose.$variant.yml" -f docker-compose.queue.yml config --quiet
+          done
+
+      - name: Set up Buildx
+        if: github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Smoke test the combined image without publishing
+        if: github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker buildx build --load -t remnashop:check .
+          docker run --rm remnashop:check sh -ec '
+            test -x ./docker-entrypoint.sh
+            sh -n ./docker-entrypoint.sh
+            python -c "import aiogram, asyncpg, remnapy, fastapi, taskiq, src.core.config"
+            pg_dump --version'
