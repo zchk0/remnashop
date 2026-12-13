@@ -24,6 +24,7 @@ from src.application.common import Remnawave
 from src.application.common.dao import LinkedDeviceDao
 from src.application.dto import PlanSnapshotDto, RemnaSubscriptionDto, SubscriptionDto, UserDto
 from src.application.dto.promocode import PromocodeActivationDto
+from src.application.dto.settings import ExtraSettingsDto
 from src.application.services.remnawave import RemnaWebhookService
 from src.application.use_cases.promocode.commands.activate import (
     ActivatePromocode,
@@ -307,14 +308,15 @@ async def test_v3_purchase_renewal_and_trial_conversion_keep_numeric_id(
         create=AsyncMock(), update=AsyncMock(), update_status=AsyncMock()
     )
 
-    async def lock_user(user_id):
-        assert user_id == user.id
-        assert panel.requests
+    async def lock_user(user_id, subscription_id):
+        assert user_id == user.id and subscription_id == sub.id
+        assert not panel.requests
         subscription_dao.update.assert_not_awaited()
         subscription_dao.update_status.assert_not_awaited()
+        return sub
 
+    subscription_dao.lock_owned = AsyncMock(side_effect=lock_user)
     user_dao = SimpleNamespace(
-        lock_for_update=AsyncMock(side_effect=lock_user),
         set_trial_available=AsyncMock(),
         update=AsyncMock(),
     )
@@ -324,7 +326,12 @@ async def test_v3_purchase_renewal_and_trial_conversion_keep_numeric_id(
         subscription_dao,
         panel.service,
     )
-    transaction = SimpleNamespace(id=1, plan_snapshot=_plan(), purchase_type=purchase_type)
+    transaction = SimpleNamespace(
+        id=1,
+        plan_snapshot=_plan(),
+        purchase_type=purchase_type,
+        pricing=SimpleNamespace(is_free=False),
+    )
     await use_case._execute(
         user, PurchaseSubscriptionDto(user=user, transaction=transaction, subscription=sub)
     )
@@ -338,7 +345,7 @@ async def test_v3_purchase_renewal_and_trial_conversion_keep_numeric_id(
     assert "uuid" not in first
     if not is_creation:
         assert first["id"] == 42
-        user_dao.lock_for_update.assert_awaited_once_with(user.id)
+        subscription_dao.lock_owned.assert_awaited_once_with(user.id, sub.id)
 
 
 @pytest.mark.parametrize("sqlstate", ["40P01", "23503"])
@@ -742,3 +749,19 @@ async def _email_request(*, body, auth, remnawave, remnawave_sdk):
         base_url="https://bot.example.org", transport=httpx.ASGITransport(app)
     ) as client:
         return await client.post("/api/device/save-email", json=body)
+
+
+async def test_grace_v3_patch_and_restore_keep_original_expiry(panel):
+    sub = _subscription()
+    sub.grace_until = datetime(2030, 1, 7, tzinfo=UTC)
+    for _ in range(2):
+        _reply(panel, _user())
+    await panel.service.set_grace_access(
+        sub, ExtraSettingsDto(grace_traffic_mb=64, grace_tag="GRACE")
+    )
+    await panel.service.set_grace_access(sub, None)
+    entry, restore = [json.loads(req.content) for req in panel.requests]
+    assert entry["id"] == restore["id"] == 42
+    assert entry["trafficLimitBytes"] == 64 * 1024**2 and entry["tag"] == "GRACE"
+    assert "expireAt" not in restore and "status" not in restore
+    assert restore["trafficLimitBytes"] == 1024**3

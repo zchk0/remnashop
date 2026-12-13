@@ -273,3 +273,9 @@ ntf-trial-captcha =
     .cooldown = No attempts left. Try again in an hour.
     .unavailable = Verification is temporarily unavailable. Try again later.
 ntf-subscription-limit = Subscription limit reached. Pending orders also count.
+
+ntf-trial-revoked = Your free trial was revoked after you left the required channel.
+ntf-expiry-enter = Subscription #{ $subscription_id } has entered a grace period of { $days } days. Paid renewal starts at the end of your paid term.
+ntf-expiry-end = The grace period for subscription #{ $subscription_id } has ended.
+ntf-expiry-warn = Subscription #{ $subscription_id } expired. Renew to prevent deactivation on { $disable_date }.
+ntf-expiry-disable = The profile for expired subscription #{ $subscription_id } was disabled. Renew to restore access.

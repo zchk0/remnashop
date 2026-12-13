@@ -88,6 +88,24 @@ class SubscriptionDaoImpl(SubscriptionDao, BaseDaoImpl):
             )
         )
 
+    async def lock_owned(self, user_id: int, subscription_id: int) -> SubscriptionDto | None:
+        # Match the sync lock order: owner before subscription, including additional profiles.
+        await self.user_dao.lock_for_update(user_id)
+        row = await self.session.scalar(
+            select(Subscription)
+            .join(User, User.id == Subscription.user_id)
+            .where(
+                Subscription.id == subscription_id,
+                Subscription.user_id == user_id,
+                Subscription.status != SubscriptionStatus.DELETED,
+                (User.current_subscription_id == subscription_id)
+                | Subscription.plan_snapshot["additional"].as_boolean().is_(True),
+            )
+            .execution_options(populate_existing=True)
+            .with_for_update(of=Subscription)
+        )
+        return self._convert_to_dto(row) if row else None
+
     async def get_by_id(self, subscription_id: int) -> Optional[SubscriptionDto]:
         stmt = select(Subscription).where(Subscription.id == subscription_id)
         db_subscription = await self.session.scalar(stmt)

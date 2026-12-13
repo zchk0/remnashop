@@ -10,6 +10,7 @@ from src.telegram.widgets.kbd import Button, Row, Start, SwitchTo
 from .getters import extra_getter
 from .handlers import (
     on_cooldown_input,
+    on_expiry_input,
     on_mini_app_reserve_toggle,
     on_subscription_setting,
     on_toggle,
@@ -19,6 +20,7 @@ from .handlers import (
 main = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-extra-main"),
+    SwitchTo(I18nFormat("btn-expiry-options"), id="expiry", state=RemnashopExtra.EXPIRY),
     Row(
         Button(
             text=I18nFormat("btn-trial-captcha"),
@@ -270,8 +272,34 @@ mini_app_reserve = Window(
     getter=extra_getter,
 )
 
+expiry = Window(
+    I18nFormat("msg-expiry-options"),
+    Button(I18nFormat("btn-expiry-grace"), id="grace_enabled", on_click=on_subscription_setting),
+    Button(
+        I18nFormat("btn-expiry-disable"),
+        id="expiry_disable_enabled",
+        on_click=on_subscription_setting,
+    ),
+    Button(
+        I18nFormat("btn-expiry-leave"),
+        id="revoke_trial_on_channel_leave",
+        on_click=on_subscription_setting,
+    ),
+    Button(
+        I18nFormat("btn-expiry-block"),
+        id="revoke_trial_on_bot_block",
+        on_click=on_subscription_setting,
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopExtra.MAIN),
+    MessageInput(func=on_expiry_input),
+    IgnoreUpdate(),
+    state=RemnashopExtra.EXPIRY,
+    getter=extra_getter,
+)
+
 router = Dialog(
     main,
+    expiry,
     device_single,
     device_all,
     link_reset,

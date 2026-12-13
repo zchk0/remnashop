@@ -6,6 +6,7 @@ from aiogram.types import ChatMemberUpdated
 from dishka import FromDishka
 
 from src.application.dto import TelegramUserDto
+from src.application.use_cases.subscription.commands.management import DisableTrialSubscription
 from src.application.use_cases.user.commands.blocking import (
     SetBotBlockedStatus,
     SetBotBlockedStatusDto,
@@ -31,6 +32,7 @@ async def on_unblocked(
 @router.my_chat_member(ChatMemberUpdatedFilter(LEAVE_TRANSITION))
 async def on_blocked(
     member: ChatMemberUpdated,
+    disable_trial: FromDishka[DisableTrialSubscription],
     user: Optional[TelegramUserDto],
     set_bot_blocked_status: FromDishka[SetBotBlockedStatus],
 ) -> None:
@@ -38,3 +40,4 @@ async def on_blocked(
         return
 
     await set_bot_blocked_status.system(SetBotBlockedStatusDto(user.id, True))
+    await disable_trial.on_bot_block(user.id)

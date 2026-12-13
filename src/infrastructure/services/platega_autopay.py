@@ -24,6 +24,7 @@ from src.application.dto import (
     UserDto,
 )
 from src.application.dto.payment_gateway import PlategaGatewaySettingsDto
+from src.application.services.terms import leave_grace, renewal_term
 from src.application.use_cases.referral.commands.rewards import (
     AssignReferralRewards,
     AssignReferralRewardsDto,
@@ -328,6 +329,7 @@ class PlategaAutopayService:
                             plan_snapshot=self.retort.load(payment.plan_snapshot, PlanSnapshotDto),
                         )
                     )
+                transaction.paid_at = transaction.paid_at or datetime_now()
                 await self._fulfill(event, payment, transaction)
                 transaction.status = TransactionStatus.COMPLETED
                 await self.transaction_dao.update(transaction)
@@ -384,12 +386,19 @@ class PlategaAutopayService:
             renew = (
                 current is not None and not current.is_trial and current.plan_snapshot.id == plan.id
             )
-            base = max(current.expire_at, datetime_now()) if renew and current else datetime_now()
+            base, end, anchor = renewal_term(
+                current if renew else None, datetime_now(), plan.duration, paid=True
+            )
+            transaction.term_started_at = base
+            transaction.added_days = round((end - base) / timedelta(days=1)) if plan.duration else 0
             target = SubscriptionDto(
                 user_remna_id=current.user_remna_id if current else None,
                 panel_user_id=current.panel_user_id if current else None,
                 status=current.status
-                if renew and current and current.status == SubscriptionStatus.DISABLED
+                if renew
+                and current
+                and current.status == SubscriptionStatus.DISABLED
+                and not current.expiry_disabled_at
                 else SubscriptionStatus.ACTIVE,
                 disabled_by_channel_leave=current.disabled_by_channel_leave
                 if renew and current
@@ -400,7 +409,10 @@ class PlategaAutopayService:
                 tag=plan.tag,
                 internal_squads=plan.internal_squads,
                 external_squad=plan.external_squad,
-                expire_at=base + timedelta(days=plan.duration),
+                expire_at=end,
+                term_started_at=base,
+                term_anchor_day=anchor,
+                panel_created_at=current.panel_created_at if current else None,
                 url=current.url if current else "",
                 plan_snapshot=plan,
             )
@@ -421,6 +433,7 @@ class PlategaAutopayService:
             # A retry reuses this absolute expiration even after a lost panel response.
             await self.session.commit()
         target = self.retort.load(event.target["subscription"], SubscriptionDto)
+        await self._check_target(user.id, event.target, target)
         if target.user_remna_id is None and target.panel_user_id is None:
             remote = await self.remnawave.create_user(
                 replace(user, email=payment.email or user.email),
@@ -430,6 +443,7 @@ class PlategaAutopayService:
             target.user_remna_id = remote.uuid
             target.panel_user_id = remote.id
             target.url = remote.subscription_url
+            target.panel_created_at = remote.created_at
         else:
             await self.remnawave.update_user_subscription(
                 subscription_ref(target), subscription=target, reset_traffic=False
@@ -444,7 +458,10 @@ class PlategaAutopayService:
             existing = await self.subscription_dao.get_by_id(target.id)
             if not existing:
                 raise ValueError("Subscription disappeared during autopay fulfillment")
+            leave_grace(existing)
             for field in (
+                "term_anchor_day",
+                "term_started_at",
                 "expire_at",
                 "status",
                 "is_trial",
@@ -465,6 +482,14 @@ class PlategaAutopayService:
                 )
             await self.subscription_dao.create(target, user.id)
         await self.user_dao.set_trial_available(user.id, False)
+
+    async def _check_target(
+        self, owner: int, record: dict[str, Any], target: SubscriptionDto
+    ) -> None:
+        if record["current_id"]:
+            locked = await self.subscription_dao.lock_owned(owner, record["current_id"])
+            if not locked or (record["renew"] and locked.expire_at > target.expire_at):
+                raise ValueError("Autopay target changed before panel update")
 
     async def _reset_traffic(
         self, event: RecurringPaymentEvent, target: SubscriptionDto, transaction: TransactionDto

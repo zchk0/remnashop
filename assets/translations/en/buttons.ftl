@@ -754,3 +754,21 @@ btn-plan-renewal =
 btn-additional = ➕ Buy another subscription
 btn-connections = 🚀 Choose a subscription to connect
 btn-renew-extra = 🔄 Renew { $title }
+
+btn-expiry-options = ⏳ Expiry and access
+btn-expiry-grace = Grace period · { $grace_enabled ->
+    [1] On
+   *[0] Off
+    }
+btn-expiry-disable = Auto-disable · { $expiry_disable_enabled ->
+    [1] On
+   *[0] Off
+    }
+btn-expiry-leave = On leaving · { $revoke_leave ->
+    [1] Revoke
+   *[0] Pause
+    }
+btn-expiry-block = Revoke on bot block · { $revoke_block ->
+    [1] On
+   *[0] Off
+    }

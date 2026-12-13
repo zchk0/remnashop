@@ -76,9 +76,7 @@ async def test_transient_failure_is_rescheduled() -> None:
 
 @pytest.mark.asyncio
 async def test_exhausted_failure_requires_review() -> None:
-    use_case, dao = _use_case(
-        _activation(attempt_count=PROMOCODE_ACTIVATION_MAX_ATTEMPTS - 1)
-    )
+    use_case, dao = _use_case(_activation(attempt_count=PROMOCODE_ACTIVATION_MAX_ATTEMPTS - 1))
 
     await use_case._record_activation_error(uuid4(), RuntimeError("still failing"))
 
@@ -119,6 +117,8 @@ async def test_duration_reward_updates_only_expiration_in_remnawave() -> None:
     expire_at = datetime(2030, 9, 27, tzinfo=UTC)
     subscription = SimpleNamespace(
         user_remna_id=remna_id,
+        grace_until=None,
+        expiry_disabled_at=None,
         expire_at=expire_at,
         status=SubscriptionStatus.ACTIVE,
         url="old-url",
@@ -168,6 +168,8 @@ async def test_duration_reset_runs_once_and_preserves_a_replay_safe_state(lost_r
         id=1,
         user_id=user.id,
         user_remna_id=remna_id,
+        grace_until=None,
+        expiry_disabled_at=None,
         expire_at=until,
         url="old-url",
         status=SubscriptionStatus.LIMITED,

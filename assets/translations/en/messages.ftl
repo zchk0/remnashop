@@ -1162,7 +1162,7 @@ msg-extra-referral-reset =
 msg-extra-trial-channel-guard =
     ⚙️ <b>Auto-disable trial when leaving the channel</b>
 
-    If a user leaves the required channel/group during their trial, their subscription is automatically paused. Access is restored when they rejoin, provided the trial has not expired.
+    Leaving the required channel triggers the action selected under Expiry and access. Rejoining restores an unexpired paused free trial. Revocation is permanent.
 
     <blockquote>
     <b>Status:</b> { $enabled ->
@@ -2119,3 +2119,20 @@ msg-no-connections = No active links available.
 msg-free-order = Free
 msg-renew-extra = You are renewing additional subscription #{ $renewal_id }. Your primary subscription will stay unchanged.
 msg-limit-reached = You have reached the subscription limit for this account.
+
+msg-expiry-options =
+    <b>⏳ Expiry and access</b>
+    Grace for paid renewable subscriptions lasts { $grace_days } days.
+    Disable profiles { $after_days } days after access ends. Warn { $warn_days } days in advance (0 disables warnings).
+
+    Send four numbers separated by spaces. For example, <code>3 7 2 0</code> sets 3 days of grace, disables after 7 days, warns 2 days ahead and allows unlimited traffic. The last number is the grace limit in MB.
+
+    Grace settings
+    Traffic — { $grace_traffic_mb } MB, reset — { $grace_strategy }
+    Internal squads — { $grace_squads }
+    External squad — { $grace_external }
+    Tag — { $grace_tag }
+
+    Send <code>squads UUID,UUID</code>, <code>external UUID</code>, <code>tag VPN</code> or <code>reset NO_RESET</code>. Use a dash instead of a squad or tag to inherit the plan value.
+
+    Leaving applies only when channel membership and the trial guard are required. Revocation of free trials is permanent. Paid trials are protected.

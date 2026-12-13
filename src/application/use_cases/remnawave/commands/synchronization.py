@@ -13,6 +13,7 @@ from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, RemnaSubscriptionDto, SubscriptionDto, UserDto
+from src.application.services.expiry import same_instant
 from src.core.config import AppConfig
 from src.core.constants import IMPORTED_TAG
 from src.core.enums import Role, SubscriptionStatus
@@ -128,7 +129,9 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
         extra = await self.subscription_dao.get_by_remna_id(remote_user_ref(remote))
         if not extra or not extra.plan_snapshot.additional:
             return None
-        if extra.status == SubscriptionStatus.DELETED:
+        extra = await self.subscription_dao.lock_owned(extra.user_id, extra.id)
+        if not extra:
+            await self.uow.commit()
             return PanelSyncOutcome.SKIPPED
         changed = await self._update_subscription(
             extra, RemnaSubscriptionDto.from_remna_user(remote)
@@ -197,6 +200,7 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
         subscription = SubscriptionDto(
             user_remna_id=remna_subscription.uuid,
             panel_user_id=remna_subscription.panel_user_id,
+            panel_created_at=remna_subscription.panel_created_at,
             status=status,
             traffic_limit=plan.traffic_limit,
             device_limit=plan.device_limit,
@@ -216,6 +220,29 @@ class SyncRemnaUser(Interactor[SyncRemnaUserDto, bool]):
         target: SubscriptionDto,
         source: RemnaSubscriptionDto,
     ) -> bool:
+        if target.grace_until:
+            # Grace is an overlay. A panel echo must not replace the original limits or date.
+            if source.status == SubscriptionStatus.DISABLED:
+                target.status = SubscriptionStatus.DISABLED
+                await self.subscription_dao.update(target)
+            return bool(target.changed_data)
+        if same_instant(source.expire_at, target.grace_ended_at):
+            return False
+        if (
+            target.term_started_at
+            and source.expire_at < target.expire_at
+            and source.status == SubscriptionStatus.EXPIRED
+        ):
+            # Late expiration after a successful renewal.
+            current = await self.remnawave.get_user_by_uuid(subscription_ref(target))
+            if not current or current.expire_at > source.expire_at:
+                return False
+        if source.panel_created_at is None:
+            source = replace(source, panel_created_at=target.panel_created_at)
+        if not same_instant(target.expire_at, source.expire_at):
+            target.term_anchor_day = None
+        if target.expiry_disabled_at and source.status != SubscriptionStatus.DISABLED:
+            target.expiry_disabled_at = None
         subscription = self.remnawave.apply_sync(target, source)
         await self.subscription_dao.update(subscription)
         return bool(subscription.changed_data)
@@ -250,7 +277,7 @@ class SyncAllUsersFromBot(Interactor[None, dict[str, int]]):
             try:
                 subscription = await self.subscription_dao.get_current(user.id)
 
-                if not subscription:
+                if not subscription or subscription.grace_until:
                     skipped += 1
                     continue
 

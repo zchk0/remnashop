@@ -25,6 +25,7 @@ class SquadInfoDto:
 class RemnaSubscriptionDto:
     uuid: Optional[UUID] = None
     panel_user_id: Optional[int] = None
+    panel_created_at: datetime | None = None
     status: SubscriptionStatus
     expire_at: datetime
     url: str
@@ -42,6 +43,7 @@ class RemnaSubscriptionDto:
         return cls(
             uuid=remna_user.uuid,
             panel_user_id=remna_user.id,
+            panel_created_at=getattr(remna_user, "created_at", None),
             status=SubscriptionStatus(remna_user.status),
             expire_at=remna_user.expire_at,
             url=remna_user.subscription_url,
@@ -63,6 +65,16 @@ class SubscriptionDto(BaseDto, TrackableMixin, TimestampMixin):
     status: SubscriptionStatus = SubscriptionStatus.ACTIVE
     is_trial: bool = False
     disabled_by_channel_leave: bool = False
+    free_trial: bool | None = None
+    term_anchor_day: int | None = None
+    term_started_at: datetime | None = None
+    panel_created_at: datetime | None = None
+    grace_started_at: datetime | None = None
+    grace_until: datetime | None = None
+    grace_ended_at: datetime | None = None
+    expiry_disabled_at: datetime | None = None
+    expiry_disable_warned_at: datetime | None = None
+    expiry_disable_handled_at: datetime | None = None
 
     traffic_limit: int
     device_limit: int
@@ -94,8 +106,14 @@ class SubscriptionDto(BaseDto, TrackableMixin, TimestampMixin):
         return self.expire_at.year == UNLIMITED_EXPIRE_YEAR
 
     @property
+    def access_until(self) -> datetime:
+        return self.grace_until or self.expire_at
+
+    @property
     def current_status(self) -> SubscriptionStatus:
-        if datetime_now() > self.expire_at:
+        if self.status in {SubscriptionStatus.DISABLED, SubscriptionStatus.DELETED}:
+            return self.status
+        if datetime_now() >= self.access_until:
             return SubscriptionStatus.EXPIRED
         return self.status
 

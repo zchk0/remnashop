@@ -19,6 +19,7 @@ from src.application.dto import (
     TelegramUserDto,
 )
 from src.application.services.pricing import PricingService
+from src.application.services.terms import term_end
 from src.application.services.trial_captcha import (
     SURGE_KEY,
     CaptchaResult,
@@ -283,16 +284,18 @@ async def test_renew_only_selected_additional_subscription():
     panel = AsyncMock()
     purchase = PurchaseSubscription(AsyncMock(), AsyncMock(), dao, panel)
     before = extra.expire_at
+    dao.lock_owned.side_effect = [main, None, extra]
     tx = SimpleNamespace(
         purchase_type=PurchaseType.RENEW,
         plan_snapshot=replace(extra.plan_snapshot, renewal_id=extra.id),
+        pricing=SimpleNamespace(is_free=False),
     )
     for other in (main, replace(extra, user_id=999)):
         with pytest.raises(ValueError):
             await purchase._execute(user(), PurchaseSubscriptionDto(user(), tx, other))
     panel.update_user_subscription.assert_not_awaited()
     await purchase._execute(user(), PurchaseSubscriptionDto(user(), tx, extra))
-    assert extra.expire_at == before + timedelta(days=30)
+    assert extra.expire_at == term_end(before, 30)[0]
     assert panel.update_user_subscription.await_args.kwargs["uuid"] == extra.user_remna_id
     dao.update.assert_awaited_once_with(extra)
 
@@ -327,6 +330,7 @@ async def test_additional_purchase_keeps_existing_panel_profile():
     panel = AsyncMock(create_user=AsyncMock(return_value=remote))
     dao = AsyncMock()
     purchase = PurchaseSubscription(AsyncMock(), AsyncMock(), dao, panel)
+    dao.lock_owned.return_value = main
     actor = user()
     await purchase._execute(actor, PurchaseSubscriptionDto(actor, tx, main))
     panel.create_user.assert_awaited_once_with(actor, plan=snapshot, short_uuid="reserved")

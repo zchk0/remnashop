@@ -1,13 +1,17 @@
+import re
 from dataclasses import dataclass
 from typing import Optional
+from uuid import UUID
 
 from loguru import logger
+from remnapy.enums import TrafficLimitStrategy
 
 from src.application.common import Interactor
 from src.application.common.dao import SettingsDao
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import SettingsDto, UserDto
+from src.application.dto.settings import ExtraSettingsDto
 
 COOLDOWN_MIN = 0
 COOLDOWN_MAX = 8760  # 1 year in hours
@@ -117,9 +121,44 @@ class CycleSubscriptionSetting(Interactor[str, None]):
             if data == "trial_captcha":
                 modes = {"off": "always", "always": "surge", "surge": "off"}
                 settings.extra.trial_captcha_mode = modes[settings.extra.trial_captcha_mode]
+            elif data in {
+                "grace_enabled",
+                "expiry_disable_enabled",
+                "revoke_trial_on_channel_leave",
+                "revoke_trial_on_bot_block",
+            }:
+                setattr(settings.extra, data, not getattr(settings.extra, data))
+            elif data.startswith("expiry "):
+                set_expiry_options(settings.extra, data.removeprefix("expiry "))
             elif data == "subscription_limit":
                 settings.extra.max_subscriptions = settings.extra.max_subscriptions % 10 + 1
             else:
                 raise ValueError("Invalid subscription setting")
             await self.settings_dao.update(settings)
             await self.uow.commit()
+
+
+def set_expiry_options(extra: ExtraSettingsDto, raw: str) -> None:
+    key, _, value = raw.strip().partition(" ")
+    value = value.strip().upper()
+    if key == "squads":
+        ids = [] if value == "-" else [str(UUID(i.strip())) for i in value.split(",")]
+        extra.grace_squads = list(dict.fromkeys(ids))
+    elif key == "external":
+        extra.grace_external = None if value == "-" else str(UUID(value))
+    elif key == "tag":
+        if value != "-" and not re.fullmatch(r"[A-Z0-9_]{1,16}", value):
+            raise ValueError("Invalid panel tag")
+        extra.grace_tag = None if value == "-" else value
+    elif key == "reset":
+        extra.grace_strategy = TrafficLimitStrategy(value).value
+    else:
+        days, after, warn, mb = map(int, raw.split())
+        if not (
+            1 <= days <= 365 and 1 <= after <= 3650 and 0 <= warn < after and 0 <= mb <= 2**31 - 1
+        ):
+            raise ValueError("Invalid expiry settings")
+        extra.grace_days = days
+        extra.expiry_disable_after_days = after
+        extra.expiry_disable_warn_days = warn
+        extra.grace_traffic_mb = mb

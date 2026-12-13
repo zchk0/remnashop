@@ -11,6 +11,7 @@ from src.application.dto import (
     SubscriptionDto,
     UserDto,
 )
+from src.application.dto.settings import ExtraSettingsDto
 from src.core.types import RemnaDeviceDto, RemnaUserDto
 from src.core.utils.panel_identity import PanelUserRef
 
@@ -74,6 +75,10 @@ class Remnawave(Protocol):
         uuid: PanelUserRef,
         squad_id: Optional[UUID],
     ) -> RemnaUserDto: ...
+
+    async def set_grace_access(
+        self, subscription: SubscriptionDto, settings: ExtraSettingsDto | None
+    ) -> None: ...
 
     async def enable_user(self, uuid: PanelUserRef) -> None: ...
 

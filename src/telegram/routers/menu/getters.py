@@ -157,7 +157,7 @@ async def menu_getter(
                 "subscription_type": subscription.limit_type,
                 "traffic_limit": i18n_format_traffic_limit(subscription.traffic_limit),
                 "device_limit": i18n_format_device_limit(subscription.device_limit),
-                "expire_time": i18n_format_expire_time(subscription.expire_at),
+                "expire_time": i18n_format_expire_time(subscription.access_until),
                 "reset_time": i18n_format_expire_time(menu_data.traffic_reset_at)
                 if menu_data.traffic_reset_at is not None
                 else [(UtilKey.UNKNOWN, {})],

@@ -31,11 +31,17 @@ from src.application.dto import (
     SubscriptionDto,
     UserDto,
 )
+from src.application.dto.settings import ExtraSettingsDto
+from src.application.services.terms import term_end
 from src.core.constants import REMNAWAVE_MIN_VERSION
 from src.core.enums import SubscriptionStatus
 from src.core.types import RemnaDeviceDto, RemnaUserDto
-from src.core.utils.converters import days_to_datetime, gb_to_bytes
-from src.core.utils.panel_identity import PanelApiVersionMismatchError, PanelUserRef
+from src.core.utils.converters import gb_to_bytes
+from src.core.utils.panel_identity import (
+    PanelApiVersionMismatchError,
+    PanelUserRef,
+    subscription_ref,
+)
 from src.core.utils.time import datetime_now
 from src.infrastructure.remnawave_client import TELEGRAM_LINKED_USERS_FILTER
 
@@ -270,6 +276,35 @@ class RemnawaveImpl(Remnawave):
             identifier = request_dto.uuid or request_dto.username
             logger.warning(f"RemnaUser '{identifier}' not found")
             raise
+
+    async def set_grace_access(
+        self, subscription: SubscriptionDto, settings: ExtraSettingsDto | None
+    ) -> None:
+        fields: dict[str, Any]
+        if settings is not None:
+            fields = {
+                "expire_at": subscription.grace_until,
+                "status": SubscriptionStatus.ACTIVE,
+                "traffic_limit_bytes": settings.grace_traffic_mb * 1024**2,
+                "traffic_limit_strategy": settings.grace_strategy,
+                "hwid_device_limit": subscription.device_limit,
+                "active_internal_squads": settings.grace_squads or subscription.internal_squads,
+                "external_squad_uuid": settings.grace_external or subscription.external_squad,
+                "tag": settings.grace_tag or subscription.tag,
+            }
+        else:
+            # The panel rejects dates in the past. Restore limits only, leaving access expired.
+            fields = {
+                "traffic_limit_bytes": gb_to_bytes(subscription.traffic_limit),
+                "traffic_limit_strategy": subscription.traffic_limit_strategy,
+                "active_internal_squads": subscription.internal_squads,
+                "external_squad_uuid": subscription.external_squad,
+                "tag": subscription.tag,
+            }
+        await self._write_grace(subscription_ref(subscription), fields)
+
+    async def _write_grace(self, ref: PanelUserRef, fields: dict[str, Any]) -> None:
+        await self._patch_user(UpdateUserRequestDto(uuid=await self._legacy_uuid(ref), **fields))
 
     async def enable_user(self, uuid: PanelUserRef) -> None:
         try:
@@ -516,7 +551,7 @@ class RemnawaveImpl(Remnawave):
                 if plan.additional and plan.panel_key
                 else user.remna_name,
                 telegram_id=user.telegram_id,
-                expire_at=days_to_datetime(plan.duration),
+                expire_at=term_end(datetime_now(), plan.duration)[0],
                 traffic_limit_strategy=plan.traffic_limit_strategy,
                 traffic_limit_bytes=gb_to_bytes(plan.traffic_limit),
                 hwid_device_limit=plan.device_limit,
@@ -561,7 +596,7 @@ class RemnawaveImpl(Remnawave):
         if plan:
             return UpdateUserRequestDto(
                 uuid=uuid,
-                expire_at=days_to_datetime(plan.duration),
+                expire_at=term_end(datetime_now(), plan.duration)[0],
                 status=SubscriptionStatus.ACTIVE,
                 traffic_limit_strategy=plan.traffic_limit_strategy,
                 traffic_limit_bytes=gb_to_bytes(plan.traffic_limit),

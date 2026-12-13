@@ -30,6 +30,17 @@ class Subscription(BaseSql, TimestampMixin):
     is_trial: Mapped[bool]
     disabled_by_channel_leave: Mapped[bool] = mapped_column(default=False, server_default="false")
 
+    free_trial: Mapped[bool | None]
+    term_anchor_day: Mapped[int | None]
+    term_started_at: Mapped[datetime | None]
+    panel_created_at: Mapped[datetime | None]
+    grace_started_at: Mapped[datetime | None]
+    grace_until: Mapped[datetime | None]
+    grace_ended_at: Mapped[datetime | None]
+    expiry_disabled_at: Mapped[datetime | None]
+    expiry_disable_warned_at: Mapped[datetime | None]
+    expiry_disable_handled_at: Mapped[datetime | None]
+
     traffic_limit: Mapped[int] = mapped_column(BigInteger)
     device_limit: Mapped[int]
     traffic_limit_strategy: Mapped[TrafficLimitStrategy]

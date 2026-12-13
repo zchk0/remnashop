@@ -196,6 +196,7 @@ def _service():
     )
     service.subscription_dao = SimpleNamespace(
         get_current=AsyncMock(return_value=None),
+        lock_owned=AsyncMock(),
         get_by_id=AsyncMock(),
         update=AsyncMock(),
         create=AsyncMock(),
@@ -539,6 +540,7 @@ async def test_lost_panel_response_reuses_saved_expiration_and_does_not_reset_tw
     )
     service.subscription_dao.get_current.return_value = current
     service.subscription_dao.get_by_id.return_value = current
+    service.subscription_dao.lock_owned.return_value = current
     service.remnawave.update_user_subscription.side_effect = [
         TimeoutError("reply lost"),
         None,
@@ -567,8 +569,8 @@ async def test_lost_panel_response_reuses_saved_expiration_and_does_not_reset_tw
         call.kwargs["subscription"].expire_at
         for call in service.remnawave.update_user_subscription.await_args_list
     ]
-    assert expirations == [expiry + timedelta(days=30)] * 3
-    assert current.expire_at == expiry + timedelta(days=30)
+    assert expirations == [datetime(2030, 2, 1, tzinfo=UTC)] * 3
+    assert current.expire_at == datetime(2030, 2, 1, tzinfo=UTC)
     service.remnawave.reset_traffic.assert_awaited_once()
     if email is None:
         service.remnawave.update_user_email.assert_not_awaited()
@@ -803,6 +805,7 @@ async def test_same_tariff_different_period_preserves_already_paid_time():
     )
     service.subscription_dao.get_current.return_value = current
     service.subscription_dao.get_by_id.return_value = current
+    service.subscription_dao.lock_owned.return_value = current
     transaction = TransactionDto(
         payment_id=uuid4(),
         user_id=1,

@@ -96,3 +96,19 @@ async def on_subscription_setting(
 ) -> None:
     if widget.widget_id:
         await cycle(dialog_manager.middleware_data[USER_KEY], widget.widget_id)
+
+
+@inject
+async def on_expiry_input(
+    message: Message,
+    widget: MessageInput,
+    dialog_manager: DialogManager,
+    notifier: FromDishka[Notifier],
+    cycle: FromDishka[CycleSubscriptionSetting],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    try:
+        await cycle(user, "expiry " + (message.text or ""))
+    except ValueError:
+        await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
+    dialog_manager.show_mode = ShowMode.DELETE_AND_SEND

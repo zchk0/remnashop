@@ -58,6 +58,9 @@ class TransactionDto(BaseDto, TrackableMixin, TimestampMixin):
     issued_at: datetime | None = None
     paid_after_issue_at: datetime | None = None
     fulfilled_at: datetime | None = None
+    paid_at: datetime | None = None
+    term_started_at: datetime | None = None
+    added_days: int | None = None
 
     pricing: "PriceDetailsDto"
     currency: Currency

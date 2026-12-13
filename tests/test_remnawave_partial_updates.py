@@ -95,6 +95,8 @@ async def test_duration_change_uses_expiration_only_update() -> None:
     target_user = SimpleNamespace(id=7, remna_name="user-7")
     subscription = SimpleNamespace(
         expire_at=datetime(2030, 8, 10, tzinfo=UTC),
+        grace_until=None,
+        expiry_disabled_at=None,
         user_remna_id=user_uuid,
     )
     remnawave = SimpleNamespace(update_user_expire_at=AsyncMock())

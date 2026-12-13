@@ -562,6 +562,7 @@ async def test_late_paid_event_after_local_timeout_fulfils_only_once(gateway):
     process.transaction_dao = SimpleNamespace(
         get_by_payment_id=AsyncMock(return_value=tx),
         transition_status=AsyncMock(side_effect=transition),
+        update=AsyncMock(),
     )
     process.user_dao = SimpleNamespace(
         get_by_id=AsyncMock(return_value=UserDto(id=1, name="Buyer"))
@@ -571,7 +572,11 @@ async def test_late_paid_event_after_local_timeout_fulfils_only_once(gateway):
         tx.payment_id, TransactionStatus.COMPLETED, PaymentGatewayType.RIVARAPAY
     )
     assert await process.system(command)
+    paid_at = tx.paid_at
+    assert paid_at
     assert not await process.system(command)
+    assert tx.paid_at == paid_at
+    process.transaction_dao.update.assert_awaited_once()
     process._handle_success.assert_awaited_once()
 
 

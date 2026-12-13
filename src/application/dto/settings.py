@@ -243,6 +243,18 @@ class ExtraSettingsDto(TrackableMixin):
     link_reset: ResetFeatureSettingsDto = field(default_factory=ResetFeatureSettingsDto)
     referral_reset: ResetFeatureSettingsDto = field(default_factory=ResetFeatureSettingsDto)
     trial_channel_guard: bool = False
+    revoke_trial_on_channel_leave: bool = False
+    revoke_trial_on_bot_block: bool = False
+    grace_enabled: bool = False
+    grace_days: int = 3
+    grace_squads: list[str] = field(default_factory=list)
+    grace_external: str | None = None
+    grace_traffic_mb: int = 0
+    grace_strategy: str = "NO_RESET"
+    grace_tag: str | None = None
+    expiry_disable_enabled: bool = False
+    expiry_disable_after_days: int = 7
+    expiry_disable_warn_days: int = 2
     trial_captcha_mode: str = "off"
     max_subscriptions: int = 1
     mini_app_reserve: bool = False

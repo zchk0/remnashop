@@ -15,6 +15,7 @@ from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, SubscriptionDto, UserDto
 from src.application.dto.earning import ChannelClaimDto, ChannelTaskDto
 from src.application.events import EarningTaskCompletedEvent
+from src.application.services.terms import apply_exact_extension
 from src.core.enums import SubscriptionStatus
 from src.core.types import RemnaUserDto
 from src.core.utils.panel_identity import subscription_ref
@@ -309,7 +310,7 @@ class ClaimChannelReward(Interactor[int, None]):
 
     @staticmethod
     def _traffic_used(user: RemnaUserDto | None) -> int | None:
-        return user.user_traffic.used_traffic_bytes if user else None
+        return int(user.user_traffic.used_traffic_bytes) if user else None
 
     async def _get_traffic_used(self, subscription: SubscriptionDto) -> int | None:
         try:
@@ -410,10 +411,7 @@ class ClaimChannelReward(Interactor[int, None]):
         elif payload["days"] and current:
             # Absolute expiration makes retrying a lost response idempotent.
             was_expired = current.is_expired
-            remote = await self.remnawave.update_user_expire_at(
-                subscription_ref(current), target.expire_at
-            )
-            current.expire_at = target.expire_at
+            remote = await apply_exact_extension(self.remnawave, current, target.expire_at)
             if was_expired and current.status in (
                 SubscriptionStatus.ACTIVE,
                 SubscriptionStatus.EXPIRED,

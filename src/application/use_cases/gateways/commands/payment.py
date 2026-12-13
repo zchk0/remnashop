@@ -685,7 +685,19 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 )
                 if callback_ref:
                     transaction.provider_payment_id = data.callback_payment_id
-                if verified_method is not None or data.issued_by is not None or callback_ref:
+                received = (
+                    not transaction.is_test
+                    and data.issued_by is None
+                    and not transaction.pricing.is_free
+                )
+                if received and not transaction.paid_at:
+                    transaction.paid_at = datetime_now()
+                if (
+                    received
+                    or verified_method is not None
+                    or data.issued_by is not None
+                    or callback_ref
+                ):
                     await self.transaction_dao.update(transaction)
                 await self.uow.commit()
 
@@ -914,8 +926,8 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 await self.redirect.to_failed_payment(user.telegram_id)
             raise PurchaseError(e)
 
-        if transaction.gateway_type == PaymentGatewayType.YOOKASSA:
-            await self._record_fulfillment(transaction.payment_id)
+        if transaction.gateway_type == PaymentGatewayType.YOOKASSA or transaction.term_started_at:
+            await self._record_fulfillment(transaction)
 
         if transaction.issued_by is None:
             await self.event_publisher.publish(event)
@@ -960,11 +972,13 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
             else:
                 await self.redirect.to_success_payment(user.telegram_id, transaction.purchase_type)
 
-    async def _record_fulfillment(self, payment_id: UUID) -> None:
+    async def _record_fulfillment(self, order: TransactionDto) -> None:
         async with self.uow:
             # Reload to avoid applying changes staged by another payment transition.
-            fulfilled = await self.transaction_dao.get_by_payment_id(payment_id)
+            fulfilled = await self.transaction_dao.get_by_payment_id(order.payment_id)
             if fulfilled:
+                fulfilled.term_started_at = order.term_started_at
+                fulfilled.added_days = order.added_days
                 fulfilled.fulfilled_at = datetime_now()
                 await self.transaction_dao.update(fulfilled)
             await self.uow.commit()

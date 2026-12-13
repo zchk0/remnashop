@@ -46,5 +46,10 @@ async def get_subscription_traffic_reset_at(
 
     # Rolling resets need the panel user's creation date, not a shop subscription's date.
     if subscription.traffic_limit_strategy == TrafficLimitStrategy.MONTH_ROLLING:
-        return None
+        created = getattr(subscription, "panel_created_at", None)
+        return (
+            get_next_traffic_reset_at(subscription.traffic_limit_strategy, created)
+            if created
+            else None
+        )
     return get_next_traffic_reset_at(subscription.traffic_limit_strategy)

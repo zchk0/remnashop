@@ -28,7 +28,10 @@ from .settings import get_shop_zone
 
 # Legacy orders predate fulfilled_at. A manual issue earns revenue only on payment.
 RECEIVED_AT = func.coalesce(
-    Transaction.paid_after_issue_at, Transaction.fulfilled_at, Transaction.created_at
+    Transaction.paid_at,
+    Transaction.paid_after_issue_at,
+    Transaction.fulfilled_at,
+    Transaction.created_at,
 )
 RECEIVED_PAYMENT = and_(
     Transaction.status == TransactionStatus.COMPLETED,
@@ -323,7 +326,8 @@ class TransactionDaoImpl(TransactionDao):
                 Transaction.paid_after_issue_at.is_(None),
             )
             .values(
-                paid_after_issue_at=datetime_now(),
+                paid_after_issue_at=func.now(),
+                paid_at=func.coalesce(Transaction.paid_at, func.now()),
                 provider_payment_id=func.coalesce(
                     Transaction.provider_payment_id, provider_payment_id
                 ),

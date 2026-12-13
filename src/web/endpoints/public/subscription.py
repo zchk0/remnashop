@@ -312,7 +312,7 @@ async def get_current_subscription(
         traffic_limit=current_subscription.traffic_limit,
         device_limit=current_subscription.device_limit,
         traffic_limit_strategy=current_subscription.traffic_limit_strategy.value,
-        expire_at=current_subscription.expire_at,
+        expire_at=current_subscription.access_until,
         url=current_subscription.url,
         plan_name=current_subscription.plan_snapshot.name,
         plan_duration_days=current_subscription.plan_snapshot.duration,

@@ -10,11 +10,11 @@ from src.application.common.dao import SettingsDao, SubscriptionDao, UserDao
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import RequirementSettingsDto, SettingsDto, UserDto
+from src.application.services.terms import apply_exact_extension
 from src.core.enums import SubscriptionStatus
 from src.core.utils.converters import gb_to_bytes
 from src.core.utils.panel_identity import subscription_ref
 from src.core.utils.time import datetime_now
-from src.infrastructure.remnawave_v3.compat import PanelClient
 
 
 class ToggleSubscriptionStatus(Interactor[int, SubscriptionStatus]):
@@ -57,7 +57,10 @@ class ToggleSubscriptionStatus(Interactor[int, SubscriptionStatus]):
                 logger.error(f"External API error for user '{user_id}' while toggling status: {e}")
                 raise
 
-            await self.subscription_dao.update_status(subscription.id, new_status)
+            subscription.status = new_status
+            subscription.disabled_by_channel_leave = False
+            subscription.expiry_disabled_at = None
+            await self.subscription_dao.update(subscription)
             await self.uow.commit()
 
         logger.info(
@@ -327,17 +330,18 @@ class AddSubscriptionDuration(Interactor[AddSubscriptionDurationDto, None]):
             if not target_user or not subscription:
                 raise ValueError(f"Subscription data for user_id '{data.user_id}' not found")
 
-            new_expire = subscription.expire_at + timedelta(days=data.days)
+            start = (
+                max(subscription.expire_at, datetime_now())
+                if data.days > 0
+                else subscription.expire_at
+            )
+            new_expire = start + timedelta(days=data.days)
 
             if new_expire < datetime_now():
                 raise ValueError(f"{actor.log} Invalid expire time for '{target_user.remna_name}'")
 
-            subscription.expire_at = new_expire
+            await apply_exact_extension(self.remnawave, subscription, new_expire)
             await self.subscription_dao.update(subscription)
-            await self.remnawave.update_user_expire_at(
-                subscription_ref(subscription),
-                new_expire,
-            )
 
             await self.uow.commit()
 
@@ -363,13 +367,13 @@ class DisableTrialSubscription(Interactor[ChannelMemberEventDto, Optional[UserDt
         settings_dao: SettingsDao,
         user_dao: UserDao,
         subscription_dao: SubscriptionDao,
-        remnawave_sdk: PanelClient,
+        remnawave: Remnawave,
     ) -> None:
         self.uow = uow
         self.settings_dao = settings_dao
         self.user_dao = user_dao
         self.subscription_dao = subscription_dao
-        self.remnawave_sdk = remnawave_sdk
+        self.remnawave = remnawave
 
     async def _execute(self, actor: UserDto, data: ChannelMemberEventDto) -> Optional[UserDto]:
         settings = await self.settings_dao.get()
@@ -381,35 +385,38 @@ class DisableTrialSubscription(Interactor[ChannelMemberEventDto, Optional[UserDt
         if not user:
             return None
 
-        subscription = await self.subscription_dao.get_current(user.id)
-        if not subscription:
-            return None
+        if await self.apply(user.id, revoke=settings.extra.revoke_trial_on_channel_leave):
+            return user
+        return None
 
-        if not subscription.is_trial:
-            return None
+    async def on_bot_block(self, user_id: int) -> None:
+        if (await self.settings_dao.get()).extra.revoke_trial_on_bot_block:
+            await self.apply(user_id, revoke=True)
 
-        if subscription.current_status != SubscriptionStatus.ACTIVE:
-            return None
-
+    async def apply(self, user_id: int, *, revoke: bool) -> bool:
         async with self.uow:
-            try:
-                await self.remnawave_sdk.users.disable_user(subscription_ref(subscription))
-            except Exception as e:
-                logger.error(
-                    f"Failed to disable trial in remnawave for user '{data.telegram_id}': {e}"
-                )
-                raise
-
-            subscription.status = SubscriptionStatus.DISABLED
-            subscription.disabled_by_channel_leave = True
-            await self.subscription_dao.update(subscription)
+            sub = await self.subscription_dao.get_current(user_id, for_update=True)
+            if (
+                not sub
+                or not sub.is_trial
+                or sub.free_trial is not True
+                or not (sub.is_active or (revoke and sub.disabled_by_channel_leave))
+            ):
+                await self.uow.commit()
+                return False
+            ref = subscription_ref(sub)
+            if sub.status != SubscriptionStatus.DISABLED:
+                await self.remnawave.disable_user(ref)
+            await self.remnawave.drop_connections(ref)
+            sub.status = SubscriptionStatus.DISABLED
+            sub.disabled_by_channel_leave = not revoke
+            if revoke:
+                # A revocation is irreversible on rejoin. Keep the profile for a paid upgrade.
+                sub.expire_at = datetime_now()
+                sub.free_trial = False
+            await self.subscription_dao.update(sub)
             await self.uow.commit()
-
-        logger.info(
-            f"{actor.log} Disabled trial subscription for user '{data.telegram_id}' "
-            f"due to channel leave"
-        )
-        return user
+        return True
 
     @staticmethod
     def _guard_targets_channel(settings: SettingsDto, data: ChannelMemberEventDto) -> bool:
@@ -440,13 +447,13 @@ class EnableTrialSubscription(Interactor[ChannelMemberEventDto, Optional[UserDto
         settings_dao: SettingsDao,
         user_dao: UserDao,
         subscription_dao: SubscriptionDao,
-        remnawave_sdk: PanelClient,
+        remnawave: Remnawave,
     ) -> None:
         self.uow = uow
         self.settings_dao = settings_dao
         self.user_dao = user_dao
         self.subscription_dao = subscription_dao
-        self.remnawave_sdk = remnawave_sdk
+        self.remnawave = remnawave
 
     async def _execute(self, actor: UserDto, data: ChannelMemberEventDto) -> Optional[UserDto]:
         settings = await self.settings_dao.get()
@@ -458,44 +465,21 @@ class EnableTrialSubscription(Interactor[ChannelMemberEventDto, Optional[UserDto
         if not user:
             return None
 
-        subscription = await self.subscription_dao.get_current(user.id)
-        if not subscription:
-            return None
-
-        if not subscription.is_trial:
-            return None
-
-        # Only restore what we disabled
-        if not subscription.disabled_by_channel_leave:
-            return None
-
-        # Don't restore if expired while the user was away
-        if subscription.status != SubscriptionStatus.DISABLED:
-            return None
-
-        if datetime_now() > subscription.expire_at:
-            logger.debug(
-                f"Trial for user '{data.telegram_id}' expired while channel-disabled, "
-                f"skipping restore"
-            )
-            return None
-
         async with self.uow:
-            try:
-                await self.remnawave_sdk.users.enable_user(subscription_ref(subscription))
-            except Exception as e:
-                logger.error(
-                    f"Failed to enable trial in remnawave for user '{data.telegram_id}': {e}"
-                )
-                raise
-
+            subscription = await self.subscription_dao.get_current(user.id, for_update=True)
+            if (
+                not subscription
+                or not subscription.is_trial
+                or subscription.free_trial is False
+                or not subscription.disabled_by_channel_leave
+                or subscription.status != SubscriptionStatus.DISABLED
+                or datetime_now() >= subscription.expire_at
+            ):
+                await self.uow.commit()
+                return None
+            await self.remnawave.enable_user(subscription_ref(subscription))
             subscription.status = SubscriptionStatus.ACTIVE
             subscription.disabled_by_channel_leave = False
             await self.subscription_dao.update(subscription)
             await self.uow.commit()
-
-        logger.info(
-            f"{actor.log} Re-enabled trial subscription for user '{data.telegram_id}' "
-            f"after channel rejoin"
-        )
         return user

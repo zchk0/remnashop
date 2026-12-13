@@ -13,6 +13,7 @@ from src.application.common.remnawave import Remnawave
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, PromocodeDto, SubscriptionDto, UserDto
 from src.application.dto.promocode import PromocodeActivationDto
+from src.application.services.terms import apply_exact_extension
 from src.application.use_cases.promocode.queries.validate import (
     ValidatePromocode,
     ValidatePromocodeDto,
@@ -310,8 +311,8 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         reference = subscription_ref(subscription)
         match activation.reward_type_snapshot:
             case PromocodeRewardType.DURATION:
-                remna_user = await self.remnawave.update_user_expire_at(
-                    reference, subscription.expire_at
+                remna_user = await apply_exact_extension(
+                    self.remnawave, subscription, subscription.expire_at
                 )
                 if activation.reset_traffic:
                     return await self._reset_traffic_after_extension(subscription, activation)

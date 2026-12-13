@@ -177,6 +177,7 @@ class RemnashopBackup(StatesGroup):
 
 
 class RemnashopExtra(StatesGroup):
+    EXPIRY = State()
     MAIN = State()
     DEVICE_SINGLE = State()
     DEVICE_ALL = State()

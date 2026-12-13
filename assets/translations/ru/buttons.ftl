@@ -754,3 +754,21 @@ btn-plan-renewal =
 btn-additional = ➕ Купить ещё одну подписку
 btn-connections = 🚀 Выбрать подписку для подключения
 btn-renew-extra = 🔄 Продлить { $title }
+
+btn-expiry-options = ⏳ Сроки и доступ
+btn-expiry-grace = Льготный период · { $grace_enabled ->
+    [1] Вкл
+   *[0] Выкл
+    }
+btn-expiry-disable = Автоотключение · { $expiry_disable_enabled ->
+    [1] Вкл
+   *[0] Выкл
+    }
+btn-expiry-leave = При отписке · { $revoke_leave ->
+    [1] Отзыв
+   *[0] Пауза
+    }
+btn-expiry-block = Отзыв при блокировке бота · { $revoke_block ->
+    [1] Вкл
+   *[0] Выкл
+    }

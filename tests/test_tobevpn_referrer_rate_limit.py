@@ -137,7 +137,9 @@ async def test_only_first_error_starts_the_window_and_expiry_restores_attempts(a
     assert (await post_referrer(api)).status_code == 404
     assert 110 <= await api.redis.ttl(error_key()) <= 120
     assert await api.redis.get(error_key()) == "2"
-    await api.redis.expire(error_key(), 0)
+    # Make the key expire even if fakeredis processes both requests on the same clock tick.
+    await api.redis.expire(error_key(), -1)
+    assert not await api.redis.exists(error_key())
     assert (await post_referrer(api)).status_code == 404
     assert await api.redis.get(error_key()) == "1"
     assert TIME_1D - 10 <= await api.redis.ttl(error_key()) <= TIME_1D

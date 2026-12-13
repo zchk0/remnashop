@@ -67,7 +67,9 @@ async def test_channel_confirmation_bypasses_cached_refusal_and_never_caches_acc
 async def test_panel_sync_reads_only_when_patch_reports_a_missing_user(gone):
     first, second = [UserDto(id=i, telegram_id=i + 100, name="Customer") for i in (1, 2)]
     ref = uuid4()
-    subscription = SimpleNamespace(url="https://example.test/old", user_remna_id=ref)
+    subscription = SimpleNamespace(
+        url="https://example.test/old", user_remna_id=ref, grace_until=None
+    )
     patched = SimpleNamespace(subscription_url=subscription.url)
     remna = SimpleNamespace(
         update_user_subscription=AsyncMock(

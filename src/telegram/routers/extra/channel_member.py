@@ -37,7 +37,9 @@ async def on_channel_leave(
     await notifier.notify_user(
         user=user,
         payload=MessagePayloadDto(
-            i18n_key="ntf-requirement.trial-paused",
+            i18n_key="ntf-trial-revoked"
+            if settings.extra.revoke_trial_on_channel_leave
+            else "ntf-requirement.trial-paused",
             reply_markup=get_channel_keyboard(settings.requirements.channel_url),
             disable_default_markup=True,
             delete_after=None,

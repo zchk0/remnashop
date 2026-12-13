@@ -9,10 +9,10 @@ from src.application.common.dao import SubscriptionDao, UserDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, SubscriptionDto, TransactionDto, UserDto
 from src.application.events import TrialActivatedEvent
+from src.application.services.terms import leave_grace, renewal_term, term_end
 from src.core.enums import PurchaseType, SubscriptionStatus
 from src.core.exceptions import TrialNotAvailableError
 from src.core.types import RemnaUserDto
-from src.core.utils.converters import days_to_datetime
 from src.core.utils.i18n_helpers import (
     i18n_format_days,
     i18n_format_device_limit,
@@ -58,6 +58,7 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
 
         logger.info(f"{actor.log} Started trial for user '{user.id}'")
 
+        start = datetime_now()
         created_user = await self.remnawave.create_user(user, plan=plan)
 
         trial_subscription = SubscriptionDto(
@@ -65,6 +66,10 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
             panel_user_id=created_user.id,
             status=SubscriptionStatus(created_user.status),
             is_trial=True,
+            free_trial=True,
+            panel_created_at=getattr(created_user, "created_at", None),
+            term_started_at=start,
+            term_anchor_day=term_end(start, plan.duration)[1],
             traffic_limit=plan.traffic_limit,
             device_limit=plan.device_limit,
             traffic_limit_strategy=plan.traffic_limit_strategy,
@@ -136,32 +141,21 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
         if not user or not plan:
             raise ValueError(f"User or plan not found for transaction '{transaction.id}'")
 
-        if plan.additional:
-            if not subscription or subscription.user_id != user.id or has_trial or plan.is_trial:
-                raise ValueError("Invalid owner or trial for additional subscription")
-            if purchase_type == PurchaseType.NEW:
-                if not plan.panel_key or plan.renewal_id or subscription.plan_snapshot.additional:
-                    raise ValueError("Invalid additional order")
-            elif (
-                purchase_type != PurchaseType.RENEW
-                or subscription.id != plan.renewal_id
-                or subscription.status == SubscriptionStatus.DELETED
-                or subscription.is_unlimited
-                or not subscription.plan_snapshot.additional
-                or subscription.plan_snapshot.id != plan.id
-                or subscription.plan_snapshot.panel_key != plan.panel_key
-            ):
-                raise ValueError("Invalid additional renewal target")
-
-        reset_traffic = _should_reset_traffic_on_purchase(plan.duration)
-
-        logger.info(
-            f"{actor.log} Purchase subscription started: '{purchase_type}' "
-            f"for user '{user.remna_name}'"
-        )
-
         async with self.uow:
+            if subscription:
+                subscription = await self.subscription_dao.lock_owned(user.id, subscription.id)
+                if subscription is None:
+                    raise ValueError("Subscription replaced while processing payment")
+                has_trial = subscription.is_trial
+            now = datetime_now()
+            transaction.term_started_at = now
+            end, anchor = term_end(now, plan.duration)
+            transaction.added_days = round((end - now) / timedelta(days=1)) if plan.duration else 0
+            self._validate_additional(user, subscription, plan, purchase_type)
+            reset_traffic = _should_reset_traffic_on_purchase(plan.duration)
+            logger.info(f"{actor.log} Started {purchase_type} for user {user.id}")
             # 1. NEW PURCHASE (NOT TRIAL)
+
             if purchase_type == PurchaseType.NEW and not has_trial:
                 if plan.additional:
                     created_user = await self.remnawave.create_user(
@@ -170,6 +164,7 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 else:
                     created_user = await self.remnawave.create_user(user, plan=plan)
                 new_sub = self._build_subscription_dto(created_user, plan)
+                new_sub.term_started_at, new_sub.term_anchor_day = now, anchor
 
                 await self.subscription_dao.create(
                     subscription=new_sub,
@@ -190,17 +185,17 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                         f"No subscription found for renewal for user '{user.remna_name}'"
                     )
 
-                duration = transaction.plan_snapshot.duration
-
-                if duration == 0:
-                    new_expire = days_to_datetime(duration)  # unlimited
-                else:
-                    base_date = max(subscription.expire_at, datetime_now())
-                    new_expire = base_date + timedelta(days=duration)
-
-                if subscription.status == SubscriptionStatus.EXPIRED:
-                    subscription.status = SubscriptionStatus.ACTIVE
-                subscription.expire_at = new_expire
+                start, end, anchor = renewal_term(
+                    subscription, now, plan.duration, paid=not transaction.pricing.is_free
+                )
+                leave_grace(subscription)
+                subscription.term_started_at = start
+                subscription.term_anchor_day = anchor
+                subscription.expire_at = end
+                transaction.term_started_at = start
+                transaction.added_days = (
+                    round((end - start) / timedelta(days=1)) if plan.duration else 0
+                )
                 subscription.device_limit = plan.device_limit
                 subscription.traffic_limit = plan.traffic_limit
                 subscription.traffic_limit_strategy = plan.traffic_limit_strategy
@@ -215,7 +210,6 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 )
 
                 subscription.plan_snapshot = plan
-                await self.user_dao.lock_for_update(user.id)
                 await self.subscription_dao.update(subscription)
                 if user.purchase_discount:
                     user.purchase_discount = 0
@@ -236,12 +230,12 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                     reset_traffic=reset_traffic,
                 )
 
-                await self.user_dao.lock_for_update(user.id)
                 await self.subscription_dao.update_status(
                     subscription_id=subscription.id,
                     status=SubscriptionStatus.DELETED,
                 )
                 new_sub = self._build_subscription_dto(updated_user, plan)
+                new_sub.term_started_at, new_sub.term_anchor_day = now, anchor
                 await self.subscription_dao.create(
                     subscription=new_sub,
                     user_id=user.id,
@@ -260,6 +254,35 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
 
         logger.info(f"{actor.log} Purchase subscription completed for user '{user.id}'")
 
+    @staticmethod
+    def _validate_additional(
+        user: UserDto,
+        subscription: SubscriptionDto | None,
+        plan: PlanSnapshotDto,
+        purchase_type: PurchaseType,
+    ) -> None:
+        if plan.additional:
+            if (
+                not subscription
+                or subscription.user_id != user.id
+                or subscription.is_trial
+                or plan.is_trial
+            ):
+                raise ValueError("Invalid owner or trial for additional subscription")
+            if purchase_type == PurchaseType.NEW:
+                if not plan.panel_key or plan.renewal_id or subscription.plan_snapshot.additional:
+                    raise ValueError("Invalid additional order")
+            elif (
+                purchase_type != PurchaseType.RENEW
+                or subscription.id != plan.renewal_id
+                or subscription.status == SubscriptionStatus.DELETED
+                or subscription.is_unlimited
+                or not subscription.plan_snapshot.additional
+                or subscription.plan_snapshot.id != plan.id
+                or subscription.plan_snapshot.panel_key != plan.panel_key
+            ):
+                raise ValueError("Invalid additional renewal target")
+
     def _build_subscription_dto(
         self,
         remna_user: RemnaUserDto,
@@ -270,6 +293,8 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
             panel_user_id=remna_user.id,
             status=SubscriptionStatus(remna_user.status),
             is_trial=plan.is_trial,
+            free_trial=False if plan.is_trial else None,
+            panel_created_at=getattr(remna_user, "created_at", None),
             traffic_limit=plan.traffic_limit,
             device_limit=plan.device_limit,
             traffic_limit_strategy=plan.traffic_limit_strategy,

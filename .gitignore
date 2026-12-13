@@ -49,6 +49,7 @@ tests/*
 !tests/test_i18n_startup.py
 !tests/test_logger_privacy.py
 !tests/test_subscription_options.py
+!tests/test_subscription_lifecycle.py
 .DS_Store
 traefik
 logs/*

@@ -123,6 +123,9 @@ class RemnawaveV3Impl(RemnawaveImpl):
         )
         return list(users)
 
+    async def _write_grace(self, ref: PanelUserRef, fields: dict[str, Any]) -> None:
+        await self._update(ref, **fields)
+
     async def enable_user(self, uuid: PanelUserRef) -> None:
         try:
             await self.client.enable_user(PanelUsers.numeric_id(uuid))

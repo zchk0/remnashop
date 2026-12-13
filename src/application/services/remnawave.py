@@ -26,6 +26,7 @@ from src.application.events import (
 )
 from src.application.events.system import SubscriptionRevokedEvent, TorrentBlockerReportEvent
 from src.application.events.user import SubscriptionExpiredAgoEvent
+from src.application.services.expiry import ExpiryService
 from src.application.services.traffic import get_panel_traffic_reset_at
 from src.application.use_cases.remnawave.commands.synchronization import (
     SyncRemnaUser,
@@ -61,6 +62,7 @@ class RemnaWebhookService:
         bot_service: BotService,
         #
         sync_user: SyncRemnaUser,
+        expiry: ExpiryService,
     ) -> None:
         self.config = config
         self.uow = uow
@@ -71,6 +73,7 @@ class RemnaWebhookService:
         self.bot_service = bot_service
         #
         self.sync_user = sync_user
+        self.expiry = expiry
 
     async def handle_user_event(
         self,
@@ -168,6 +171,8 @@ class RemnaWebhookService:
             await self._process_delete_subscription(remna_user)
         else:
             await self.sync_user.system(SyncRemnaUserDto(remna_user=remna_user, creating=False))
+            if event == RemnaUserEvent.EXPIRED:
+                await self.expiry.check(extra.user_id, extra.id)
 
     async def handle_device_event(
         self, event: str, remna_user: RemnaUserDto, device: HwidUserDeviceDto | HwidDevice
@@ -376,16 +381,11 @@ class RemnaWebhookService:
         blocked_ip = action_report.ip
         block_duration_seconds = int(action_report.block_duration) or TIME_1H
 
-        dedupe_key = self._build_torrent_blocker_key(
-            user_identifier=user_identifier,
-            node_name=node_name,
-            blocked_ip=blocked_ip,
-        )
-        if await self.redis.exists(dedupe_key):
-            logger.debug(f"Torrent blocker notification already processed for key '{dedupe_key}'")
+        dedupe_key = f"torrent_blocker_lock:profile:{remote_user_ref(remna_user)}"
+        if not await self.redis.set(
+            dedupe_key, "1", nx=True, ex=max(TIME_1H, block_duration_seconds)
+        ):
             return
-
-        await self.redis.set(dedupe_key, value="1", ex=block_duration_seconds)
 
         user = await self.user_dao.get_by_telegram_id(telegram_id) if telegram_id else None
 
@@ -497,6 +497,8 @@ class RemnaWebhookService:
                     f"more than 3 days passed"
                 )
                 return
+            if await self.expiry.check(user.id, current_subscription.id):
+                return
             await self.event_bus.publish(
                 SubscriptionExpiredEvent(user=user, is_trial=current_subscription.is_trial)
             )
@@ -520,14 +522,6 @@ class RemnaWebhookService:
                     expire_time=i18n_format_expire_time(remna_user.expire_at),
                 )
             )
-
-    @staticmethod
-    def _build_torrent_blocker_key(
-        user_identifier: str,
-        node_name: str,
-        blocked_ip: str,
-    ) -> str:
-        return f"torrent_blocker_lock:{user_identifier}:{node_name}:{blocked_ip}"
 
 
 class RemnaUserEvent(StrEnum):
