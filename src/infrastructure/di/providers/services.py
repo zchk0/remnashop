@@ -59,6 +59,8 @@ from src.infrastructure.services import (
 )
 from src.infrastructure.services.fcm import FcmClient
 from src.infrastructure.services.platega_autopay import PlategaAutopayService
+from src.infrastructure.services.referral_days import ReferralDays
+from src.infrastructure.services.referral_links import ReferralLinks
 from src.infrastructure.services.remnawave_v3 import RemnawaveV3Impl
 from src.infrastructure.services.yookassa_autopay import YooKassaAutopayService
 
@@ -77,6 +79,8 @@ class ServicesProvider(Provider):
     broadcast_sender = provide(BroadcastSender, scope=Scope.REQUEST)
     http_client = provide(source=AiohttpClient, provides=HttpClient)
     redirect = provide(source=RedirectImpl, provides=Redirect)
+    referral_days = provide(ReferralDays, scope=Scope.REQUEST)
+    referral_links = provide(ReferralLinks, scope=Scope.REQUEST)
     shop_pricing = provide(ShopPricing, scope=Scope.REQUEST)
 
     @provide(scope=Scope.REQUEST)

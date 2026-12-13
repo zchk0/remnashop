@@ -145,6 +145,10 @@ msg-menu-invite-about =
     { $payment_rewards_enabled ->
     [1]
     { $max_level ->
+    [3]
+    1️⃣ First level — { $reward_level_1 }
+    2️⃣ Second level — { $reward_level_2 }
+    3️⃣ Third level — { $reward_level_3 }
     [1] For your friends' { frg-referral-payment-condition }: { $reward_level_1 }
     *[MORE]
     { $identical_reward ->
@@ -159,7 +163,10 @@ msg-menu-invite-about =
     { $reward_strategy_type ->
     [AMOUNT] { $reward_type ->
         [POINTS] { space }
-        [EXTRA_DAYS] <i>(All extra days are added to your current subscription)</i>
+        [EXTRA_DAYS] { $bank_days ->
+            [1] <i>Days accumulate on your balance. Choose a subscription and the number of days in Invite.</i>
+            *[0] <i>Days automatically extend your main subscription.</i>
+        }
         *[OTHER] { $reward_type }
     }
     [PERCENT] { $reward_type ->
@@ -350,6 +357,7 @@ msg-statistics-referrals =
     • <b>Total referrals</b>: { $total_referrals }
     • <b>Level 1</b>: { $level_1_count }
     • <b>Level 2</b>: { $level_2_count }
+    • <b>Level 3</b>: { $level_3_count }
     • <b>Unique referrers</b>: { $unique_referrers }
     { $top_referrer_id ->
         [0] { empty }
@@ -693,6 +701,7 @@ msg-user-statistics =
     }
     • <b>Invited (level 1)</b>: { $referrals_level_1 }
     • <b>Invited (level 2)</b>: { $referrals_level_2 }
+    • <b>Invited (level 3)</b>: { $referrals_level_3 }
     • <b>Points received</b>: { $reward_points }
     • <b>Days received</b>: { $reward_days }
     </blockquote>
@@ -2161,3 +2170,34 @@ msg-shop-pricing =
     <code>credit on</code> — on, off or traffic
     <code>addon extra traffic 20 100</code> — key, traffic/devices, quantity, price
     <code>gift extra CODE1234</code> — create a single use code
+
+msg-promo-audience-help =
+    Send space-separated internal customer IDs to restrict this code to a list.
+    Send <code>prior</code> to require a non-trial subscription created before this code.
+msg-promo-audience = Customer IDs — { $audience_ids }
+msg-promo-prior = Only customers with a non-trial subscription before code creation
+msg-ad-offer = Promo #{ $promo_id }. Send a code to link or <code>-</code> to unlink. Save your changes.
+msg-ref-links =
+    <b>Invited users and bonus days</b>
+    Send internal shop IDs to preview a change.
+    <code>42 17</code> — assign referrer 17 to customer 42.
+    <code>42 0</code> — detach customer 42.
+
+    Day rewards — { $day_mode }
+    <code>days bank</code> — save days to a balance.
+    <code>days auto</code> — extend the main subscription directly.
+    Plans that reject bonus days — { $blocked_plans }
+    <code>block 5 7</code> — replace the plan ID list. <code>block -</code> — clear it.
+    Mode and plan settings take effect immediately.
+msg-ref-link-preview =
+    <b>Review change</b>
+    Customer #{ $child } · paid purchases { $paid }
+    Referrer #{ $previous } → #{ $parent } (0 means none)
+    Previous rewards · days { $days }, points { $points }.
+    Existing rewards stay in place. The change applies to future payments.
+msg-redeem-days =
+    <b>Bonus days</b> · available { $bonus_days }
+    { $targets }
+    Send subscription ID and number of days, for example <code>12 3</code>.
+    Redeem 1 to 3650 days at a time. Traffic usage stays unchanged.
+msg-days-preview = Spend { $days_amount } days on subscription #{ $target_id }?

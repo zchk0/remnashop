@@ -4,6 +4,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 
 class MainMenu(StatesGroup):
+    BONUS_DAYS = State()
     CAPTCHA = State()
     MAIN = State()
     LANGUAGE = State()
@@ -189,6 +190,7 @@ class RemnashopExtra(StatesGroup):
 
 
 class RemnashopReferral(StatesGroup):
+    LINKS = State()
     MAIN = State()
     LEVEL = State()
     REWARD = State()

@@ -91,7 +91,9 @@ class UserDaoImpl(UserDao):
             user_has_available_tasks(),
         )
         return self._filter_broadcast_recipients(
-            stmt, excluded_telegram_ids, exclude_registered_older_than_days,
+            stmt,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
 
@@ -368,7 +370,11 @@ class UserDaoImpl(UserDao):
         return count > 0
 
     async def is_invited_user(self, user_id: int) -> bool:
-        stmt = select(func.count()).select_from(Referral).where(Referral.referred_id == user_id)
+        stmt = (
+            select(func.count())
+            .select_from(Referral)
+            .where(Referral.referred_id == user_id, Referral.detached_at.is_(None))
+        )
 
         result = await self.session.execute(stmt)
         count = result.scalar() or 0
@@ -512,7 +518,10 @@ class UserDaoImpl(UserDao):
         verified_email: bool = False,
     ) -> list[UserDto]:
         stmt = self._filter_available_task_recipients(
-            select(User), earning, excluded_telegram_ids, exclude_registered_older_than_days,
+            select(User),
+            earning,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
         result = await self.session.scalars(stmt)
@@ -527,7 +536,9 @@ class UserDaoImpl(UserDao):
     ) -> list[UserDto]:
         stmt = select(User).where(User.is_blocked.is_(False), User.is_bot_blocked.is_(False))
         stmt = self._filter_broadcast_recipients(
-            stmt, excluded_telegram_ids, exclude_registered_older_than_days,
+            stmt,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
         result = await self.session.scalars(stmt)
@@ -552,7 +563,9 @@ class UserDaoImpl(UserDao):
             )
         )
         stmt = self._filter_broadcast_recipients(
-            stmt, excluded_telegram_ids, exclude_registered_older_than_days,
+            stmt,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
         result = await self.session.execute(stmt)
@@ -571,7 +584,9 @@ class UserDaoImpl(UserDao):
             User.current_subscription_id.is_(None),
         )
         stmt = self._filter_broadcast_recipients(
-            stmt, excluded_telegram_ids, exclude_registered_older_than_days,
+            stmt,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
         result = await self.session.execute(stmt)
@@ -594,7 +609,9 @@ class UserDaoImpl(UserDao):
             )
         )
         stmt = self._filter_broadcast_recipients(
-            stmt, excluded_telegram_ids, exclude_registered_older_than_days,
+            stmt,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
         result = await self.session.execute(stmt)
@@ -617,7 +634,9 @@ class UserDaoImpl(UserDao):
             )
         )
         stmt = self._filter_broadcast_recipients(
-            stmt, excluded_telegram_ids, exclude_registered_older_than_days,
+            stmt,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
         result = await self.session.execute(stmt)
@@ -642,7 +661,9 @@ class UserDaoImpl(UserDao):
             )
         )
         stmt = self._filter_broadcast_recipients(
-            stmt, excluded_telegram_ids, exclude_registered_older_than_days,
+            stmt,
+            excluded_telegram_ids,
+            exclude_registered_older_than_days,
             verified_email=verified_email,
         )
         result = await self.session.execute(stmt)

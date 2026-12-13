@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
 from src.core.enums import ReferralLevel, ReferralRewardType
 
@@ -23,6 +24,9 @@ class ReferralRewardDto(BaseDto, TrackableMixin, TimestampMixin):
     type: ReferralRewardType
     amount: int
     is_issued: bool = False
+    banked: bool = False
+    payment_id: UUID | None = None
+    payment_level: int | None = None
 
     @property
     def rewarded_at(self) -> Optional[datetime]:
@@ -38,3 +42,4 @@ class UserReferralStatsDto:
     referrals_level_2: int
     reward_points: int
     reward_days: int
+    referrals_level_3: int = 0

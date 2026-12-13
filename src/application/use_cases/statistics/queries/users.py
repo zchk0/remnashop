@@ -97,6 +97,7 @@ class GetUserStatistics(Interactor[int, UserStatisticsDto]):
             referrer_username=referral_stats.referrer_username,
             referrals_level_1=referral_stats.referrals_level_1,
             referrals_level_2=referral_stats.referrals_level_2,
+            referrals_level_3=referral_stats.referrals_level_3,
             reward_points=referral_stats.reward_points,
             reward_days=referral_stats.reward_days,
         )

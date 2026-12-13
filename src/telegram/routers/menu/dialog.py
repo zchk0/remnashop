@@ -27,6 +27,7 @@ from src.telegram.widgets.kbd import (
 )
 from src.telegram.window import Window
 
+from .bonus import days_getter, on_days_confirm, on_days_input
 from .device_names import on_device_name_clear, on_device_name_input
 from .getters import (
     device_confirm_delete_getter,
@@ -292,6 +293,12 @@ device_confirm_delete_all = Window(
 invite = Window(
     Banner(BannerName.REFERRAL),
     I18nFormat("msg-menu-invite"),
+    SwitchTo(
+        I18nFormat("btn-redeem-days"),
+        id="bonus",
+        state=MainMenu.BONUS_DAYS,
+        when=F["bank_days"] | (F["bonus_days"] > 0),
+    ),
     Row(
         SwitchTo(
             text=I18nFormat("btn-invite.about"),
@@ -413,8 +420,25 @@ language = Window(
     getter=language_getter,
 )
 
+bonus_days = Window(
+    I18nFormat("msg-redeem-days"),
+    I18nFormat("msg-days-preview", F["days_ready"]),
+    Button(
+        I18nFormat("btn-days-confirm"),
+        id="days_confirm",
+        on_click=on_days_confirm,
+        when=F["days_ready"],
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=MainMenu.INVITE),
+    MessageInput(func=on_days_input),
+    IgnoreUpdate(),
+    state=MainMenu.BONUS_DAYS,
+    getter=days_getter,
+)
+
 router = Dialog(
     menu,
+    bonus_days,
     captcha_window,
     language,
     devices,

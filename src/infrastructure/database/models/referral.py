@@ -1,4 +1,7 @@
-from sqlalchemy import ForeignKey, Integer
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import ForeignKey, Index, Integer, SmallInteger, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.enums import ReferralLevel, ReferralRewardType
@@ -10,6 +13,15 @@ from .user import User
 
 class Referral(BaseSql, TimestampMixin):
     __tablename__ = "referrals"
+    __table_args__ = (
+        Index(
+            "ix_referrals_referred_id",
+            "referred_id",
+            unique=True,
+            postgresql_where=text("detached_at IS NULL"),
+        ),
+    )
+    detached_at: Mapped[datetime | None]
 
     id: Mapped[int] = mapped_column(primary_key=True)
     referrer_id: Mapped[int] = mapped_column(
@@ -20,8 +32,6 @@ class Referral(BaseSql, TimestampMixin):
     referred_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("users.id", ondelete="CASCADE"),
-        index=True,
-        unique=True,
     )
 
     level: Mapped[ReferralLevel]
@@ -58,6 +68,13 @@ class ReferralReward(BaseSql, TimestampMixin):
     type: Mapped[ReferralRewardType]
     amount: Mapped[int]
     is_issued: Mapped[bool]
+    payment_id: Mapped[UUID | None]
+    banked: Mapped[bool] = mapped_column(server_default=text("false"))
+    payment_level: Mapped[int | None] = mapped_column(SmallInteger)
+    __table_args__ = (
+        Index("ix_reward_payment_user", "payment_id", "user_id", unique=True),
+        Index("ix_reward_payment_level", "payment_id", "payment_level", unique=True),
+    )
 
     referral: Mapped["Referral"] = relationship(
         back_populates="rewards",
@@ -66,3 +83,15 @@ class ReferralReward(BaseSql, TimestampMixin):
     )
 
     user: Mapped["User"] = relationship(lazy="selectin", foreign_keys=[user_id])
+
+
+class BonusWithdrawal(BaseSql):
+    __tablename__ = "bonus_withdrawals"
+    request_id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    subscription_id: Mapped[int]
+    days: Mapped[int]
+    previous_expiry: Mapped[datetime]
+    target_expiry: Mapped[datetime]
+    created_at: Mapped[datetime]
+    completed_at: Mapped[datetime | None]

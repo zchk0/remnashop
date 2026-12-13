@@ -105,7 +105,16 @@ async def on_promocode_confirm(
         return
 
     try:
-        promo = await activate_promocode(user, ActivatePromocodeDto(code=code, user=user))
+        offer = dialog_manager.dialog_data.get(PENDING_PROMO_DTO_KEY, {})
+        promo = await activate_promocode(
+            user,
+            ActivatePromocodeDto(
+                code=code,
+                user=user,
+                ad_code=offer.get("ad_code"),
+                ad_promo_id=offer.get("ad_promo_id"),
+            ),
+        )
     except PromocodeAlreadyActivatedError:
         await notifier.notify_user(user, i18n_key="ntf-promocode.already-activated")
         return
@@ -154,7 +163,9 @@ async def getter_promocode(dialog_manager: DialogManager, **kwargs: Any) -> dict
     reward_type = promo_data.get("reward_type", "")
     return {
         "has_promo": bool(promo_data),
-        "promo_code": promo_data.get("code", dialog_manager.dialog_data.get(PENDING_PROMO_KEY, "")),
+        "promo_code": "🎁"
+        if promo_data.get("ad_code")
+        else promo_data.get("code", dialog_manager.dialog_data.get(PENDING_PROMO_KEY, "")),
         "promo_reward_type": reward_type,
         "promo_reward": promo_data.get("reward") or 0,
         "reset_traffic": bool(promo_data.get("reset_traffic")),

@@ -24,7 +24,8 @@ from src.core.enums import (
 )
 from src.core.exceptions import PromocodeAlreadyActivatedError, PromocodeNotAvailableError
 from src.core.utils.time import datetime_now
-from src.infrastructure.database.models import User
+from src.infrastructure.database.dao.transaction import PAID_PURCHASE
+from src.infrastructure.database.models import AdLink, Subscription, Transaction, User
 from src.infrastructure.database.models.promocode import (
     Promocode,
     PromocodeActivation,
@@ -43,6 +44,34 @@ class PromocodeDaoImpl(PromocodeDao):
             PromocodeActivation, PromocodeActivationDto
         )
 
+    async def paid_purchases(self, user_id: int) -> int:
+        query = select(func.count(Transaction.id)).where(
+            Transaction.user_id == user_id,
+            PAID_PURCHASE,
+        )
+        return await self.session.scalar(query) or 0
+
+    async def prior_customer(self, user_id: int, before: datetime) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(
+                    exists().where(
+                        Subscription.user_id == user_id,
+                        Subscription.is_trial.is_(False),
+                        Subscription.created_at < before,
+                    )
+                )
+            )
+        )
+
+    async def matches_ad(self, code: str, promo_id: int) -> bool:
+        stmt = (
+            select(AdLink.id)
+            .where(AdLink.code == code, AdLink.promocode_id == promo_id, AdLink.is_active.is_(True))
+            .with_for_update(read=True)
+        )
+        return await self.session.scalar(stmt) is not None
+
     async def create(self, promocode: PromocodeDto) -> PromocodeDto:
         db = Promocode(
             code=promocode.code.upper(),
@@ -51,6 +80,8 @@ class PromocodeDaoImpl(PromocodeDao):
             reward=promocode.reward,
             plan_snapshot=promocode.plan_snapshot,
             availability=promocode.availability,
+            allowed_user_ids=promocode.allowed_user_ids,
+            prior_customers_only=promocode.prior_customers_only,
             expires_at=promocode.expires_at,
             max_activations=promocode.max_activations,
             is_reusable=promocode.is_reusable,
@@ -125,7 +156,12 @@ class PromocodeDaoImpl(PromocodeDao):
         return self._to_dto(db) if db else None
 
     async def get_by_code_for_update(self, code: str) -> Optional[PromocodeDto]:
-        stmt = select(Promocode).where(Promocode.code == code.strip().upper()).with_for_update()
+        stmt = (
+            select(Promocode)
+            .where(Promocode.code == code.strip().upper())
+            .execution_options(populate_existing=True)
+            .with_for_update()
+        )
         db = await self.session.scalar(stmt)
         return self._to_dto(db) if db else None
 

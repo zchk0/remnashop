@@ -8,6 +8,7 @@ class AdLinkDto(BaseDto, TrackableMixin, TimestampMixin):
     name: str = ""
     code: str = ""
     is_active: bool = True
+    promocode_id: int | None = None
 
 
 @dataclass(frozen=True)

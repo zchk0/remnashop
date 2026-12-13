@@ -279,3 +279,10 @@ ntf-expiry-enter = Subscription #{ $subscription_id } has entered a grace period
 ntf-expiry-end = The grace period for subscription #{ $subscription_id } has ended.
 ntf-expiry-warn = Subscription #{ $subscription_id } expired. Renew to prevent deactivation on { $disable_date }.
 ntf-expiry-disable = The profile for expired subscription #{ $subscription_id } was disabled. Renew to restore access.
+
+ntf-link-saved = Referral updated.
+ntf-link-changed = Details changed. Preview the change again.
+ntf-days-refused = Check your balance, subscription and traffic. Wait for any pending redemption to finish.
+ntf-days-complete = Your subscription was extended using bonus days.
+ntf-days-pending = Days reserved. Your renewal will be retried automatically.
+event-bonus-credited = Your bonus balance increased by { $value } days. Choose a subscription under Invite.

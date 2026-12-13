@@ -313,6 +313,8 @@ async def invite_getter(
     return {
         "reward_type": settings.referral.reward.type,
         "referrals": referrals,
+        "bonus_days": await referral_dao.balance(user.id),
+        "bank_days": settings.referral.bank_days,
         "payments": payments,
         "points": user.points,
         "is_points_reward": settings.referral.reward.is_points,
@@ -348,6 +350,7 @@ async def invite_about_getter(
 
     return {
         **reward_levels,
+        "bank_days": int(settings.referral.bank_days),
         "reward_type": settings.referral.reward.type,
         "reward_strategy_type": settings.referral.reward.strategy,
         "accrual_strategy": settings.referral.accrual_strategy,

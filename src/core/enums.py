@@ -163,6 +163,8 @@ class PromocodeAvailability(UpperStrEnum):
     NEW = auto()
     EXISTING = auto()
     INVITED = auto()
+    ALLOWED = auto()
+    ONE_PURCHASE = auto()
 
 
 class PromocodeActivationStatus(UpperStrEnum):
@@ -187,6 +189,7 @@ class PromocodeRemoteAction(UpperStrEnum):
 class ReferralLevel(IntEnum):
     FIRST = auto()
     SECOND = auto()
+    THIRD = auto()
 
 
 class ReferralAccrualStrategy(UpperStrEnum):

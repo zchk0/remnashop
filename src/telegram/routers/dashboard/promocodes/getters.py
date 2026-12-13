@@ -84,6 +84,8 @@ async def getter_configurator(
         "reward": _reward_display(promo, i18n),
         "promocode_type": promo.reward_type.value,
         "is_subscription": is_subscription,  # used by when= in dialog
+        "audience_ids": ", ".join(map(str, promo.allowed_user_ids))[:250],
+        "prior_only": promo.prior_customers_only,
         "availability_type": promo.availability.value,  # used by FTL fragment
         "availability": promo.availability.value,  # used by when= in dialog
         "expires": promo.expires_at.strftime("%d.%m.%Y %H:%M")
@@ -154,7 +156,9 @@ async def getter_plan_duration_select(
 
 async def getter_availability_select(**kwargs: Any) -> dict[str, Any]:
     return {
-        "availability_types": [{"value": a.value} for a in PromocodeAvailability],
+        "availability_types": [
+            {"value": a.value} for a in PromocodeAvailability if a != PromocodeAvailability.ALLOWED
+        ],
     }
 
 

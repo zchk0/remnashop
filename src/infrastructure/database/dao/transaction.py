@@ -39,6 +39,13 @@ RECEIVED_PAYMENT = and_(
 )
 
 
+PAID_PURCHASE = and_(
+    RECEIVED_PAYMENT,
+    Transaction.is_test.is_(False),
+    Transaction.pricing["final_amount"].as_string().cast(Numeric) > 0,
+)
+
+
 def paid_subscription_query(
     user_id: int | SQLColumnExpression[int],
     subscription_id: int | SQLColumnExpression[int],

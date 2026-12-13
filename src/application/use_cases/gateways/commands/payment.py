@@ -768,6 +768,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 return False
 
         # UoW closed cleanly; purchase_subscription will open its own UoW
+        transaction.status = TransactionStatus.COMPLETED
         await self._handle_success(user, transaction)
         logger.info(f"Payment succeeded '{payment_id}' for user {user.log}")
         return True

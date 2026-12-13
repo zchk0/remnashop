@@ -140,18 +140,32 @@ class ValidatePromocode(Interactor[ValidatePromocodeDto, PromocodeDto]):
         match promo.availability:
             case PromocodeAvailability.ALL:
                 return
-
             case PromocodeAvailability.NEW:
-                has_sub = await self.user_dao.has_any_subscription(user.id, include_trial=False)
-                if has_sub:
+                if await self.user_dao.has_any_subscription(user.id, include_trial=False):
                     raise PromocodeNotAvailableError("Promocode is for new users only")
-
             case PromocodeAvailability.EXISTING:
-                has_sub = await self.user_dao.has_any_subscription(user.id, include_trial=False)
-                if not has_sub:
+                if not await self._existing_customer(user, promo):
                     raise PromocodeNotAvailableError("Promocode is for existing users only")
-
             case PromocodeAvailability.INVITED:
-                is_invited = await self.user_dao.is_invited_user(user.id)
-                if not is_invited:
+                if not await self.user_dao.is_invited_user(user.id):
                     raise PromocodeNotAvailableError("Promocode is for invited users only")
+            case _:
+                await self._check_audience(user, promo)
+
+    async def _check_audience(self, user: UserDto, promo: PromocodeDto) -> None:
+        if promo.availability == PromocodeAvailability.ALLOWED:
+            if user.id not in promo.allowed_user_ids:
+                raise PromocodeNotAvailableError("User outside the audience")
+        elif promo.availability == PromocodeAvailability.ONE_PURCHASE:
+            if await self.promocode_dao.paid_purchases(user.id) != 1:
+                raise PromocodeNotAvailableError("Exactly one purchase required")
+        else:
+            raise PromocodeNotAvailableError("Unknown availability")
+
+    async def _existing_customer(self, user: UserDto, promo: PromocodeDto) -> bool:
+        if promo.prior_customers_only:
+            return bool(
+                promo.created_at
+                and await self.promocode_dao.prior_customer(user.id, promo.created_at)
+            )
+        return await self.user_dao.has_any_subscription(user.id, include_trial=False)

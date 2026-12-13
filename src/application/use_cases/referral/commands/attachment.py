@@ -8,7 +8,7 @@ from src.application.common.dao import ReferralDao, SettingsDao, UserDao
 from src.application.common.uow import UnitOfWork
 from src.application.dto import ReferralDto, ReferralRewardDto, UserDto
 from src.application.events import ReferralAttachedEvent
-from src.core.enums import ReferralLevel
+from src.core.enums import ReferralLevel, ReferralRewardType
 
 from .rewards import GiveReferrerReward, GiveReferrerRewardDto
 
@@ -57,12 +57,10 @@ class AttachReferral(Interactor[AttachReferralDto, Optional[UserDto]]):
             )
             return None
 
-        existing, parent = await self.referral_dao.get_referral_chain(data.user_id)
-        if existing:
-            logger.info(f"Referral skipped: user '{data.user_id}' already referred")
+        level = await self._new_level(data.user_id, referrer.id)
+        if level is None:
             return None
-
-        level = self._define_referral_level(parent.level if parent else None)
+        first_invite = not await self.referral_dao.previously_invited(data.user_id)
 
         logger.info(
             f"Referral detected '{referrer.remna_name}' -> "
@@ -73,6 +71,7 @@ class AttachReferral(Interactor[AttachReferralDto, Optional[UserDto]]):
         async with self.uow:
             referred = await self.user_dao.get_by_id(data.user_id)
             if not referred:
+                await self.uow.rollback()
                 logger.warning(f"Referral skipped: referred user not found '{data.user_id}'")
                 return None
 
@@ -83,12 +82,19 @@ class AttachReferral(Interactor[AttachReferralDto, Optional[UserDto]]):
                     referred=referred,
                 )
             )
-            if settings.referral.accrual_strategy.rewards_invitation:
+            await self.referral_dao.relevel(data.user_id, level.value)
+            if first_invite and settings.referral.accrual_strategy.rewards_invitation:
+                banked = (
+                    settings.referral.bank_days
+                    and settings.referral.reward.type == ReferralRewardType.EXTRA_DAYS
+                )
                 invitation_reward = await self.referral_dao.create_reward(
                     reward=ReferralRewardDto(
                         user_id=referrer.id,
                         type=settings.referral.reward.type,
                         amount=settings.referral.invitation_reward,
+                        banked=banked,
+                        is_issued=banked,
                     ),
                     referral_id=referral.id,
                 )
@@ -119,14 +125,13 @@ class AttachReferral(Interactor[AttachReferralDto, Optional[UserDto]]):
 
         return referrer
 
-    def _define_referral_level(self, parent_level: Optional[ReferralLevel]) -> ReferralLevel:
-        if parent_level is None:
-            return ReferralLevel.FIRST
-
-        next_level_value = parent_level.value + 1
-        max_level_value = max(item.value for item in ReferralLevel)
-
-        if next_level_value > max_level_value:
-            return ReferralLevel(parent_level.value)
-
-        return ReferralLevel(next_level_value)
+    async def _new_level(self, child: int, parent_id: int) -> Optional[ReferralLevel]:
+        await self.referral_dao.lock_tree()
+        existing, _ = await self.referral_dao.get_referral_chain(child)
+        if existing or not await self.referral_dao.can_attach(child, parent_id):
+            await self.uow.rollback()
+            return None
+        parent, grandparent = await self.referral_dao.get_referral_chain(parent_id)
+        if grandparent:
+            return ReferralLevel.THIRD
+        return ReferralLevel.SECOND if parent else ReferralLevel.FIRST

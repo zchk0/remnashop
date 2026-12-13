@@ -48,6 +48,8 @@ class Promocode(BaseSql, TimestampMixin):
     plan_snapshot: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
 
     availability: Mapped[PromocodeAvailability]
+    allowed_user_ids: Mapped[list[int]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    prior_customers_only: Mapped[bool] = mapped_column(server_default=text("false"))
 
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     max_activations: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

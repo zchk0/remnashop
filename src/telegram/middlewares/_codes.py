@@ -1,8 +1,11 @@
 from typing import Optional
 
 from aiogram.types import Message, TelegramObject
+from dishka import AsyncContainer
 from loguru import logger
+from redis.asyncio import Redis
 
+from src.application.common.dao import AdLinkDao
 from src.core.enums import Deeplink
 
 
@@ -30,3 +33,21 @@ def parse_referral_code(event: TelegramObject) -> Optional[str]:
 
 def parse_ad_link_code(event: TelegramObject) -> Optional[str]:
     return _parse_deeplink_code(event, Deeplink.ADVERTISING)
+
+
+async def remember_ad_offer(event: TelegramObject, user_id: int, container: AsyncContainer) -> None:
+    """Preserve the exact offer while /start is interrupted by rules or a channel check."""
+    code = parse_ad_link_code(event)
+    if not code:
+        return
+    try:
+        links = await container.get(AdLinkDao)
+        link = await links.get_by_code(code)
+        redis = await container.get(Redis)
+        key = f"pending_ad_offer:{user_id}"
+        if link and link.is_active and link.promocode_id:
+            await redis.set(key, f"{link.promocode_id}:{code}", ex=900)
+        else:
+            await redis.delete(key)
+    except Exception:
+        logger.exception("Could not save an advertising offer during onboarding")

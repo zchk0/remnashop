@@ -5,7 +5,7 @@ from loguru import logger
 
 from src.application.common import Cryptographer, Interactor
 from src.application.common.dao import AdLinkDao
-from src.application.common.policy import Permission
+from src.application.common.policy import Permission, PermissionPolicy
 from src.application.common.uow import UnitOfWork
 from src.application.dto import AdLinkDto, UserDto
 
@@ -14,6 +14,7 @@ from src.application.dto import AdLinkDto, UserDto
 class CreateAdLinkDto:
     name: str
     code: Optional[str] = None
+    promocode_id: int | None = None
 
 
 class CreateAdLink(Interactor[CreateAdLinkDto, AdLinkDto]):
@@ -30,19 +31,33 @@ class CreateAdLink(Interactor[CreateAdLinkDto, AdLinkDto]):
         self.cryptographer = cryptographer
 
     async def _execute(self, actor: UserDto, data: CreateAdLinkDto) -> AdLinkDto:
+        if data.promocode_id and not PermissionPolicy.has_permission(
+            actor, Permission.MANAGE_PROMOCODE
+        ):
+            raise ValueError("Cannot assign a promocode")
         async with self.uow:
             if data.code:
                 existing = await self.ad_link_dao.get_by_code(data.code)
                 if existing:
                     raise ValueError(f"Ad link with code '{data.code}' already exists")
                 created = await self.ad_link_dao.create(
-                    AdLinkDto(name=data.name, code=data.code, is_active=True)
+                    AdLinkDto(
+                        name=data.name,
+                        code=data.code,
+                        is_active=True,
+                        promocode_id=data.promocode_id,
+                    )
                 )
             else:
 
                 async def persist(code: str) -> AdLinkDto:
                     return await self.ad_link_dao.create(
-                        AdLinkDto(name=data.name, code=code, is_active=True)
+                        AdLinkDto(
+                            name=data.name,
+                            code=code,
+                            is_active=True,
+                            promocode_id=data.promocode_id,
+                        )
                     )
 
                 created = await self.uow.persist_with_unique_code(
@@ -74,6 +89,10 @@ class UpdateAdLink(Interactor[UpdateAdLinkDto, Optional[AdLinkDto]]):
 
     async def _execute(self, actor: UserDto, data: UpdateAdLinkDto) -> Optional[AdLinkDto]:
         async with self.uow:
+            if "promocode_id" in data.link.changed_data and not PermissionPolicy.has_permission(
+                actor, Permission.MANAGE_PROMOCODE
+            ):
+                raise ValueError("Cannot change a promocode")
             updated = await self.ad_link_dao.update(data.link)
             await self.uow.commit()
 

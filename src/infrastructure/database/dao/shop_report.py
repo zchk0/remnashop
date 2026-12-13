@@ -11,7 +11,6 @@ from src.core.enums import (
     Currency,
     PromocodeActivationEventStatus,
     PurchaseType,
-    ReferralLevel,
     Role,
     SubscriptionStatus,
     TransactionStatus,
@@ -119,7 +118,7 @@ async def report_data(
         select(User.id, User.name, func.count(Referral.id))
         .join(Referral, Referral.referrer_id == User.id)
         .where(
-            Referral.level == ReferralLevel.FIRST,
+            Referral.detached_at.is_(None),
             Referral.created_at >= start,
             Referral.created_at < end,
         )

@@ -46,7 +46,11 @@ class UserStatisticsDaoImpl(UserStatisticsDao):
                 invite_count.label("invited_count"),
                 func.rank().over(order_by=invite_count.desc()).label("referral_rank"),
             )
-            .where(Referral.created_at >= start, Referral.created_at < end)
+            .where(
+                Referral.detached_at.is_(None),
+                Referral.created_at >= start,
+                Referral.created_at < end,
+            )
             .group_by(Referral.referrer_id)
             .subquery()
         )
@@ -59,6 +63,7 @@ class UserStatisticsDaoImpl(UserStatisticsDao):
             select(func.count(Referral.id))
             .where(
                 Referral.referrer_id == user_id,
+                Referral.detached_at.is_(None),
                 Referral.created_at < end,
                 purchase_by_invitee,
             )

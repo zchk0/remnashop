@@ -5,9 +5,11 @@ from aiogram_dialog.widgets.style import Style
 from aiogram_dialog.widgets.text import Format
 from magic_filter import F
 
+from src.application.common.policy import Permission
 from src.core.enums import BannerName
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopAdvertising
+from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, CopyText, ListGroup, Row, Start, SwitchTo
 
@@ -21,6 +23,7 @@ from .handlers import (
     on_link_delete,
     on_link_select,
     on_name_input,
+    on_offer_input,
 )
 
 links = Window(
@@ -66,6 +69,8 @@ links = Window(
 configurator = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-ad-link-configurator"),
+    I18nFormat("msg-ad-offer", require_permission(Permission.MANAGE_PROMOCODE)),
+    MessageInput(func=on_offer_input),
     Row(
         SwitchTo(
             text=I18nFormat("btn-ad-links.stats"),

@@ -1,7 +1,8 @@
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ReferralRewardLevelResponse(BaseModel):
@@ -9,7 +10,15 @@ class ReferralRewardLevelResponse(BaseModel):
     value: int
 
 
+class BonusDaysRequest(BaseModel):
+    request_id: UUID
+    subscription_id: int = Field(gt=0, le=2147483647)
+    days: int = Field(ge=1, le=3650)
+
+
 class ReferralProgramResponse(BaseModel):
+    bank_days: bool = False
+    bonus_days: int = 0
     enabled: bool
     referral_code: str
     invited_count: int

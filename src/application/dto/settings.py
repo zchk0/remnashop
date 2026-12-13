@@ -177,6 +177,8 @@ class ReferralSettingsDto(TrackableMixin):
     accrual_strategy: ReferralAccrualStrategy = ReferralAccrualStrategy.ON_FIRST_PAYMENT
     reward: ReferralRewardSettingsDto = field(default_factory=ReferralRewardSettingsDto)
     invitation_reward: int = 3
+    bank_days: bool = False
+    blocked_bonus_plans: list[int] = field(default_factory=list)
 
 
 @dataclass(kw_only=True)

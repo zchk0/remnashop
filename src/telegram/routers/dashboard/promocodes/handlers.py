@@ -47,6 +47,8 @@ def is_safe_promo_code(code: str) -> bool:
 
 
 def is_promo_complete(promo: PromocodeDto) -> bool:
+    if promo.availability == PromocodeAvailability.ALLOWED and not promo.allowed_user_ids:
+        return False
     if not promo.code:
         return False
     if promo.reward_type == PromocodeRewardType.SUBSCRIPTION:
@@ -139,6 +141,8 @@ async def on_promo_confirm(
                     reward=promo.reward,
                     plan_snapshot=promo.plan_snapshot,
                     availability=promo.availability,
+                    allowed_user_ids=promo.allowed_user_ids,
+                    prior_customers_only=promo.prior_customers_only,
                     expires_at=promo.expires_at,
                     max_activations=promo.max_activations,
                     reset_traffic=promo.reset_traffic,
@@ -358,6 +362,10 @@ async def on_availability_select(
 ) -> None:
     availability = PromocodeAvailability(dialog_manager.item_id)  # type: ignore[attr-defined]
     promo = _load(dialog_manager, retort)
+    if availability == PromocodeAvailability.ALLOWED:
+        return
+    promo.allowed_user_ids = []
+    promo.prior_customers_only = False
     promo.availability = availability
     _save(dialog_manager, retort, promo)
     await dialog_manager.switch_to(DashboardPromocodes.CONFIGURATOR)
@@ -461,3 +469,34 @@ async def on_page_prev(
 ) -> None:
     page = dialog_manager.dialog_data.get(PROMO_PAGE_KEY, 0)
     dialog_manager.dialog_data[PROMO_PAGE_KEY] = max(0, page - 1)
+
+
+@inject
+async def on_audience_input(
+    message: Message,
+    widget: MessageInput,
+    dialog_manager: DialogManager,
+    retort: FromDishka[Retort],
+    notifier: FromDishka[Notifier],
+) -> None:
+    promo = _load(dialog_manager, retort)
+    raw = (message.text or "").strip()
+    if raw.lower() == "prior":
+        promo.availability = PromocodeAvailability.EXISTING
+        promo.prior_customers_only = True
+        promo.allowed_user_ids = []
+    else:
+        try:
+            ids = list(dict.fromkeys(int(k) for k in raw.replace(",", " ").split()))
+            if not ids or any(i <= 0 or i > 2147483647 for i in ids):
+                raise ValueError
+        except ValueError:
+            await notifier.notify_user(
+                dialog_manager.middleware_data[USER_KEY], i18n_key="ntf-common.invalid-value"
+            )
+            return
+        promo.availability = PromocodeAvailability.ALLOWED
+        promo.allowed_user_ids = ids
+        promo.prior_customers_only = False
+    _save(dialog_manager, retort, promo)
+    await dialog_manager.switch_to(DashboardPromocodes.CONFIGURATOR)

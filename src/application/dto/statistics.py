@@ -47,6 +47,7 @@ class UserStatisticsDto:
     referrals_level_2: int
     reward_points: int
     reward_days: int
+    referrals_level_3: int = 0
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class ReferralStatisticsDto:
     total_points_issued: int
     total_days_issued: int
     top_referrer_referrals_count: int
+    level_3_count: int = 0
     top_referrer_id: Optional[int] = None
     top_referrer_telegram_id: Optional[int] = None
     top_referrer_username: Optional[str] = None

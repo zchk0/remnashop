@@ -24,6 +24,10 @@ async def referral_getter(
     settings = await settings_dao.get()
 
     return {
+        "link_pending": bool(dialog_manager.dialog_data.get("link_preview")),
+        **dialog_manager.dialog_data.get("link_preview", {}),
+        "day_mode": "bank" if settings.referral.bank_days else "auto",
+        "blocked_plans": ", ".join(map(str, settings.referral.blocked_bonus_plans)) or "—",
         "is_enable": settings.referral.enable,
         "referral_level": settings.referral.level,
         "reward_type": settings.referral.reward.type,

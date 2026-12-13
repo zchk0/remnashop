@@ -47,6 +47,7 @@ async def configurator_getter(
         "is_active": int(link.is_active),
         "is_edit": is_edit,
         "link_url": link_url,
+        "promo_id": link.promocode_id or "—",
     }
 
 

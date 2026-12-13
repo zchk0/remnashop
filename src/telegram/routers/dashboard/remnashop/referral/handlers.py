@@ -1,3 +1,5 @@
+from dataclasses import asdict
+
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import DialogManager, ShowMode
 from aiogram_dialog.widgets.input import MessageInput
@@ -22,6 +24,7 @@ from src.core.enums import (
     ReferralRewardStrategy,
     ReferralRewardType,
 )
+from src.infrastructure.services.referral_links import LinkPreview, ReferralLinks
 from src.telegram.states import RemnashopReferral
 
 
@@ -123,3 +126,45 @@ async def on_invitation_reward_input(
         await update_invitation_reward(user, message.text or "")
     except ValueError:
         await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
+
+
+@inject
+async def on_link_input(
+    message: Message,
+    widget: MessageInput,
+    dialog_manager: DialogManager,
+    links: FromDishka[ReferralLinks],
+    notifier: FromDishka[Notifier],
+) -> None:
+    actor = dialog_manager.middleware_data[USER_KEY]
+    dialog_manager.dialog_data.pop("link_preview", None)
+    command = (message.text or "").strip().lower()
+    try:
+        if command.startswith(("days ", "block ")):
+            await links.configure(actor, command)
+        else:
+            child, parent = map(int, command.split())
+            dialog_manager.dialog_data["link_preview"] = asdict(
+                await links.preview(actor, child, parent)
+            )
+    except ValueError:
+        await notifier.notify_user(actor, i18n_key="ntf-common.invalid-value")
+    dialog_manager.show_mode = ShowMode.DELETE_AND_SEND
+
+
+@inject
+async def on_link_confirmed(
+    callback: CallbackQuery,
+    widget: Button,
+    dialog_manager: DialogManager,
+    links: FromDishka[ReferralLinks],
+    notifier: FromDishka[Notifier],
+) -> None:
+    actor = dialog_manager.middleware_data[USER_KEY]
+    preview = dialog_manager.dialog_data.pop("link_preview", None)
+    if preview:
+        try:
+            await links.apply(actor, LinkPreview(**preview))
+            await notifier.notify_user(actor, i18n_key="ntf-link-saved")
+        except ValueError:
+            await notifier.notify_user(actor, i18n_key="ntf-link-changed")

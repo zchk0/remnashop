@@ -57,6 +57,9 @@ class ActivatePromocodeDto:
     code: str
     user: UserDto
     request_id: Optional[UUID] = None
+    ad_code: str | None = None
+    ad_promo_id: int | None = None
+    auto_ad: bool = False
 
 
 @dataclass(frozen=True)
@@ -146,6 +149,19 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
             if locked_promo is None:
                 raise PromocodeNotFoundError("Promocode not found")
 
+            if data.ad_code is not None and (
+                locked_promo.id != data.ad_promo_id
+                or locked_promo.yearly_reward_key
+                or (
+                    data.auto_ad
+                    and (
+                        locked_promo.is_reusable
+                        or locked_promo.reward_type == PromocodeRewardType.SUBSCRIPTION
+                    )
+                )
+                or not await self.promocode_dao.matches_ad(data.ad_code, locked_promo.id)
+            ):
+                raise PromocodeNotAvailableError("Advertising offer changed")
             await self.promocode_dao.lock_activation_user(user.id)
 
             pending = await self.promocode_dao.get_pending_activation_by_user(user.id)

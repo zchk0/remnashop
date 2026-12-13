@@ -95,6 +95,10 @@ class ReferralHarness:
         )
         self.referral_dao = SimpleNamespace(
             get_referral_chain=AsyncMock(side_effect=self.chain),
+            can_attach=AsyncMock(return_value=True),
+            lock_tree=AsyncMock(),
+            previously_invited=AsyncMock(return_value=False),
+            relevel=AsyncMock(),
             create_referral=AsyncMock(side_effect=self.create_referral),
             create_reward=AsyncMock(side_effect=self.create_reward),
             mark_reward_as_issued=AsyncMock(side_effect=self.mark_issued),
@@ -317,3 +321,40 @@ def test_existing_settings_and_new_modes_can_be_loaded_without_database_migratio
     assert loaded.referral.invitation_reward == 3
     assert loaded.referral.accrual_strategy == strategy
     assert loaded.referral.reward.config == {ReferralLevel.FIRST: 5}
+
+
+async def test_third_level_banks_payment_once_per_ancestor_without_updating_panel():
+    h = ReferralHarness(ReferralAccrualStrategy.ON_EACH_PAYMENT)
+    h.settings.referral.bank_days = True
+    h.settings.referral.level = ReferralLevel.THIRD
+    h.settings.referral.reward.config[ReferralLevel.THIRD] = 2
+    h.users[4] = UserDto(id=4, telegram_id=104, name="Root", referral_code="r4")
+    h.referrals[1] = ReferralDto(
+        id=9, level=ReferralLevel.FIRST, referrer=h.users[4], referred=h.users[1]
+    )
+    await h.invite()
+    await h.pay()
+    assert [(edge, r.user_id, r.amount) for edge, r in h.rewards] == [
+        (20, 2, 5),
+        (10, 1, 1),
+        (9, 4, 2),
+    ]
+    assert [r.payment_level for _, r in h.rewards] == [1, 2, 3]
+    assert len({r.payment_id for _, r in h.rewards}) == 1
+    assert all(r.payment_id and r.is_issued and r.banked for _, r in h.rewards)
+    h.panel.update_user_expire_at.assert_not_awaited()
+
+
+async def test_rejoin_after_detach_does_not_repeat_invitation_bonus():
+    h = ReferralHarness(ReferralAccrualStrategy.ON_INVITATION)
+    h.referral_dao.previously_invited.return_value = True
+    assert await h.invite() is h.users[2]
+    assert not h.rewards
+
+
+async def test_cyclic_attachment_refused_before_any_reward():
+    h = ReferralHarness(ReferralAccrualStrategy.ON_INVITATION)
+    h.referral_dao.can_attach.return_value = False
+    assert await h.invite() is None
+    h.referral_dao.create_referral.assert_not_awaited()
+    assert not h.rewards

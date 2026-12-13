@@ -61,9 +61,10 @@ class AdLinkDaoImpl(AdLinkDao):
             logger.warning(f"AdLink id={link.id} not found for update")
             return None
         for key, value in link.changed_data.items():
-            if hasattr(db_link, key):
+            if key in {"name", "code", "is_active", "promocode_id"}:
                 setattr(db_link, key, value)
         await self.session.flush()
+        await self.session.refresh(db_link)
         logger.debug(f"AdLink id={link.id} updated")
         return self._to_dto(db_link)
 

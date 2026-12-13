@@ -436,6 +436,7 @@ async def statistics_getter(
         "referrer_username": data.referrer_username or 0,
         "referrals_level_1": data.referrals_level_1,
         "referrals_level_2": data.referrals_level_2,
+        "referrals_level_3": data.referrals_level_3,
         "reward_points": data.reward_points,
         "reward_days": data.reward_days,
     }

@@ -11,6 +11,7 @@ from src.core.constants import CONTAINER_KEY, USER_KEY
 from src.core.enums import MiddlewareEventType
 from src.telegram.keyboards import CALLBACK_RULES_ACCEPT, get_rules_keyboard
 
+from ._codes import remember_ad_offer
 from .base import EventTypedMiddleware
 
 
@@ -41,6 +42,7 @@ class RulesMiddleware(EventTypedMiddleware):
             return await handler(event, data)
 
         if not result.is_accepted:
+            await remember_ad_offer(event, user.id, container)
             await notifier.notify_user(
                 user=user,
                 payload=MessagePayloadDto(

@@ -369,6 +369,7 @@ promocode-type = { $promocode_type ->
 }
 
 availability-type = { $availability_type ->
+    [ONE_PURCHASE] Ровно одна оплаченная покупка
     [ALL] Для всех
     [NEW] Для новых
     [EXISTING] Для существующих

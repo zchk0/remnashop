@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
@@ -19,10 +19,21 @@ class CreatePromocodeDto:
     reward: Optional[int] = None
     plan_snapshot: Optional[dict] = None
     availability: PromocodeAvailability = PromocodeAvailability.ALL
+    allowed_user_ids: list[int] = field(default_factory=list)
+    prior_customers_only: bool = False
     expires_at: Optional[datetime] = None
     max_activations: Optional[int] = None
     is_reusable: bool = False
     reset_traffic: bool = False
+
+
+def _validate_audience(data: CreatePromocodeDto | PromocodeDto) -> None:
+    if data.availability == PromocodeAvailability.ALLOWED and (
+        not data.allowed_user_ids or any(i <= 0 or i > 2147483647 for i in data.allowed_user_ids)
+    ):
+        raise ValueError("Provide shop user IDs")
+    if data.prior_customers_only and data.availability != PromocodeAvailability.EXISTING:
+        raise ValueError("Prior customers require EXISTING")
 
 
 def _validate_reset_traffic(reward_type: PromocodeRewardType, reset_traffic: bool) -> None:
@@ -54,6 +65,7 @@ class CreatePromocode(Interactor[CreatePromocodeDto, PromocodeDto]):
     }
 
     async def _execute(self, actor: UserDto, data: CreatePromocodeDto) -> PromocodeDto:
+        _validate_audience(data)
         _validate_reset_traffic(data.reward_type, data.reset_traffic)
         if data.reward_type in self._REWARD_REQUIRED:
             # DURATION/DEVICES accept 0 as "unlimited" (permanent subscription / unlimited
@@ -83,6 +95,8 @@ class CreatePromocode(Interactor[CreatePromocodeDto, PromocodeDto]):
             reward=data.reward,
             plan_snapshot=data.plan_snapshot,
             availability=data.availability,
+            allowed_user_ids=data.allowed_user_ids,
+            prior_customers_only=data.prior_customers_only,
             expires_at=data.expires_at,
             max_activations=data.max_activations,
             is_reusable=data.is_reusable,
@@ -105,6 +119,7 @@ class UpdatePromocode(Interactor[PromocodeDto, Optional[PromocodeDto]]):
         self.promocode_dao = promocode_dao
 
     async def _execute(self, actor: UserDto, data: PromocodeDto) -> Optional[PromocodeDto]:
+        _validate_audience(data)
         _validate_reset_traffic(data.reward_type, data.reset_traffic)
         async with self.uow:
             updated = await self.promocode_dao.update(data.as_fully_changed())

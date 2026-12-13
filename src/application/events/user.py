@@ -157,6 +157,7 @@ class ReferralRewardEvent(ReferralEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class ReferralRewardReceivedEvent(ReferralRewardEvent):
+    banked: bool = False
     notification_type: NotificationType = field(
         default=UserNotificationType.REFERRAL_REWARD_RECEIVED,
         init=True,
@@ -164,6 +165,8 @@ class ReferralRewardReceivedEvent(ReferralRewardEvent):
 
     @property
     def event_key(self) -> str:
+        if self.banked:
+            return "event-bonus-credited"
         if self.is_invitation:
             return "event-referral.invitation-reward"
         return "event-referral.reward"

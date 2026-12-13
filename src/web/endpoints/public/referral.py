@@ -4,7 +4,9 @@ from fastapi import APIRouter, HTTPException, status
 
 from src.application.common.dao import ReferralDao, SettingsDao, SubscriptionDao
 from src.core.enums import SubscriptionStatus
+from src.infrastructure.services.referral_days import ReferralDays
 from src.web.schemas import ReferralProgramResponse, ReferralRewardLevelResponse
+from src.web.schemas.referral import BonusDaysRequest
 
 from ._common import CurrentUser
 
@@ -55,6 +57,8 @@ async def get_referral_program(
 
     return ReferralProgramResponse(
         enabled=settings.referral.enable,
+        bank_days=settings.referral.bank_days,
+        bonus_days=await referral_dao.balance(user.id),
         referral_code=user.referral_code,
         invited_count=invited_count,
         invited_with_payment_count=invited_with_payment_count,
@@ -69,3 +73,30 @@ async def get_referral_program(
             else None
         ),
     )
+
+
+@router.get("/days")
+@inject
+async def bonus_targets(user: CurrentUser, service: FromDishka[ReferralDays]) -> dict:
+    if not user.is_email_verified or user.is_blocked:
+        raise HTTPException(403, "Verified account required")
+    return {
+        "bonus_days": await service.referrals.balance(user.id),
+        "targets": [
+            {"id": s.id, "name": s.plan_snapshot.name} for s in await service.targets(user.id)
+        ],
+    }
+
+
+@router.post("/days")
+@inject
+async def redeem_days(
+    body: BonusDaysRequest, user: CurrentUser, service: FromDishka[ReferralDays]
+) -> dict:
+    if not user.is_email_verified or user.is_blocked:
+        raise HTTPException(403, "Verified account required")
+    try:
+        done = await service.redeem(user.id, body.subscription_id, body.days, body.request_id)
+    except ValueError as exc:
+        raise HTTPException(409, "Cannot redeem these days") from exc
+    return {"pending": not done, "bonus_days": await service.referrals.balance(user.id)}

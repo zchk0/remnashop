@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Optional
 from uuid import UUID
@@ -23,6 +23,8 @@ class PromocodeDto(BaseDto, TrackableMixin, TimestampMixin):
     reward: Optional[int] = None
     plan_snapshot: Optional[dict[str, Any]] = None
     availability: PromocodeAvailability = PromocodeAvailability.ALL
+    allowed_user_ids: list[int] = field(default_factory=list)
+    prior_customers_only: bool = False
     expires_at: Optional[datetime] = None
     max_activations: Optional[int] = None
     is_reusable: bool = False

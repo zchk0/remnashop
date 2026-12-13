@@ -15,7 +15,7 @@ from src.application.use_cases.subscription.commands.management import (
     AddSubscriptionDuration,
     AddSubscriptionDurationDto,
 )
-from src.core.enums import PurchaseType, ReferralLevel, ReferralRewardType
+from src.core.enums import PurchaseType, ReferralLevel, ReferralRewardType, TransactionStatus
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,20 @@ class GiveReferrerReward(Interactor[GiveReferrerRewardDto, None]):
 
     async def _execute(self, actor: UserDto, data: GiveReferrerRewardDto) -> None:
         reward = data.reward
+        if reward.banked and reward.is_issued:
+            recipient = await self.user_dao.get_by_id(data.user_id)
+            if recipient:
+                await self.event_publisher.publish(
+                    ReferralRewardReceivedEvent(
+                        user=recipient,
+                        name=data.referred_name,
+                        value=reward.amount,
+                        reward_type=reward.type,
+                        is_invitation=data.is_invitation,
+                        banked=True,
+                    )
+                )
+            return
         if reward.is_issued:
             return
 
@@ -148,6 +162,15 @@ class AssignReferralRewards(Interactor[AssignReferralRewardsDto, None]):
     async def _execute(self, actor: UserDto, data: AssignReferralRewardsDto) -> None:  # noqa: C901
         settings = await self.settings_dao.get()
 
+        order = data.transaction
+        if (
+            order.user_id != data.user.id
+            or order.is_test
+            or order.status != TransactionStatus.COMPLETED
+            or order.pricing.final_amount <= 0
+            or (order.issued_by is not None and not order.paid_after_issue_at)
+        ):
+            return
         if not settings.referral.enable:
             logger.info("Referral system is disabled; reward assignment skipped")
             return
@@ -186,7 +209,18 @@ class AssignReferralRewards(Interactor[AssignReferralRewardsDto, None]):
             reward_chain[ReferralLevel.SECOND] = parent.referrer
             referral_ids[ReferralLevel.SECOND] = parent.id
 
+        if parent and settings.referral.level >= ReferralLevel.THIRD:
+            third, _ = await self.referral_dao.get_referral_chain(parent.referrer.id)
+            if third:
+                reward_chain[ReferralLevel.THIRD] = third.referrer
+                referral_ids[ReferralLevel.THIRD] = third.id
+
+        seen = {data.user.id}
+        banked = settings.referral.bank_days and reward_type == ReferralRewardType.EXTRA_DAYS
         for level, referrer in reward_chain.items():
+            if referrer.id in seen:
+                break
+            seen.add(referrer.id)
             if level > settings.referral.level:
                 continue
 
@@ -217,12 +251,17 @@ class AssignReferralRewards(Interactor[AssignReferralRewardsDto, None]):
                             user_id=referrer.id,
                             type=reward_type,
                             amount=reward_amount,
-                            is_issued=False,
+                            is_issued=banked,
+                            banked=banked,
+                            payment_id=data.transaction.payment_id,
+                            payment_level=level.value,
                         ),
                         referral_id=referral_ids[level],
                     )
                     await self.uow.commit()
 
+                if reward is None:
+                    continue
                 await self.give_referrer_reward.system(
                     GiveReferrerRewardDto(
                         user_id=referrer.id,

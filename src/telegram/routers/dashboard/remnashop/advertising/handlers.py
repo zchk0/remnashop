@@ -7,6 +7,8 @@ from dishka import FromDishka
 from dishka.integrations.aiogram_dialog import inject
 
 from src.application.common import Notifier, TranslatorRunner
+from src.application.common.dao import PromocodeDao
+from src.application.common.policy import Permission, PermissionPolicy
 from src.application.dto import AdLinkDto
 from src.application.use_cases.ad_link.commands.manage import (
     CreateAdLink,
@@ -157,11 +159,14 @@ async def on_link_confirm(
 
     try:
         if link.id:
-            await update_ad_link(user, UpdateAdLinkDto(link=link))
+            await update_ad_link(user, UpdateAdLinkDto(link=link.as_fully_changed()))
             i18n_key = "ntf-ad-link.updated"
         else:
             result = await create_ad_link(
-                user, CreateAdLinkDto(name=link.name, code=link.code or None)
+                user,
+                CreateAdLinkDto(
+                    name=link.name, code=link.code or None, promocode_id=link.promocode_id
+                ),
             )
             dialog_manager.dialog_data[AdLinkDto.__name__] = retort.dump(result)
             i18n_key = "ntf-ad-link.created"
@@ -196,3 +201,32 @@ async def on_link_delete(
         return
 
     await notifier.notify_user(user, i18n_key="ntf-common.double-click-confirm")
+
+
+@inject
+async def on_offer_input(
+    message: Message,
+    widget: MessageInput,
+    dialog_manager: DialogManager,
+    retort: FromDishka[Retort],
+    notifier: FromDishka[Notifier],
+    promos: FromDishka[PromocodeDao],
+) -> None:
+    if not PermissionPolicy.has_permission(
+        dialog_manager.middleware_data[USER_KEY], Permission.MANAGE_PROMOCODE
+    ):
+        return
+    link = retort.load(dialog_manager.dialog_data[AdLinkDto.__name__], AdLinkDto)
+    raw = (message.text or "").strip().upper()
+    if raw == "-":
+        link.promocode_id = None
+    else:
+        promo = await promos.get_by_code(raw)
+        if not promo or not promo.is_active or promo.deleted_at or promo.yearly_reward_key:
+            await notifier.notify_user(
+                dialog_manager.middleware_data[USER_KEY], i18n_key="ntf-common.invalid-value"
+            )
+            return
+        link.promocode_id = promo.id
+    dialog_manager.dialog_data[AdLinkDto.__name__] = retort.dump(link)
+    dialog_manager.show_mode = ShowMode.DELETE_AND_SEND

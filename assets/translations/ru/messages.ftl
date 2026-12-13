@@ -145,6 +145,10 @@ msg-menu-invite-about =
     { $payment_rewards_enabled ->
     [1]
     { $max_level ->
+    [3]
+    1️⃣ Первый уровень — { $reward_level_1 }
+    2️⃣ Второй уровень — { $reward_level_2 }
+    3️⃣ Третий уровень — { $reward_level_3 }
     [1] За { frg-referral-payment-condition } ваших друзей: { $reward_level_1 }
     *[MORE]
     { $identical_reward ->
@@ -159,7 +163,10 @@ msg-menu-invite-about =
     { $reward_strategy_type ->
     [AMOUNT] { $reward_type ->
         [POINTS] { space }
-        [EXTRA_DAYS] <i>(Все дополнительные дни начисляются к вашей текущей подписке)</i>
+        [EXTRA_DAYS] { $bank_days ->
+            [1] <i>Дни копятся на балансе. В разделе «Пригласить» выберите подписку и количество дней.</i>
+            *[0] <i>Дни сразу продлевают основную подписку.</i>
+        }
         *[OTHER] { $reward_type }
     }
     [PERCENT] { $reward_type ->
@@ -350,6 +357,7 @@ msg-statistics-referrals =
     • <b>Всего рефералов</b>: { $total_referrals }
     • <b>Уровень 1</b>: { $level_1_count }
     • <b>Уровень 2</b>: { $level_2_count }
+    • <b>Уровень 3</b>: { $level_3_count }
     • <b>Уникальных реферреров</b>: { $unique_referrers }
     { $top_referrer_id ->
         [0] { empty }
@@ -693,6 +701,7 @@ msg-user-statistics =
     }
     • <b>Приглашенных (ур. 1)</b>: { $referrals_level_1 }
     • <b>Приглашенных (ур. 2)</b>: { $referrals_level_2 }
+    • <b>Приглашенных (ур. 3)</b>: { $referrals_level_3 }
     • <b>Получено поинтов</b>: { $reward_points }
     • <b>Получено дней</b>: { $reward_days }
     </blockquote>
@@ -2162,3 +2171,34 @@ msg-shop-pricing =
     <code>credit on</code> — зачёт, варианты off и traffic
     <code>addon extra traffic 20 100</code> — имя, traffic/devices, объём, цена
     <code>gift extra CODE1234</code> — создать одноразовый промокод
+
+msg-promo-audience-help =
+    Для выдачи по списку отправьте внутренние ID клиентов через пробел.
+    Команда <code>prior</code> ограничит выдачу теми, кто получил нетриальную подписку до создания промокода.
+msg-promo-audience = ID клиентов — { $audience_ids }
+msg-promo-prior = Только с нетриальной подпиской до создания кода
+msg-ad-offer = Промокод №{ $promo_id }. Отправьте код для привязки или <code>-</code> для удаления привязки. Сохраните изменения.
+msg-ref-links =
+    <b>Приглашённые и бонусные дни</b>
+    Для предпросмотра отправьте внутренние ID магазина через пробел.
+    <code>42 17</code> — назначить пользователю 42 пригласившего 17.
+    <code>42 0</code> — отвязать пользователя 42.
+
+    Начисление дней — { $day_mode }
+    <code>days bank</code> — копить дни на балансе.
+    <code>days auto</code> — сразу продлевать основную подписку.
+    Запрет вывода для тарифов — { $blocked_plans }
+    <code>block 5 7</code> — заменить список ID тарифов. <code>block -</code> — очистить.
+    Настройки режима и тарифов сохраняются сразу.
+msg-ref-link-preview =
+    <b>Проверка изменения</b>
+    Клиент №{ $child } · покупок с оплатой { $paid }
+    Пригласивший №{ $previous } → №{ $parent } (0 означает отсутствие)
+    По прежней связи выдано дней — { $days }, баллов — { $points }.
+    Прежние награды сохранятся. Изменение действует на будущие оплаты.
+msg-redeem-days =
+    <b>Бонусные дни</b> · на балансе { $bonus_days }
+    { $targets }
+    Отправьте номер подписки и число дней через пробел, например <code>12 3</code>.
+    За раз можно вывести от 1 до 3650 дней. Трафик не сбрасывается.
+msg-days-preview = Списать { $days_amount } дн. на подписку №{ $target_id }?

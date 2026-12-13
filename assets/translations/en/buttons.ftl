@@ -774,3 +774,8 @@ btn-expiry-block = Revoke on bot block · { $revoke_block ->
     }
 
 btn-shop-pricing = Prices and discounts
+
+btn-ref-links = 👥 Invited users and bonus days
+btn-ref-apply = Confirm change
+btn-redeem-days = 🎁 Bonus days · { $bonus_days }
+btn-days-confirm = Confirm redemption

@@ -369,6 +369,7 @@ promocode-type = { $promocode_type ->
 }
 
 availability-type = { $availability_type ->
+    [ONE_PURCHASE] Exactly one paid order
     [ALL] Everyone
     [NEW] New users
     [EXISTING] Existing users

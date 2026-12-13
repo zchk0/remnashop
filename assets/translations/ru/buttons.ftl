@@ -774,3 +774,8 @@ btn-expiry-block = Отзыв при блокировке бота · { $revoke_
     }
 
 btn-shop-pricing = Цены и скидки
+
+btn-ref-links = 👥 Привязка и бонусные дни
+btn-ref-apply = Подтвердить изменение
+btn-redeem-days = 🎁 Бонусные дни · { $bonus_days }
+btn-days-confirm = Подтвердить списание

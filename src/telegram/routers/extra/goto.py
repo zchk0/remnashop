@@ -5,14 +5,20 @@ from aiogram import F, Router
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import DialogManager, ShowMode, StartMode
-from dishka import FromDishka
+from dishka import AsyncContainer, FromDishka
+from dishka.integrations.aiogram import inject as inject_message
 from dishka.integrations.aiogram_dialog import inject
 from loguru import logger
+from redis.asyncio import Redis
 
 from src.application.common import Notifier
-from src.application.common.dao import PaymentGatewayDao, SubscriptionDao
+from src.application.common.dao import AdLinkDao, PaymentGatewayDao, PromocodeDao, SubscriptionDao
 from src.application.dto import PlanPriceDto, TelegramUserDto
 from src.application.use_cases.plan.queries.match import MatchPlan, MatchPlanDto
+from src.application.use_cases.promocode.commands.activate import (
+    ActivatePromocode,
+    ActivatePromocodeDto,
+)
 from src.application.use_cases.promocode.queries.validate import (
     ValidatePromocode,
     ValidatePromocodeDto,
@@ -22,10 +28,12 @@ from src.core.constants import GOTO_PREFIX, PAYMENT_PREFIX, TARGET_USER_ID
 from src.core.enums import Currency, Deeplink, PromocodeRewardType, PurchaseType
 from src.core.exceptions import (
     PromocodeAlreadyActivatedError,
+    PromocodeError,
     PromocodeExpiredError,
     PromocodeNotAvailableError,
     PromocodeNotFoundError,
 )
+from src.telegram.keyboards import CALLBACK_CHANNEL_CONFIRM, CALLBACK_RULES_ACCEPT
 from src.telegram.states import DashboardUser, MainMenu, Subscription, state_from_string
 
 router = Router(name=__name__)
@@ -105,6 +113,107 @@ async def on_goto(
         show_mode=ShowMode.DELETE_AND_SEND,
     )
     await callback.answer()
+
+
+async def pending_ad_offer(
+    callback: CallbackQuery, user: TelegramUserDto, dishka_container: AsyncContainer
+) -> dict[str, object] | bool:
+    # Only reached once all onboarding middleware has let the callback through.
+    try:
+        redis = await dishka_container.get(Redis)
+        saved = await redis.getdel(f"pending_ad_offer:{user.id}")
+        if saved:
+            promo_id, code = saved.split(":", 1)
+            return {
+                "command": CommandObject(
+                    command="start", args=Deeplink.ADVERTISING.with_underscore + code
+                ),
+                "expected_promo_id": int(promo_id),
+            }
+    except Exception:
+        logger.exception("Could not resume an advertising offer after onboarding")
+    return False
+
+
+@router.callback_query(
+    F.data.in_({CALLBACK_RULES_ACCEPT, CALLBACK_CHANNEL_CONFIRM}), pending_ad_offer
+)
+@router.message(
+    CommandStart(
+        deep_link=True,
+        ignore_case=True,
+        magic=F.args.startswith(Deeplink.ADVERTISING.with_underscore),
+    )
+)
+@inject_message
+async def on_ad_offer(
+    message: Message | CallbackQuery,
+    command: CommandObject,
+    dialog_manager: DialogManager,
+    user: TelegramUserDto,
+    links: FromDishka[AdLinkDao],
+    promos: FromDishka[PromocodeDao],
+    validate: FromDishka[ValidatePromocode],
+    activate: FromDishka[ActivatePromocode],
+    subscriptions: FromDishka[SubscriptionDao],
+    notifier: FromDishka[Notifier],
+    expected_promo_id: int | None = None,
+) -> None:
+    code = (command.args or "").removeprefix(Deeplink.ADVERTISING.with_underscore)
+    link = await links.get_by_code(code)
+    if (
+        link
+        and link.is_active
+        and link.promocode_id
+        and expected_promo_id in (None, link.promocode_id)
+    ):
+        try:
+            offer = await promos.get_by_id(link.promocode_id)
+            if not offer or offer.yearly_reward_key or offer.deleted_at:
+                raise PromocodeNotAvailableError()
+            promo = await validate(user, ValidatePromocodeDto(code=offer.code, user=user))
+            if promo.id != link.promocode_id:
+                raise PromocodeNotAvailableError()
+            if promo.is_reusable or promo.reward_type == PromocodeRewardType.SUBSCRIPTION:
+                replace = (
+                    promo.reward_type == PromocodeRewardType.SUBSCRIPTION
+                    and await subscriptions.get_current(user.id) is not None
+                )
+                await dialog_manager.start(
+                    Subscription.PROMOCODE,
+                    mode=StartMode.RESET_STACK,
+                    data={
+                        "prefill_dto": {
+                            "code": promo.code,
+                            "reward_type": promo.reward_type.value,
+                            "reward": promo.reward,
+                            "reset_traffic": promo.reset_traffic,
+                            "ad_code": link.code,
+                            "ad_promo_id": promo.id,
+                        },
+                        "prefill_replace": replace,
+                    },
+                )
+                return
+            await activate(
+                user,
+                ActivatePromocodeDto(
+                    code=promo.code,
+                    user=user,
+                    ad_code=link.code,
+                    ad_promo_id=promo.id,
+                    auto_ad=True,
+                ),
+            )
+            await notifier.notify_user(user, i18n_key="ntf-promocode.activated")
+        except PromocodeError:
+            await notifier.notify_user(user, i18n_key="ntf-promocode.not-available")
+        except Exception:
+            logger.exception(f"Failed to apply ad link #{link.id}")
+            await notifier.notify_user(user, i18n_key="ntf-promocode.activation-failed")
+    await dialog_manager.start(
+        MainMenu.MAIN, mode=StartMode.RESET_STACK, show_mode=ShowMode.DELETE_AND_SEND
+    )
 
 
 @inject

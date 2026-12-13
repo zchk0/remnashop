@@ -161,6 +161,7 @@ async def test_public_api_exposes_invitation_reward_separately_from_payment_leve
         settings_dao=SimpleNamespace(get=AsyncMock(return_value=settings_for(strategy))),
         referral_dao=SimpleNamespace(
             get_referrals_count=AsyncMock(return_value=2),
+            balance=AsyncMock(return_value=0),
             get_referrals_with_payment_count=AsyncMock(return_value=1),
         ),
         subscription_dao=SimpleNamespace(
@@ -173,3 +174,18 @@ async def test_public_api_exposes_invitation_reward_separately_from_payment_leve
     assert [level.value for level in result.reward_levels] == (
         [5, 1] if strategy.rewards_payments else []
     )
+
+
+async def test_third_level_in_invitation_details(translator):
+    settings = settings_for(ReferralAccrualStrategy.ON_EACH_PAYMENT)
+    settings.referral.bank_days = True
+    settings.referral.level = ReferralLevel.THIRD
+    settings.referral.reward.config[ReferralLevel.THIRD] = 2
+    data = await invite_about_getter.__dishka_orig_func__(
+        dialog_manager=SimpleNamespace(),
+        i18n=translator,
+        settings_dao=SimpleNamespace(get=AsyncMock(return_value=settings)),
+    )
+    text = translator.get("msg-menu-invite-about", **data)
+    assert "Третий уровень" in text and "2 дня" in text
+    assert "Дни копятся на балансе" in text

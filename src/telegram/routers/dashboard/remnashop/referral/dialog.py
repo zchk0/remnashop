@@ -2,6 +2,7 @@ from aiogram_dialog import Dialog, Window
 from aiogram_dialog.widgets.input import MessageInput
 from magic_filter import F
 
+from src.application.common.policy import Permission
 from src.core.enums import (
     BannerName,
     ReferralAccrualStrategy,
@@ -10,6 +11,7 @@ from src.core.enums import (
 )
 from src.telegram.keyboards import main_menu_button
 from src.telegram.states import DashboardRemnashop, RemnashopReferral
+from src.telegram.utils import require_permission
 from src.telegram.widgets import Banner, I18nFormat, IgnoreUpdate
 from src.telegram.widgets.kbd import Button, Column, Row, Select, Start, SwitchTo
 
@@ -26,6 +28,8 @@ from .handlers import (
     on_enable_toggle,
     on_invitation_reward_input,
     on_level_select,
+    on_link_confirmed,
+    on_link_input,
     on_reward_input,
     on_reward_select,
     on_reward_strategy_select,
@@ -34,6 +38,12 @@ from .handlers import (
 referral = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-referral-main"),
+    SwitchTo(
+        I18nFormat("btn-ref-links"),
+        id="links",
+        state=RemnashopReferral.LINKS,
+        when=require_permission(Permission.SETTINGS_REFERRAL),
+    ),
     Row(
         Button(
             text=I18nFormat("btn-referral.active-toggle"),
@@ -229,8 +239,25 @@ invitation_reward = Window(
     getter=referral_getter,
 )
 
+links = Window(
+    I18nFormat("msg-ref-links"),
+    I18nFormat("msg-ref-link-preview", F["link_pending"]),
+    Button(
+        I18nFormat("btn-ref-apply"),
+        id="apply_links",
+        on_click=on_link_confirmed,
+        when=F["link_pending"],
+    ),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopReferral.MAIN),
+    MessageInput(func=on_link_input),
+    IgnoreUpdate(),
+    state=RemnashopReferral.LINKS,
+    getter=referral_getter,
+)
+
 router = Dialog(
     referral,
+    links,
     level,
     reward_type,
     accrual_strategy,

@@ -24,6 +24,7 @@ from .getters import (
     getter_type_select,
 )
 from .handlers import (
+    on_audience_input,
     on_availability_select,
     on_code_input,
     on_code_regenerate,
@@ -105,6 +106,8 @@ promocodes_main = Window(
 configurator = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-promocode-configurator"),
+    I18nFormat("msg-promo-audience", F["audience_ids"]),
+    I18nFormat("msg-promo-prior", F["prior_only"]),
     Row(
         Button(
             text=I18nFormat("btn-promocodes.active-toggle", is_active=F["is_active"]),
@@ -333,6 +336,8 @@ plan_duration_select = Window(
 availability_select = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-promocode-select-availability"),
+    I18nFormat("msg-promo-audience-help"),
+    MessageInput(func=on_audience_input),
     ListGroup(
         Row(
             Button(
