@@ -188,6 +188,9 @@ def _checkout_price(pricing: PriceDetailsDto) -> CheckoutPriceResponse:
         plan_amount=str(pricing.amount_for_plan),
         markup_amount=str(pricing.method_markup_amount),
         markup_percent=str(pricing.method_markup_percent),
+        plan_discount_percent=pricing.plan_discount_percent,
+        credit_days=pricing.credit_days,
+        change_credit=str(pricing.change_credit),
     )
 
 
@@ -440,6 +443,7 @@ async def activate_trial_web(
     if not plan or not plan.durations:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Trial is not available")
 
+    pricing_service = await pricing_service.prepare(user, plan, PurchaseType.NEW)
     duration = plan.durations[0]
     settings = await settings_dao.get()
 
@@ -502,6 +506,7 @@ async def purchase_trial_web(
     if not plan or not plan.durations:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Trial is not available")
 
+    pricing_service = await pricing_service.prepare(user, plan, PurchaseType.NEW)
     duration = plan.durations[0]
     settings = await settings_dao.get()
     if duration.get_price(settings.default_currency) == 0:
@@ -580,6 +585,7 @@ async def purchase_subscription(
     current_subscription = await subscription_dao.get_current(user.id)
     purchase_type = PurchaseType.CHANGE if current_subscription else PurchaseType.NEW
     plan_snapshot = PlanSnapshotDto.from_plan(plan, duration.days)
+    pricing_service = await pricing_service.prepare(user, plan, purchase_type)
     pricing = _web_base_price(
         pricing_service, user, duration, gateway, apply_discount=not plan.is_trial
     )
@@ -664,6 +670,7 @@ async def extend_subscription(
             detail="Plan duration not found",
         )
 
+    pricing_service = await pricing_service.prepare(user, matched_plan, PurchaseType.RENEW)
     pricing = _web_base_price(
         pricing_service, user, duration, gateway, apply_discount=not matched_plan.is_trial
     )
@@ -750,6 +757,17 @@ async def get_subscription_offers(
         if not plan.public_code:
             continue
 
+        kind = (
+            PurchaseType.RENEW
+            if matched_plan
+            and matched_plan.id == plan.id
+            and current_subscription
+            and not current_subscription.is_unlimited
+            else PurchaseType.CHANGE
+            if current_subscription
+            else PurchaseType.NEW
+        )
+        scoped = await pricing_service.prepare(user, plan, kind)
         duration_offers: list[DurationOfferResponse] = []
         for duration in plan.durations:
             prices = [
@@ -762,7 +780,7 @@ async def get_subscription_offers(
                         user,
                         i18n,
                         checkout,
-                        pricing_service,
+                        scoped,
                         apply_discount=not plan.is_trial,
                     )
                 )

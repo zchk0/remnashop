@@ -43,6 +43,7 @@ class Transaction(BaseSql, TimestampMixin):
     fulfilled_at: Mapped[datetime | None]
     paid_at: Mapped[datetime | None]
     term_started_at: Mapped[datetime | None]
+    issued_subscription_id: Mapped[int | None]
     added_days: Mapped[int | None]
 
     pricing: Mapped[dict[str, Any]]

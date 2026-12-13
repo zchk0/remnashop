@@ -40,6 +40,9 @@ async def _prepare(
     duration = plan.get_duration(days)
     if not duration or plan.is_trial:
         raise ValueError("Autopay is unavailable for this plan")
+    pricing_service = await pricing_service.prepare(user, plan, purchase_type)
+    if pricing_service.transient:
+        raise ValueError("Temporary prices are single purchase only")
     PlategaGateway.subscription_interval(days)
     pricing = pricing_service.calculate_for_duration(
         replace(user, purchase_discount=0), duration, Currency.RUB

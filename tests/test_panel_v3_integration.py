@@ -22,7 +22,13 @@ from starlette.requests import Request
 
 from src.application.common import Remnawave
 from src.application.common.dao import LinkedDeviceDao
-from src.application.dto import PlanSnapshotDto, RemnaSubscriptionDto, SubscriptionDto, UserDto
+from src.application.dto import (
+    PlanSnapshotDto,
+    PriceDetailsDto,
+    RemnaSubscriptionDto,
+    SubscriptionDto,
+    UserDto,
+)
 from src.application.dto.promocode import PromocodeActivationDto
 from src.application.dto.settings import ExtraSettingsDto
 from src.application.services.remnawave import RemnaWebhookService
@@ -330,7 +336,7 @@ async def test_v3_purchase_renewal_and_trial_conversion_keep_numeric_id(
         id=1,
         plan_snapshot=_plan(),
         purchase_type=purchase_type,
-        pricing=SimpleNamespace(is_free=False),
+        pricing=PriceDetailsDto.test(),
     )
     await use_case._execute(
         user, PurchaseSubscriptionDto(user=user, transaction=transaction, subscription=sub)

@@ -154,6 +154,9 @@ class TransactionDaoImpl(TransactionDao):
     async def create(self, transaction: TransactionDto) -> TransactionDto:
         transaction_data = self.retort.dump(transaction)
         transaction_data.pop("id", None)
+        # A local PostgreSQL session can reinterpret timezone('UTC', now()) as local time.
+        # The sale window and the payment timeout must use the actual instant of reservation.
+        transaction_data["created_at"] = transaction.created_at or datetime_now()
         db_transaction = Transaction(**transaction_data)
 
         self.session.add(db_transaction)

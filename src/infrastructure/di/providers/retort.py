@@ -51,6 +51,7 @@ from src.application.dto.payment_gateway import (
     YooKassaGatewaySettingsDto,
     YooMoneyGatewaySettingsDto,
 )
+from src.application.dto.price_book import PriceBook
 from src.core.enums import MediaType, PaymentGatewayType, ReferralLevel, Role
 from src.core.types import AnyKeyboard
 from src.infrastructure.database.models import PaymentGateway
@@ -75,6 +76,8 @@ class RetortProvider(Provider):
                     datetime,
                     lambda x: x if isinstance(x, datetime) else datetime.fromisoformat(x),
                 ),
+                # PriceBook dates are nested in JSONB. Keep typed timestamps for SQL columns.
+                dumper(PriceBook, Retort().get_dumper(PriceBook)),
                 as_is_dumper(datetime),
                 name_mapping(extra_in=ExtraSkip()),
                 #

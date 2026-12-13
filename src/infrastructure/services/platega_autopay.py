@@ -403,8 +403,12 @@ class PlategaAutopayService:
                 disabled_by_channel_leave=current.disabled_by_channel_leave
                 if renew and current
                 else False,
-                traffic_limit=plan.traffic_limit,
-                device_limit=plan.device_limit,
+                addon_devices=current.addon_devices if renew and current else None,
+                addon_traffic=current.addon_traffic if renew and current else None,
+                traffic_limit=plan.traffic_limit
+                and plan.traffic_limit + ((current.addon_traffic or 0) if renew and current else 0),
+                device_limit=plan.device_limit
+                and plan.device_limit + ((current.addon_devices or 0) if renew and current else 0),
                 traffic_limit_strategy=plan.traffic_limit_strategy,
                 tag=plan.tag,
                 internal_squads=plan.internal_squads,
@@ -480,7 +484,10 @@ class PlategaAutopayService:
                 await self.subscription_dao.update_status(
                     event.target["current_id"], SubscriptionStatus.DELETED
                 )
-            await self.subscription_dao.create(target, user.id)
+            created = await self.subscription_dao.create(target, user.id)
+            target.id = created.id
+        transaction.issued_subscription_id = target.id
+        await self.transaction_dao.update(transaction)
         await self.user_dao.set_trial_available(user.id, False)
 
     async def _check_target(

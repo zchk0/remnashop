@@ -719,6 +719,9 @@ async def test_checkout_buttons_cache_confirmation_and_stale_method(gateway):
         get_effective_discount=lambda _: 0,
         is_largest_discount_personal=lambda _: False,
     )
+    pricing.prepare = AsyncMock(return_value=pricing)
+    pricing.context = None
+    pricing.transient = False
     data = await payment_method_getter.__dishka_orig_func__(
         manager,
         user,

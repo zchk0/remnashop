@@ -160,6 +160,7 @@ plans = Window(
 duration = Window(
     Banner(BannerName.SUBSCRIPTION),
     I18nFormat("msg-subscription-duration"),
+    I18nFormat("msg-plan-sale", F["sale_percent"]),
     Group(
         Select(
             text=I18nFormat(
@@ -196,6 +197,7 @@ duration = Window(
 payment_method = Window(
     Banner(BannerName.SUBSCRIPTION),
     I18nFormat("msg-subscription-payment-method"),
+    I18nFormat("msg-plan-sale", F["sale_percent"]),
     Column(
         Select(
             text=I18nFormat(
@@ -253,7 +255,10 @@ payment_method = Window(
 confirm = Window(
     Banner(BannerName.SUBSCRIPTION),
     I18nFormat("msg-subscription-confirm"),
+    I18nFormat("msg-plan-sale", F["sale_percent"]),
     I18nFormat("msg-renew-extra", "renewal_id"),
+    I18nFormat("msg-credit-days", F["credit_days"]),
+    I18nFormat("msg-change-credit", F["change_credit"]),
     I18nFormat("msg-subscription-payment-markup", F["payment_markup"]),
     Row(
         Url(

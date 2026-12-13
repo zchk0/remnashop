@@ -772,3 +772,5 @@ btn-expiry-block = Revoke on bot block · { $revoke_block ->
     [1] On
    *[0] Off
     }
+
+btn-shop-pricing = Prices and discounts

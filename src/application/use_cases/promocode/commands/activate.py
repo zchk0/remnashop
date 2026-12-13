@@ -391,6 +391,12 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
 
     async def _apply_remote_action(self, user: UserDto, activation: PromocodeActivationDto) -> None:
         subscription = await self._get_activation_subscription(user, activation)
+        if (
+            subscription.grace_until
+            and activation.reward_type_snapshot == PromocodeRewardType.TRAFFIC
+        ):
+            # Grace has its own cap. The real limit is pushed on exit.
+            return
         if activation.remote_action == PromocodeRemoteAction.UPDATE_SUBSCRIPTION:
             remna_user = await self._update_reserved_subscription(subscription, activation)
         elif activation.remote_action == PromocodeRemoteAction.CREATE_SUBSCRIPTION:
@@ -398,7 +404,8 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         else:
             return
         subscription.status = SubscriptionStatus(remna_user.status)
-        subscription.expire_at = remna_user.expire_at
+        if not subscription.grace_until:
+            subscription.expire_at = remna_user.expire_at
         subscription.url = remna_user.subscription_url
         if getattr(remna_user, "id", None) is not None:
             subscription.panel_user_id = remna_user.id
@@ -501,9 +508,13 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
     ) -> _PendingReward:
         if subscription is None or promo.reward is None:
             return _PendingReward()
-        subscription.traffic_limit = (
-            0 if promo.reward == 0 else subscription.traffic_limit + promo.reward
-        )
+        if subscription.traffic_limit:
+            subscription.traffic_limit = (
+                0 if not promo.reward else subscription.traffic_limit + promo.reward
+            )
+            subscription.addon_traffic = (
+                (subscription.addon_traffic or 0) + promo.reward if promo.reward else None
+            )
         return _PendingReward(
             subscription_update=subscription,
             remote_action=PromocodeRemoteAction.UPDATE_SUBSCRIPTION,
@@ -516,9 +527,13 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
     ) -> _PendingReward:
         if subscription is None or promo.reward is None:
             return _PendingReward()
-        subscription.device_limit = (
-            0 if promo.reward == 0 else subscription.device_limit + promo.reward
-        )
+        if subscription.device_limit:
+            subscription.device_limit = (
+                0 if not promo.reward else subscription.device_limit + promo.reward
+            )
+            subscription.addon_devices = (
+                (subscription.addon_devices or 0) + promo.reward if promo.reward else None
+            )
         return _PendingReward(
             subscription_update=subscription,
             remote_action=PromocodeRemoteAction.UPDATE_SUBSCRIPTION,
@@ -535,6 +550,7 @@ class ActivatePromocode(Interactor[ActivatePromocodeDto, PromocodeDto]):
         plan = self.retort.load(promo.plan_snapshot, PlanSnapshotDto)
         if subscription is not None:
             subscription.status = SubscriptionStatus.ACTIVE
+            subscription.addon_devices = subscription.addon_traffic = None
             subscription.traffic_limit = plan.traffic_limit
             subscription.device_limit = plan.device_limit
             subscription.traffic_limit_strategy = plan.traffic_limit_strategy

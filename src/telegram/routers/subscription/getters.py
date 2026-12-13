@@ -377,10 +377,13 @@ async def duration_getter(
     plan = retort.load(raw_plan, PlanDto)
     settings = await settings_dao.get()
     currency = settings.default_currency
+    pricing_service = await pricing_service.prepare(
+        user, plan, dialog_manager.dialog_data.get("purchase_type", PurchaseType.NEW)
+    )
     only_single_plan = dialog_manager.dialog_data.get("only_single_plan", False)
     dialog_manager.dialog_data["is_free"] = False
     durations = []
-
+    shown_prices = {}
     for duration in plan.durations:
         key, kw = i18n_format_days(duration.days)
         if key == TimeUnitKey.MONTH:
@@ -388,6 +391,7 @@ async def duration_getter(
         price = pricing_service.calculate_for_duration(
             user, duration, currency, apply_discount=not plan.is_trial
         )
+        shown_prices[f"{plan.id}/{duration.days}"] = str(price.final_amount)
         durations.append(
             {
                 "days": duration.days,
@@ -402,9 +406,11 @@ async def duration_getter(
             }
         )
 
+    dialog_manager.dialog_data["shown_prices"] = shown_prices
     plan_is_modified = 1 if dialog_manager.dialog_data.get("plan_is_modified", False) else 0
 
     return {
+        "sale_percent": pricing_service.context.sale if pricing_service.context else 0,
         "plan": i18n.get(plan.name),
         "description": i18n.get(plan.description) if plan.description else False,
         "type": plan.type,
@@ -466,6 +472,9 @@ async def payment_method_getter(
     if not duration:
         raise ValueError(f"Duration '{selected_duration}' not found in plan '{plan.name}'")
 
+    pricing_service = await pricing_service.prepare(
+        user, plan, dialog_manager.dialog_data.get("purchase_type", PurchaseType.NEW)
+    )
     payment_methods: list[dict[str, Any]] = []
     checkout = (await settings_dao.get_fresh()).extra
     autopay_method = None
@@ -487,7 +496,7 @@ async def payment_method_getter(
                 i18n, gateway, checkout_options(gateway, price, checkout, pricing_service)
             )
         )
-        if dialog_manager.dialog_data.get("additional"):
+        if dialog_manager.dialog_data.get("additional") or pricing_service.transient:
             continue
         yookassa_autopay = yookassa_autopay or _yookassa_autopay_option(
             gateway, plan, duration.days, price, checkout, pricing_service
@@ -517,6 +526,7 @@ async def payment_method_getter(
     plan_is_modified = 1 if dialog_manager.dialog_data.get("plan_is_modified", False) else 0
 
     return {
+        "sale_percent": pricing_service.context.sale if pricing_service.context else 0,
         "plan": i18n.get(plan.name),
         "description": i18n.get(plan.description) if plan.description else False,
         "type": plan.type,
@@ -613,6 +623,9 @@ async def confirm_getter(
         ),
         "final_amount": pricing.final_amount,
         "payment_markup": pricing.method_markup_amount,
+        "sale_percent": pricing.plan_discount_percent,
+        "credit_days": pricing.credit_days,
+        "change_credit": pricing.change_credit,
         "discount_percent": pricing.discount_percent,
         "original_amount": pricing.original_amount,
         "is_personal_discount": pricing_service.is_largest_discount_personal(user),

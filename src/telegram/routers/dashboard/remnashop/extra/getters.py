@@ -15,7 +15,18 @@ async def extra_getter(
 ) -> dict[str, Any]:
     settings = await settings_dao.get()
     extra = settings.extra
+    book = extra.price_book
     return {
+        "price_anchor": book.anchor.value,
+        "price_zone": settings.notifications.shop_timezone,
+        "price_credit": "traffic" if book.traffic_cap else "on" if book.credit else "off",
+        "price_rates": ", ".join(f"{c.value}={r.value}" for c, r in book.rates.items()) or "—",
+        "price_sales": ", ".join(
+            f"#{k} −{v.percent}% ×{v.limit or '∞'}" for k, v in book.sales.items()
+        )[:250]
+        or "—",
+        "price_tiers": ", ".join(f"{v} → {p}%" for v, p in book.tiers)[:160] or "—",
+        "price_addons": ", ".join(book.addons)[:160] or "—",
         "device_single_enabled": extra.device_single_reset.enabled,
         "device_single_cooldown": extra.device_single_reset.cooldown_hours,
         "device_all_enabled": extra.device_all_reset.enabled,

@@ -12,6 +12,7 @@ from .handlers import (
     on_cooldown_input,
     on_expiry_input,
     on_mini_app_reserve_toggle,
+    on_pricing_input,
     on_subscription_setting,
     on_toggle,
     on_trial_channel_guard_toggle,
@@ -20,6 +21,7 @@ from .handlers import (
 main = Window(
     Banner(BannerName.DASHBOARD),
     I18nFormat("msg-extra-main"),
+    SwitchTo(I18nFormat("btn-shop-pricing"), id="shop_pricing", state=RemnashopExtra.PRICING),
     SwitchTo(I18nFormat("btn-expiry-options"), id="expiry", state=RemnashopExtra.EXPIRY),
     Row(
         Button(
@@ -297,8 +299,18 @@ expiry = Window(
     getter=extra_getter,
 )
 
+pricing = Window(
+    I18nFormat("msg-shop-pricing"),
+    SwitchTo(I18nFormat("btn-back.general"), id="back", state=RemnashopExtra.MAIN),
+    MessageInput(func=on_pricing_input),
+    IgnoreUpdate(),
+    state=RemnashopExtra.PRICING,
+    getter=extra_getter,
+)
+
 router = Dialog(
     main,
+    pricing,
     expiry,
     device_single,
     device_all,

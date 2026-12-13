@@ -221,30 +221,36 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
         method_id = str(rivara_method.id) if rivara_method else yookassa_method
         if data.save_payment_method:
             method_id = "bank_card"
-        pricing = await self._quote(data, gateway_instance.data, method_id)
-
-        transaction = TransactionDto(
-            payment_id=uuid.uuid4(),
-            user_id=actor.id,
-            status=TransactionStatus.PENDING,
-            purchase_type=data.purchase_type,
-            gateway_type=gateway_instance.data.type,
-            gateway_display_name=(
-                rivara_method.title
-                if rivara_method
-                else (
-                    gateway_instance.data.settings.display_name
-                    if gateway_instance.data.settings
-                    else None
-                )
-            ),
-            payment_method=method_id,
-            pricing=pricing,
-            currency=gateway_instance.data.currency,
-            plan_snapshot=data.plan_snapshot,
-        )
-
         async with self.uow:
+            scoped = await self.pricing_service.validate(
+                actor,
+                data.plan_snapshot,
+                data.purchase_type,
+                gateway_instance.data.currency,
+                data.pricing,
+            )
+            pricing = await self._quote(data, gateway_instance.data, method_id, scoped)
+
+            transaction = TransactionDto(
+                payment_id=uuid.uuid4(),
+                user_id=actor.id,
+                status=TransactionStatus.PENDING,
+                purchase_type=data.purchase_type,
+                gateway_type=gateway_instance.data.type,
+                gateway_display_name=(
+                    rivara_method.title
+                    if rivara_method
+                    else (
+                        gateway_instance.data.settings.display_name
+                        if gateway_instance.data.settings
+                        else None
+                    )
+                ),
+                payment_method=method_id,
+                pricing=pricing,
+                currency=gateway_instance.data.currency,
+                plan_snapshot=data.plan_snapshot,
+            )
             await self._check_capacity(actor, data)
             if isinstance(gateway_instance, RobokassaGateway):
                 transaction = await self.transaction_dao.create(transaction)
@@ -314,10 +320,16 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
             raise CheckoutPriceChangedError("Checkout amount changed")
 
     async def _quote(
-        self, data: CreatePaymentDto, gateway: PaymentGatewayDto, method_id: str | None
+        self,
+        data: CreatePaymentDto,
+        gateway: PaymentGatewayDto,
+        method_id: str | None,
+        scoped: PricingService,
     ) -> PriceDetailsDto:
         settings = (await self.settings_dao.get_fresh()).extra
-        pricing = self.pricing_service.apply_payment_markup(
+        if data.save_payment_method and scoped.transient:
+            raise CheckoutPriceChangedError("Temporary prices are single purchase only")
+        pricing = scoped.apply_payment_markup(
             data.pricing, gateway.currency, settings.payment_markup_for(gateway.type, method_id)
         )
         if data.expected_final_amount is not None:
@@ -354,6 +366,9 @@ class CreatePayment(Interactor[CreatePaymentDto, PaymentResultDto]):
         self, actor: UserDto, data: CreatePaymentDto, gateway: PaymentGatewayDto
     ) -> PaymentResultDto:
         async with self.uow:
+            await self.pricing_service.validate(
+                actor, data.plan_snapshot, data.purchase_type, gateway.currency, data.pricing
+            )
             existing = await self.transaction_dao.get_recent_pending(
                 user_id=actor.id,
                 plan_id=data.plan_snapshot.id,
@@ -979,6 +994,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
             if fulfilled:
                 fulfilled.term_started_at = order.term_started_at
                 fulfilled.added_days = order.added_days
+                fulfilled.issued_subscription_id = order.issued_subscription_id
                 fulfilled.fulfilled_at = datetime_now()
                 await self.transaction_dao.update(fulfilled)
             await self.uow.commit()

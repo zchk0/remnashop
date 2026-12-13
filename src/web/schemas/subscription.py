@@ -100,6 +100,9 @@ class PaymentInitResponse(BaseModel):
 
 
 class CheckoutPriceResponse(BaseModel):
+    plan_discount_percent: int = 0
+    credit_days: int = 0
+    change_credit: str = "0"
     final_amount: str
     plan_amount: str
     markup_amount: str

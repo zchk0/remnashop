@@ -16,6 +16,7 @@ from src.application.use_cases.settings.commands.extra import (
     UpdateResetCooldown,
     UpdateResetCooldownDto,
 )
+from src.application.use_cases.settings.commands.pricing import ConfigurePricing
 from src.core.constants import USER_KEY
 from src.telegram.states import RemnashopExtra
 
@@ -111,4 +112,22 @@ async def on_expiry_input(
         await cycle(user, "expiry " + (message.text or ""))
     except ValueError:
         await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
+    dialog_manager.show_mode = ShowMode.DELETE_AND_SEND
+
+
+@inject
+async def on_pricing_input(
+    message: Message,
+    widget: MessageInput,
+    dialog_manager: DialogManager,
+    notifier: FromDishka[Notifier],
+    configure: FromDishka[ConfigurePricing],
+) -> None:
+    user: TelegramUserDto = dialog_manager.middleware_data[USER_KEY]
+    try:
+        result = await configure(user, message.text or "")
+    except (ValueError, KeyError, ArithmeticError, OverflowError):
+        await notifier.notify_user(user, i18n_key="ntf-common.invalid-value")
+    else:
+        await message.answer(result, parse_mode=None)
     dialog_manager.show_mode = ShowMode.DELETE_AND_SEND

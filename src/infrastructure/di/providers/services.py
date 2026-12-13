@@ -35,6 +35,7 @@ from src.application.use_cases.backup.commands.files import BackupFiles
 from src.core.config import AppConfig
 from src.core.config.tobevpn import FcmServiceAccount
 from src.infrastructure.backup_s3 import S3BackupStorage
+from src.infrastructure.database.dao.pricing import ShopPricing
 from src.infrastructure.remnawave_v3.compat import PanelClient
 from src.infrastructure.services import (
     AiogramFileDownloader,
@@ -76,7 +77,12 @@ class ServicesProvider(Provider):
     broadcast_sender = provide(BroadcastSender, scope=Scope.REQUEST)
     http_client = provide(source=AiohttpClient, provides=HttpClient)
     redirect = provide(source=RedirectImpl, provides=Redirect)
-    pricing = provide(source=PricingService)
+    shop_pricing = provide(ShopPricing, scope=Scope.REQUEST)
+
+    @provide(scope=Scope.REQUEST)
+    def pricing(self, source: ShopPricing) -> PricingService:
+        return PricingService(source)
+
     lifetime_traffic_ranking = provide(source=LifetimeTrafficRanking)
     yearly_rewards = provide(source=YearlyRewardService, scope=Scope.REQUEST)
     event_bus = provide(EventBusImpl)

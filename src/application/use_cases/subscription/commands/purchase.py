@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Optional
 
@@ -136,6 +136,15 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
         subscription = data.subscription
         plan = transaction.plan_snapshot
         purchase_type = transaction.purchase_type
+        quote = transaction.pricing
+        consume = bool(
+            user.purchase_discount
+            and (
+                quote.discount_source == "legacy"
+                or quote.discount_source == "purchase"
+                and quote.discount_percent == user.purchase_discount
+            )
+        )
         has_trial = subscription.is_trial if subscription else False
 
         if not user or not plan:
@@ -166,12 +175,13 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 new_sub = self._build_subscription_dto(created_user, plan)
                 new_sub.term_started_at, new_sub.term_anchor_day = now, anchor
 
-                await self.subscription_dao.create(
+                issued = await self.subscription_dao.create(
                     subscription=new_sub,
                     user_id=user.id,
                 )
+                transaction.issued_subscription_id = issued.id
                 await self.user_dao.set_trial_available(user.id, False)
-                if user.purchase_discount:
+                if consume:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
                 await self.uow.commit()
@@ -196,8 +206,13 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 transaction.added_days = (
                     round((end - start) / timedelta(days=1)) if plan.duration else 0
                 )
-                subscription.device_limit = plan.device_limit
-                subscription.traffic_limit = plan.traffic_limit
+                transaction.issued_subscription_id = subscription.id
+                subscription.device_limit = plan.device_limit and plan.device_limit + (
+                    subscription.addon_devices or 0
+                )
+                subscription.traffic_limit = plan.traffic_limit and plan.traffic_limit + (
+                    subscription.addon_traffic or 0
+                )
                 subscription.traffic_limit_strategy = plan.traffic_limit_strategy
                 subscription.tag = plan.tag
                 subscription.internal_squads = plan.internal_squads
@@ -211,7 +226,7 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
 
                 subscription.plan_snapshot = plan
                 await self.subscription_dao.update(subscription)
-                if user.purchase_discount:
+                if consume:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
                 await self.uow.commit()
@@ -224,11 +239,31 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                         f"No subscription found for change for user '{user.remna_name}'"
                     )
 
-                updated_user = await self.remnawave.update_user_subscription(
-                    uuid=subscription_ref(subscription),
-                    plan=plan,
-                    reset_traffic=reset_traffic,
-                )
+                if quote.credit_from and subscription.id != quote.credit_from:
+                    raise ValueError("Credited subscription already replaced")
+                if quote.credit_days:
+                    target = replace(
+                        subscription,
+                        expire_at=end + timedelta(days=quote.credit_days),
+                        status=SubscriptionStatus.ACTIVE,
+                        traffic_limit=plan.traffic_limit,
+                        device_limit=plan.device_limit,
+                        traffic_limit_strategy=plan.traffic_limit_strategy,
+                        tag=plan.tag,
+                        internal_squads=plan.internal_squads,
+                        external_squad=plan.external_squad,
+                        plan_snapshot=plan,
+                    )
+                    updated_user = await self.remnawave.update_user_subscription(
+                        uuid=subscription_ref(subscription),
+                        subscription=target,
+                        reset_traffic=reset_traffic,
+                    )
+                    anchor = None
+                else:
+                    updated_user = await self.remnawave.update_user_subscription(
+                        uuid=subscription_ref(subscription), plan=plan, reset_traffic=reset_traffic
+                    )
 
                 await self.subscription_dao.update_status(
                     subscription_id=subscription.id,
@@ -236,12 +271,13 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 )
                 new_sub = self._build_subscription_dto(updated_user, plan)
                 new_sub.term_started_at, new_sub.term_anchor_day = now, anchor
-                await self.subscription_dao.create(
+                issued = await self.subscription_dao.create(
                     subscription=new_sub,
                     user_id=user.id,
                 )
+                transaction.issued_subscription_id = issued.id
 
-                if user.purchase_discount:
+                if consume:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
                 await self.uow.commit()

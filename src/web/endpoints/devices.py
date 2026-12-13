@@ -462,6 +462,7 @@ async def _build_duration_data(
     if plan_id is None:
         raise ValueError("Plan id is required to build ToBeVPN purchase link")
 
+    duration = pricing_service.projected(plan).get_duration(duration.days) or duration
     prices_by_currency = {price.currency: price for price in duration.prices}
     list_discounts = {
         price.currency: pricing_service.get_duration_discount(plan, duration, price.currency)
@@ -476,8 +477,8 @@ async def _build_duration_data(
         if price is None or not gateway.available_in("telegram"):
             continue
 
-        pricing = pricing_service.calculate(
-            user, price.price, gateway.currency, apply_discount=not plan.is_trial
+        pricing = pricing_service.calculate_for_duration(
+            user, duration, gateway.currency, apply_discount=not plan.is_trial
         )
         options = checkout_options(gateway, pricing, checkout, pricing_service)
         if not options:
@@ -499,6 +500,9 @@ async def _build_duration_data(
                 "original_amount": str(pricing.original_amount),
                 "final_amount": str(default.pricing.final_amount),
                 "discount_percent": discount_percent,
+                "plan_discount_percent": pricing.plan_discount_percent,
+                "credit_days": pricing.credit_days,
+                "change_credit": str(pricing.change_credit),
                 "is_recommended": any(option.recommended for option in options),
                 "options": [
                     {
@@ -545,6 +549,7 @@ async def _build_purchase_plan_data(
     checkout: ExtraSettingsDto | None = None,
 ) -> dict:
     purchase_type = _get_plan_purchase_type(plan, current_subscription, renewable_plan_id)
+    pricing_service = await pricing_service.prepare(user, plan, purchase_type)
 
     return {
         "id": plan.id,

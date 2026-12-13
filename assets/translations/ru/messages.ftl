@@ -2136,3 +2136,29 @@ msg-expiry-options =
     Отправьте <code>squads UUID,UUID</code>, <code>external UUID</code>, <code>tag VPN</code> или <code>reset NO_RESET</code>. Знак «-» вместо группы или тега возвращает значение тарифа.
 
     Отписка учитывается только при включённой проверке обязательного канала и защите триала. Отзыв бесплатного триала окончательный. Оплаченные триалы защищены.
+
+msg-plan-sale = Скидка тарифа { $sale_percent }%
+msg-credit-days = Остаток прежней подписки добавит { $credit_days } дн.
+msg-change-credit = В зачёт прежней подписки учтено { $change_credit } { $currency }.
+msg-shop-pricing =
+    <b>Цены и скидки</b> · { $price_zone }
+    База { $price_anchor } · курсы { $price_rates }
+    Акции { $price_sales }
+    Лояльность { $price_tiers }
+    Зачёт { $price_credit } · допуслуги { $price_addons }
+
+    Отправьте одну строку. Числа в примерах замените своими. ID клиента — внутренний ID магазина. Команда quote показывает расчёт без оплаты. Остальные сразу сохраняют изменения.
+
+    <code>quote 42 5 30 NEW PLATEGA</code> — клиент, тариф, дни, NEW/RENEW/CHANGE, шлюз
+    <code>sale 5 20 2027-01-01 2027-02-01 1</code> — тариф, %, начало, конец, лимит. Прочерк снимает границу. Отключить — <code>sale 5 off</code>
+    <code>markup 42 10</code> — наценка клиента, 0 снимает
+    <code>exclude 42 1</code> — исключить из лояльности, 0 вернёт
+
+    Для конвертации, допуслуг, лояльности и зачёта задайте оба курса от базовой валюты. Примеры условные.
+    <code>rate USD 0.01 cent -</code>
+    <code>rate XTR 0.5 int -</code>
+    <code>base 5 30 300 USD=3.99</code> — тариф, дни, база и фиксированная цена
+    <code>loyalty 2027-01-01 12 1000=5 3000=10</code> — начало, месяцы и пороги. Для отключения — <code>loyalty off</code>
+    <code>credit on</code> — зачёт, варианты off и traffic
+    <code>addon extra traffic 20 100</code> — имя, traffic/devices, объём, цена
+    <code>gift extra CODE1234</code> — создать одноразовый промокод

@@ -2136,3 +2136,28 @@ msg-expiry-options =
     Send <code>squads UUID,UUID</code>, <code>external UUID</code>, <code>tag VPN</code> or <code>reset NO_RESET</code>. Use a dash instead of a squad or tag to inherit the plan value.
 
     Leaving applies only when channel membership and the trial guard are required. Revocation of free trials is permanent. Paid trials are protected.
+
+msg-plan-sale = Plan sale { $sale_percent }%
+msg-credit-days = Credit from your previous subscription adds { $credit_days } days.
+msg-change-credit = Credit applied from your previous subscription is { $change_credit } { $currency }.
+msg-shop-pricing =
+    <b>Prices and discounts</b> · { $price_zone }
+    Anchor { $price_anchor } · rates { $price_rates }
+    Sales { $price_sales }
+    Loyalty { $price_tiers }
+    Credit { $price_credit } · add-ons { $price_addons }
+
+    Send one line. Replace the sample values. Use the internal shop customer ID. Only quote is read-only.
+    <code>quote 42 5 30 NEW PLATEGA</code> — customer, plan, days, NEW/RENEW/CHANGE, gateway
+    <code>sale 5 20 2027-01-01 2027-02-01 1</code> — plan, percent, start, end, limit. Use a dash for no bound or <code>sale 5 off</code> to stop
+    <code>markup 42 10</code> — customer markup, 0 to clear
+    <code>exclude 42 1</code> — exclude from loyalty, 0 to restore
+
+    Set both rates per anchor unit for conversion, add-ons, loyalty and credit. Sample rates only.
+    <code>rate USD 0.01 cent -</code>
+    <code>rate XTR 0.5 int -</code>
+    <code>base 5 30 300 USD=3.99</code> — plan, days, base and pinned price
+    <code>loyalty 2027-01-01 12 1000=5 3000=10</code> — start, months, tiers or <code>loyalty off</code>
+    <code>credit on</code> — on, off or traffic
+    <code>addon extra traffic 20 100</code> — key, traffic/devices, quantity, price
+    <code>gift extra CODE1234</code> — create a single use code

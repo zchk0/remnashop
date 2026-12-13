@@ -138,6 +138,7 @@ async def _create_payment_and_get_data(
         transaction_plan.additional = True
         transaction_plan.renewal_id = dialog_manager.dialog_data.get("renewal_id")
         transaction_plan.panel_key = dialog_manager.dialog_data.get("panel_key")
+    pricing_service = await pricing_service.prepare(user, plan, purchase_type)
     pricing = pricing_service.calculate_for_duration(
         user, duration, payment_gateway.currency, apply_discount=not plan.is_trial
     )
@@ -411,9 +412,19 @@ async def on_duration_select(
         await notifier.notify_user(user, i18n_key="ntf-subscription.gateways-unavailable")
         return
     currency = settings.default_currency
+    pricing_service = await pricing_service.prepare(
+        user, plan, dialog_manager.dialog_data["purchase_type"]
+    )
     price = pricing_service.calculate_for_duration(
         user, duration, currency, apply_discount=not plan.is_trial
     )
+    shown_amount = dialog_manager.dialog_data.get("shown_prices", {}).get(
+        f"{plan.id}/{selected_duration}"
+    )
+    if shown_amount is not None and price.final_amount != Decimal(shown_amount):
+        await notifier.notify_user(user, i18n_key="ntf-subscription.checkout-price-changed")
+        await dialog_manager.switch_to(Subscription.MAIN)
+        return
     dialog_manager.dialog_data["is_free"] = price.is_free
 
     dialog_manager.dialog_data["checkout_currency"] = currency.value
@@ -427,7 +438,7 @@ async def on_duration_select(
         cache = _load_payment_data(dialog_manager)
         cache_key = _get_cache_key(selected_duration, selected_payment_method, purchase_type)
 
-        if cache_key in cache:
+        if cache_key in cache and not pricing_service.dynamic:
             logger.info(f"{user.log} Re-selected same duration and single gateway")
             _save_payment_data(dialog_manager, cache[cache_key])
             await dialog_manager.switch_to(state=Subscription.CONFIRM)

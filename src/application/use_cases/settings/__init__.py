@@ -24,6 +24,7 @@ from .commands.notifications import (
     UpdateReportSchedule,
     UpdateSystemNotificationRoute,
 )
+from .commands.pricing import ConfigurePricing
 from .commands.referral import (
     ToggleReferralSystem,
     UpdateReferralAccrualStrategy,
@@ -41,6 +42,7 @@ from .commands.requirements import (
 
 SETTINGS_USE_CASES: Final[tuple[type[Interactor], ...]] = (
     CreateDefaultSettings,
+    ConfigurePricing,
     ChangeAccessMode,
     ToggleConditionRequirement,
     ToggleNotification,

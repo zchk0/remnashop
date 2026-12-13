@@ -16,6 +16,12 @@ class PriceDetailsDto(TrackableMixin):
     discount_percent: int
     final_amount: Decimal
     plan_amount: Decimal | None = None
+    plan_discount_percent: int = 0
+    discount_source: str = "legacy"
+    change_credit: Decimal = Decimal(0)
+    credit_days: int = 0
+    credit_from: int | None = None
+    customer_markup: int = 0
     method_markup_percent: Decimal = Decimal(0)
 
     @property
@@ -60,6 +66,7 @@ class TransactionDto(BaseDto, TrackableMixin, TimestampMixin):
     fulfilled_at: datetime | None = None
     paid_at: datetime | None = None
     term_started_at: datetime | None = None
+    issued_subscription_id: int | None = None
     added_days: int | None = None
 
     pricing: "PriceDetailsDto"

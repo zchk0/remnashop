@@ -772,3 +772,5 @@ btn-expiry-block = Отзыв при блокировке бота · { $revoke_
     [1] Вкл
    *[0] Выкл
     }
+
+btn-shop-pricing = Цены и скидки

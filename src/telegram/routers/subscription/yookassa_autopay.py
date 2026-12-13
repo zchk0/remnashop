@@ -57,6 +57,7 @@ async def on_yookassa_autopay_consent(
     if plan.is_trial or duration is None or days <= 0:
         return
     snapshot = PlanSnapshotDto.from_plan(plan, days)
+    pricing = await pricing.prepare(user, plan, PurchaseType(manager.dialog_data["purchase_type"]))
     price = pricing.calculate_for_duration(user, duration, gateway.currency)
     settings = (await settings_dao.get_fresh()).extra
     final_price = pricing.apply_payment_markup(

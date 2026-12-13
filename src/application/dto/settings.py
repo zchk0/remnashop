@@ -24,6 +24,7 @@ from src.core.types import NotificationType
 
 from .base import BaseDto, TimestampMixin, TrackableMixin
 from .earning import EarningSettingsDto
+from .price_book import PriceBook
 
 
 def get_default_notifications() -> dict[str, bool]:
@@ -259,6 +260,7 @@ class ExtraSettingsDto(TrackableMixin):
     max_subscriptions: int = 1
     mini_app_reserve: bool = False
     recommended_payment: RecommendedPaymentDto | None = None
+    price_book: PriceBook = field(default_factory=PriceBook)
     payment_markups_enabled: bool = False
     payment_markups: dict[PaymentGatewayType, dict[str, Decimal]] = field(default_factory=dict)
 

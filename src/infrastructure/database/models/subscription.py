@@ -35,6 +35,8 @@ class Subscription(BaseSql, TimestampMixin):
     term_started_at: Mapped[datetime | None]
     panel_created_at: Mapped[datetime | None]
     grace_started_at: Mapped[datetime | None]
+    addon_devices: Mapped[int | None]
+    addon_traffic: Mapped[int | None]
     grace_until: Mapped[datetime | None]
     grace_ended_at: Mapped[datetime | None]
     expiry_disabled_at: Mapped[datetime | None]

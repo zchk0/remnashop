@@ -70,6 +70,8 @@ class SubscriptionDto(BaseDto, TrackableMixin, TimestampMixin):
     term_started_at: datetime | None = None
     panel_created_at: datetime | None = None
     grace_started_at: datetime | None = None
+    addon_devices: int | None = None
+    addon_traffic: int | None = None
     grace_until: datetime | None = None
     grace_ended_at: datetime | None = None
     expiry_disabled_at: datetime | None = None

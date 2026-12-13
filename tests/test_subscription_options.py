@@ -14,6 +14,7 @@ from src.application.dto import (
     PlanDurationDto,
     PlanPriceDto,
     PlanSnapshotDto,
+    PriceDetailsDto,
     SettingsDto,
     SubscriptionDto,
     TelegramUserDto,
@@ -319,7 +320,9 @@ async def test_buy_offer_and_off_sale_deeplink_only_for_owner():
 async def test_additional_purchase_keeps_existing_panel_profile():
     main = sub(1)
     snapshot = replace(main.plan_snapshot, additional=True, panel_key="reserved")
-    tx = SimpleNamespace(purchase_type=PurchaseType.NEW, plan_snapshot=snapshot)
+    tx = SimpleNamespace(
+        purchase_type=PurchaseType.NEW, plan_snapshot=snapshot, pricing=PriceDetailsDto.test()
+    )
     remote = SimpleNamespace(
         uuid=uuid4(),
         id=123,
