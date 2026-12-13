@@ -52,6 +52,8 @@ tests/*
 !tests/test_subscription_lifecycle.py
 !tests/test_shop_pricing.py
 !tests/test_referral_extensions.py
+!tests/test_delivery.py
+!tests/test_stream.py
 .DS_Store
 traefik
 logs/*

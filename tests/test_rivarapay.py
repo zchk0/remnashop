@@ -559,6 +559,8 @@ async def test_late_paid_event_after_local_timeout_fulfils_only_once(gateway):
 
     process = ProcessPayment.__new__(ProcessPayment)
     process.uow = AsyncMock()
+    process.outbox = AsyncMock()
+    process.subscription_dao = SimpleNamespace(get_current=AsyncMock(return_value=None))
     process.transaction_dao = SimpleNamespace(
         get_by_payment_id=AsyncMock(return_value=tx),
         transition_status=AsyncMock(side_effect=transition),
@@ -578,6 +580,7 @@ async def test_late_paid_event_after_local_timeout_fulfils_only_once(gateway):
     assert tx.paid_at == paid_at
     process.transaction_dao.update.assert_awaited_once()
     process._handle_success.assert_awaited_once()
+    process.outbox.stage.assert_awaited_once()
 
 
 @pytest.mark.parametrize(

@@ -7,28 +7,26 @@ from taskiq_redis import ListRedisScheduleSource, RedisAsyncResultBackend, Redis
 from src.core.config import AppConfig
 from src.core.exceptions import PaymentCheckUnavailableError
 from src.infrastructure.taskiq.middlewares import ErrorMiddleware
+from src.infrastructure.taskiq.stream import AckedStreamBroker
 
 PLATEGA_RETRY_SCHEDULE_PREFIX = "remnashop-platega-payment-retry"
 
 
 def create_broker(config: AppConfig) -> RedisStreamBroker:
     result_backend: AsyncResultBackend[Any] = RedisAsyncResultBackend(
-        redis_url=config.redis.dsn,
+        redis_url=config.redis.taskiq_dsn,
         keep_results=False,
         result_ex_time=3600,
     )
 
-    broker = RedisStreamBroker(
-        url=config.redis.dsn,
-        maxlen=1000,
-    ).with_result_backend(result_backend)
+    broker = AckedStreamBroker(url=config.redis.taskiq_dsn).with_result_backend(result_backend)
 
     return broker
 
 
 broker = create_broker(config=AppConfig.get())
 platega_payment_retry_source = ListRedisScheduleSource(
-    AppConfig.get().redis.dsn,
+    AppConfig.get().redis.taskiq_dsn,
     prefix=PLATEGA_RETRY_SCHEDULE_PREFIX,
     serializer=ORJSONSerializer(),
 )

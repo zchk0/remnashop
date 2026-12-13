@@ -61,7 +61,7 @@ class WorkerMetrics(TaskiqMiddleware):
             logger.warning(f"Taskiq metrics listener unavailable: {error}")
             return
         try:
-            async with Redis.from_url(config.redis.dsn, decode_responses=True) as redis:
+            async with Redis.from_url(config.redis.taskiq_dsn, decode_responses=True) as redis:
                 await self.poll(redis, broker.queue_name, broker.consumer_group_name, retry_prefix)
         finally:
             await asyncio.to_thread(server.shutdown)

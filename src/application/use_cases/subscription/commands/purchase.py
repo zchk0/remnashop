@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Optional
@@ -6,9 +7,11 @@ from loguru import logger
 
 from src.application.common import EventPublisher, Interactor, Remnawave
 from src.application.common.dao import SubscriptionDao, UserDao
+from src.application.common.delivery import Outbox
 from src.application.common.uow import UnitOfWork
 from src.application.dto import PlanSnapshotDto, SubscriptionDto, TransactionDto, UserDto
 from src.application.events import TrialActivatedEvent
+from src.application.services.notice import NoticePlan, plan_details
 from src.application.services.terms import leave_grace, renewal_term, term_end
 from src.core.enums import PurchaseType, SubscriptionStatus
 from src.core.exceptions import TrialNotAvailableError
@@ -42,12 +45,14 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
         subscription_dao: SubscriptionDao,
         remnawave: Remnawave,
         event_publisher: EventPublisher,
+        outbox: Outbox | None = None,
     ) -> None:
         self.uow = uow
         self.user_dao = user_dao
         self.subscription_dao = subscription_dao
         self.remnawave = remnawave
         self.event_publisher = event_publisher
+        self.outbox = outbox
 
     async def _execute(self, actor: UserDto, data: ActivateTrialSubscriptionDto) -> None:
         user = data.user
@@ -81,28 +86,23 @@ class ActivateTrialSubscription(Interactor[ActivateTrialSubscriptionDto, None]):
             plan_snapshot=plan,
         )
 
+        event = trial_event(user, plan)
         async with self.uow:
             await self.subscription_dao.create(
                 subscription=trial_subscription,
                 user_id=user.id,
             )
             await self.user_dao.set_trial_available(user.id, False)
+            if self.outbox:
+                await self.outbox.stage("trial", event.event_id, user.id, plan_details(plan))
             await self.uow.commit()
 
         logger.debug(f"{actor.log} Created new trial subscription for user '{user.id}'")
 
-        event = TrialActivatedEvent(
-            telegram_id=user.telegram_id,
-            username=user.username,
-            name=user.name,
-            email=user.email,
-            plan_name=(plan.name, {}),
-            plan_type=plan.type,
-            plan_traffic_limit=i18n_format_traffic_limit(plan.traffic_limit),
-            plan_device_limit=i18n_format_device_limit(plan.device_limit),
-            plan_duration=i18n_format_days(plan.duration),
-        )
-        await self.event_publisher.publish(event)
+        if self.outbox:
+            await self.outbox.wake()
+        else:
+            await self.event_publisher.publish(event)
         logger.info(
             f"{actor.log} Trial subscription completed successfully for user '{user.remna_name}'"
         )
@@ -113,6 +113,7 @@ class PurchaseSubscriptionDto:
     user: UserDto
     transaction: TransactionDto
     subscription: Optional[SubscriptionDto]
+    before_commit: Callable[[], Awaitable[None]] | None = None
 
 
 class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
@@ -184,7 +185,6 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 if consume:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
-                await self.uow.commit()
 
                 logger.debug(f"{actor.log} Created new subscription for user '{user.id}'")
 
@@ -229,7 +229,6 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 if consume:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
-                await self.uow.commit()
                 logger.debug(f"{actor.log} Renewed subscription for user '{user.id}'")
 
             # 3. CHANGE OR CONVERT FROM TRIAL
@@ -280,13 +279,16 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
                 if consume:
                     user.purchase_discount = 0
                     await self.user_dao.update(user)
-                await self.uow.commit()
                 logger.debug(f"{actor.log} Changed subscription for user '{user.id}'")
 
             else:
                 raise ValueError(
                     f"Unknown purchase type '{purchase_type}' for user '{user.remna_name}'"
                 )
+
+            if data.before_commit:
+                await data.before_commit()
+            await self.uow.commit()
 
         logger.info(f"{actor.log} Purchase subscription completed for user '{user.id}'")
 
@@ -341,3 +343,18 @@ class PurchaseSubscription(Interactor[PurchaseSubscriptionDto, None]):
             url=remna_user.subscription_url,
             plan_snapshot=plan,
         )
+
+
+def trial_event(user: UserDto, plan: PlanSnapshotDto | NoticePlan) -> TrialActivatedEvent:
+    return TrialActivatedEvent(
+        user_id=user.id,
+        telegram_id=user.telegram_id,
+        username=user.username,
+        name=user.name,
+        email=user.email,
+        plan_name=(plan.name, {}),
+        plan_type=plan.type,
+        plan_traffic_limit=i18n_format_traffic_limit(plan.traffic_limit),
+        plan_device_limit=i18n_format_device_limit(plan.device_limit),
+        plan_duration=i18n_format_days(plan.duration),
+    )

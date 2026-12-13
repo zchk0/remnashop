@@ -138,6 +138,7 @@ class GiveReferrerReward(Interactor[GiveReferrerRewardDto, None]):
 class AssignReferralRewardsDto:
     user: UserDto
     transaction: TransactionDto
+    retry_errors: bool = False
 
 
 class AssignReferralRewards(Interactor[AssignReferralRewardsDto, None]):
@@ -275,6 +276,8 @@ class AssignReferralRewards(Interactor[AssignReferralRewardsDto, None]):
                     f"'{referrer.remna_name}' (level '{level.name}')"
                 )
             except Exception:
+                if data.retry_errors:
+                    raise
                 logger.exception(
                     f"Failed to assign referral reward for level '{level.name}' "
                     f"to referrer '{referrer.remna_name}' — skipping this level"

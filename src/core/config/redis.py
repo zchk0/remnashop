@@ -11,6 +11,12 @@ class RedisConfig(BaseConfig, env_prefix="REDIS_"):
     name: str = "0"
     password: Optional[SecretStr] = None
 
+    queue_dsn: Optional[SecretStr] = None
+
+    @property
+    def taskiq_dsn(self) -> str:
+        return self.queue_dsn.get_secret_value() if self.queue_dsn else self.dsn
+
     @property
     def dsn(self) -> str:
         return RedisDsn.build(

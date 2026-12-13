@@ -1,0 +1,23 @@
+# Optional staging overlay. Set REDIS_QUEUE_DSN before cutover.
+services:
+  remnashop-queue:
+    image: valkey/valkey:9-alpine
+    restart: unless-stopped
+    networks:
+      - remnawave-network
+    env_file: .env
+    command:
+      - sh
+      - -ec
+      - |
+        exec valkey-server --appendonly yes --appendfsync everysec --maxmemory-policy noeviction --requirepass "$${QUEUE_PASSWORD:?Set QUEUE_PASSWORD}"
+    volumes:
+      - remnashop-queue-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'VALKEYCLI_AUTH="$${QUEUE_PASSWORD}" valkey-cli ping | grep PONG']
+      interval: 3s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  remnashop-queue-data:

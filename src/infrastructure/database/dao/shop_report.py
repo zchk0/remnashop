@@ -17,6 +17,7 @@ from src.core.enums import (
 )
 from src.core.utils.panel_identity import PanelUserRef, subscription_ref
 from src.infrastructure.database.models import (
+    OutboxEntry,
     PromocodeActivation,
     Referral,
     Subscription,
@@ -195,6 +196,21 @@ async def service_problems(session: AsyncSession, now: datetime) -> dict[str, in
             ).where(PromocodeActivation.event_status.in_([pending, failed]))
         )
     ).one()
+    delayed, blocked = (
+        await session.execute(
+            select(
+                func.count().filter(
+                    and_(
+                        OutboxEntry.status.in_(("pending", "running")),
+                        OutboxEntry.due_at <= now - timedelta(minutes=5),
+                    )
+                ),
+                func.count().filter(OutboxEntry.status.in_(("failed", "review"))),
+            ).where(OutboxEntry.status.in_(("pending", "running", "failed", "review")))
+        )
+    ).one()
+    waiting += delayed
+    exhausted += blocked
     if waiting:
         problems["outbox"] = waiting
     if exhausted:

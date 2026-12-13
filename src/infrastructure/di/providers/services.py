@@ -21,6 +21,7 @@ from src.application.common import (
     XuiDbReader,
 )
 from src.application.common.backup import BackupStorage
+from src.application.common.delivery import Outbox
 from src.application.services import (
     PricingService,
     RemnaWebhookService,
@@ -35,6 +36,7 @@ from src.application.use_cases.backup.commands.files import BackupFiles
 from src.core.config import AppConfig
 from src.core.config.tobevpn import FcmServiceAccount
 from src.infrastructure.backup_s3 import S3BackupStorage
+from src.infrastructure.database.dao.outbox import PostgresOutbox
 from src.infrastructure.database.dao.pricing import ShopPricing
 from src.infrastructure.remnawave_v3.compat import PanelClient
 from src.infrastructure.services import (
@@ -57,6 +59,7 @@ from src.infrastructure.services import (
     WebhookService,
     XuiDbReaderImpl,
 )
+from src.infrastructure.services.delivery import DeliveryWorker
 from src.infrastructure.services.fcm import FcmClient
 from src.infrastructure.services.platega_autopay import PlategaAutopayService
 from src.infrastructure.services.referral_days import ReferralDays
@@ -79,6 +82,10 @@ class ServicesProvider(Provider):
     broadcast_sender = provide(BroadcastSender, scope=Scope.REQUEST)
     http_client = provide(source=AiohttpClient, provides=HttpClient)
     redirect = provide(source=RedirectImpl, provides=Redirect)
+    outbox = provide(
+        PostgresOutbox, provides=AnyOf[PostgresOutbox, Outbox, Outbox | None], scope=Scope.REQUEST
+    )
+    delivery_worker = provide(DeliveryWorker, scope=Scope.REQUEST)
     referral_days = provide(ReferralDays, scope=Scope.REQUEST)
     referral_links = provide(ReferralLinks, scope=Scope.REQUEST)
     shop_pricing = provide(ShopPricing, scope=Scope.REQUEST)

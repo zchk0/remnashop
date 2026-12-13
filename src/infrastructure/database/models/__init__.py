@@ -6,6 +6,7 @@ from .device import LinkedDevice
 from .device_session import DeviceSession
 from .earning import ChannelClaim, ChannelTask
 from .oauth_provider import UserOAuthProvider
+from .outbox import EventLog, OutboxEntry
 from .payment_gateway import PaymentGateway
 from .plan import Plan, PlanDuration, PlanPrice
 from .promocode import Promocode, PromocodeActivation, YearlyRewardGrant
@@ -25,6 +26,8 @@ from .user import User
 from .yookassa_mandate import YooKassaMandate
 
 __all__ = [
+    "EventLog",
+    "OutboxEntry",
     "RecurringPayment",
     "RecurringPaymentEvent",
     "YooKassaMandate",

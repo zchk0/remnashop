@@ -2,6 +2,7 @@ import secrets
 import uuid
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from functools import partial
 from uuid import UUID
 
 from httpx import HTTPError
@@ -22,6 +23,7 @@ from src.application.common.dao import (
     TransactionDao,
     UserDao,
 )
+from src.application.common.delivery import Outbox
 from src.application.common.policy import Permission
 from src.application.common.uow import UnitOfWork
 from src.application.dto import (
@@ -52,6 +54,7 @@ from src.application.dto.payment_gateway import (
     YooMoneyGatewaySettingsDto,
 )
 from src.application.events import UserPurchaseEvent
+from src.application.services.notice import NoticePlan, plan_details
 from src.application.services.pricing import PricingService
 from src.application.use_cases.gateways.queries.providers import GetPaymentGatewayInstance
 from src.application.use_cases.referral.commands.rewards import (
@@ -516,7 +519,9 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
         purchase_subscription: PurchaseSubscription,
         autopay: PlategaAutopayService,
         get_payment_gateway_instance: GetPaymentGatewayInstance,
+        outbox: Outbox | None = None,
     ) -> None:
+        self.outbox = outbox
         self.uow = uow
         self.user_dao = user_dao
         self.transaction_dao = transaction_dao
@@ -714,6 +719,14 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                     or callback_ref
                 ):
                     await self.transaction_dao.update(transaction)
+                if self.outbox and not transaction.is_test:
+                    target = transaction.plan_snapshot.renewal_id
+                    if not target:
+                        current_sub = await self.subscription_dao.get_current(transaction.user_id)
+                        target = current_sub.id if current_sub else None
+                    await self.outbox.stage(
+                        "issue", payment_id, transaction.user_id, {"subscription_id": target}
+                    )
                 await self.uow.commit()
 
             elif new_status == TransactionStatus.REFUNDED:
@@ -851,6 +864,26 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
             )
         return status == "CONFIRMED"
 
+    async def recover_issue(self, payment_id: UUID) -> None:
+        if not self.outbox:
+            raise RuntimeError("Missing outbox")
+        order = await self.transaction_dao.get_by_payment_id(payment_id)
+        if (
+            order
+            and order.status == TransactionStatus.COMPLETED
+            and not order.fulfilled_at
+            and not order.is_test
+        ):
+            user = await self.user_dao.get_by_id(order.user_id)
+            if user:
+                await self._handle_success(user, order)
+                return
+        # The claim itself checks for refunds, deletion and previous fulfillment.
+        job = await self.outbox.claim("issue", payment_id)
+        if job:
+            await self.outbox.finish(job, "review", "missing_user")
+        await self.uow.commit()
+
     async def _handle_success(self, user: UserDto, transaction: TransactionDto) -> None:
         if transaction.is_test:
             await self.notifier.notify_user(user, i18n_key="ntf-gateway.test-payment-confirmed")
@@ -864,41 +897,18 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
         )
         old_plan = subscription.plan_snapshot if subscription else None
 
-        event = UserPurchaseEvent(
-            user_id=user.id,
-            telegram_id=user.telegram_id,
-            name=user.name,
-            email=user.email,
-            username=user.username,
-            #
-            purchase_type=transaction.purchase_type,
-            is_trial_plan=transaction.plan_snapshot.is_trial,
-            payment_id=transaction.payment_id,
-            gateway_type=transaction.gateway_type,
-            final_amount=transaction.pricing.final_amount,
-            discount_percent=transaction.pricing.discount_percent,
-            original_amount=transaction.pricing.original_amount,
-            currency=transaction.currency.symbol,
-            #
-            plan_name=(transaction.plan_snapshot.name, {}),
-            plan_type=transaction.plan_snapshot.type,
-            plan_traffic_limit=i18n_format_traffic_limit(transaction.plan_snapshot.traffic_limit),
-            plan_device_limit=i18n_format_device_limit(transaction.plan_snapshot.device_limit),
-            plan_duration=i18n_format_days(transaction.plan_snapshot.duration),
-            #
-            previous_plan_name=(old_plan.name, {}) if old_plan else "N/A",
-            previous_plan_type={
-                "key": "plan-type",
-                "plan_type": old_plan.type if old_plan else "N/A",
-            },
-            previous_plan_traffic_limit=i18n_format_traffic_limit(old_plan.traffic_limit)
-            if old_plan
-            else "N/A",
-            previous_plan_device_limit=i18n_format_device_limit(old_plan.device_limit)
-            if old_plan
-            else "N/A",
-            previous_plan_duration=i18n_format_days(old_plan.duration) if old_plan else "N/A",
-        )
+        job = None
+        record_issue = None
+        if self.outbox:
+            job = await self.outbox.claim("issue", transaction.payment_id)
+            if job and job.payload.get("subscription_id") != getattr(subscription, "id", None):
+                await self.outbox.finish(job, "review", "subscription_replaced")
+                job = None
+            await self.uow.commit()
+            if job is None:
+                return
+
+            record_issue = partial(self.outbox.issued, job, transaction, plan_details(old_plan))
 
         try:
             if not transaction.plan_snapshot.additional and transaction.purchase_type in {
@@ -907,7 +917,7 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
             }:
                 await self.autopay.cancel_for_user(user.id)
             await self.purchase_subscription.system(
-                PurchaseSubscriptionDto(user, transaction, subscription)
+                PurchaseSubscriptionDto(user, transaction, subscription, before_commit=record_issue)
             )
         except Exception as e:
             logger.exception(
@@ -915,9 +925,12 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 f"transaction '{transaction.payment_id}'"
             )
             async with self.uow:  # fresh UoW, no nesting
-                await self.transaction_dao.update_status(
-                    transaction.payment_id, TransactionStatus.FAILED
-                )
+                if self.outbox and job:
+                    await self.outbox.finish(job, "review", type(e).__name__)
+                else:
+                    await self.transaction_dao.update_status(
+                        transaction.payment_id, TransactionStatus.FAILED
+                    )
                 await self.uow.commit()
             await self.notifier.notify_system(
                 MessagePayloadDto(
@@ -942,6 +955,16 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 await self.redirect.to_failed_payment(user.telegram_id)
             raise PurchaseError(e)
 
+        if self.outbox:
+            await self.outbox.wake()
+            await self._redirect_success(user, transaction)
+            return
+        await self._publish_inline(user, transaction, purchase_event(user, transaction, old_plan))
+
+    async def _publish_inline(
+        self, user: UserDto, transaction: TransactionDto, event: UserPurchaseEvent
+    ) -> None:
+        """For standalone callers without a persistent queue."""
         if transaction.gateway_type == PaymentGatewayType.YOOKASSA or transaction.term_started_at:
             await self._record_fulfillment(transaction)
 
@@ -999,3 +1022,43 @@ class ProcessPayment(Interactor[ProcessPaymentDto, bool]):
                 fulfilled.fulfilled_at = datetime_now()
                 await self.transaction_dao.update(fulfilled)
             await self.uow.commit()
+
+
+def purchase_event(
+    user: UserDto, transaction: TransactionDto, old_plan: PlanSnapshotDto | NoticePlan | None
+) -> UserPurchaseEvent:
+    return UserPurchaseEvent(
+        user_id=user.id,
+        telegram_id=user.telegram_id,
+        name=user.name,
+        email=user.email,
+        username=user.username,
+        #
+        purchase_type=transaction.purchase_type,
+        is_trial_plan=transaction.plan_snapshot.is_trial,
+        payment_id=transaction.payment_id,
+        gateway_type=transaction.gateway_type,
+        final_amount=transaction.pricing.final_amount,
+        discount_percent=transaction.pricing.discount_percent,
+        original_amount=transaction.pricing.original_amount,
+        currency=transaction.currency.symbol,
+        #
+        plan_name=(transaction.plan_snapshot.name, {}),
+        plan_type=transaction.plan_snapshot.type,
+        plan_traffic_limit=i18n_format_traffic_limit(transaction.plan_snapshot.traffic_limit),
+        plan_device_limit=i18n_format_device_limit(transaction.plan_snapshot.device_limit),
+        plan_duration=i18n_format_days(transaction.plan_snapshot.duration),
+        #
+        previous_plan_name=(old_plan.name, {}) if old_plan else "N/A",
+        previous_plan_type={
+            "key": "plan-type",
+            "plan_type": old_plan.type if old_plan else "N/A",
+        },
+        previous_plan_traffic_limit=i18n_format_traffic_limit(old_plan.traffic_limit)
+        if old_plan
+        else "N/A",
+        previous_plan_device_limit=i18n_format_device_limit(old_plan.device_limit)
+        if old_plan
+        else "N/A",
+        previous_plan_duration=i18n_format_days(old_plan.duration) if old_plan else "N/A",
+    )

@@ -104,7 +104,7 @@ services:
     <<: [*build, *common, *logging, *env]
 
     command: taskiq worker src.infrastructure.taskiq.worker:worker
-      --workers 1 --ack-type when_received --tasks-pattern src/infrastructure/taskiq/tasks/*.py -fsd
+      --workers 1 --ack-type when_saved --tasks-pattern src/infrastructure/taskiq/tasks/*.py -fsd
 
     depends_on:
         remnashop-redis:
