@@ -102,6 +102,18 @@ async def test_reads_numeric_id_without_user_uuid_and_preserves_auth(panel: _Pan
     assert "proxy=test-cookie" in request.headers["Cookie"]
 
 
+async def test_empty_hosts_list(panel: _Panel) -> None:
+    panel.reply([])
+    assert await panel.client.get_all_hosts() == []
+
+
+@pytest.mark.parametrize("payload", [{}, [{"remark": "incomplete-host"}]])
+async def test_invalid_hosts_response_is_rejected(panel: _Panel, payload: Any) -> None:
+    panel.reply(payload)
+    with pytest.raises(PanelV3ResponseError, match="Invalid response for GET hosts"):
+        await panel.client.get_all_hosts()
+
+
 async def test_create_sends_no_user_uuid_and_no_unset_fields(panel: _Panel) -> None:
     panel.reply(_user(), status=201)
     user = await panel.client.create_user(

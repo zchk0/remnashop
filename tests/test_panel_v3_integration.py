@@ -178,6 +178,30 @@ def test_default_config_keeps_v2_and_provider_selects_explicit_version():
         assert type(result) is cls
 
 
+async def test_dashboard_hosts_accept_v3_fields_without_legacy_tag_or_xhttp(panel):
+    inbound_uuid = uuid4()
+    host = {
+        "remark": "First",
+        "address": "host.example.org",
+        "port": 8443,
+        "isDisabled": False,
+        "inbound": {"configProfileInboundUuid": str(inbound_uuid)},
+        "tags": ["PUBLIC"],
+        "xhttpExtraParams": None,
+    }
+    _reply(panel, [host, host | {"remark": "Second", "isDisabled": True, "inbound": {}}])
+
+    first, second = await panel.client.hosts.get_all_hosts()
+
+    assert [(r.method, r.url.path) for r in panel.requests] == [("GET", "/api/hosts")]
+    assert (first.remark, first.address, first.port) == ("First", "host.example.org", 8443)
+    assert first.is_disabled is False
+    assert first.inbound_uuid == inbound_uuid
+    assert second.remark == "Second"
+    assert second.is_disabled is True
+    assert second.inbound_uuid is None
+
+
 @pytest.mark.parametrize("version", [2, 3])
 async def test_user_pages_can_be_filtered_by_telegram_link_in_panel(panel, version):
     user = _user(

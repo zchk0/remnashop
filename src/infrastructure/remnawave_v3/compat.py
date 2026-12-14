@@ -122,10 +122,11 @@ class PanelClient:
         self.api_version = api_version
         self.v3 = v3
         self.users = PanelUsers(sdk, v3, api_version)
+        # The SDK requires legacy tag and xHttpExtraParams fields missing from v3 hosts.
+        self.hosts = sdk.hosts if api_version == 2 else v3
         # These entities retain UUIDs in v3 and use the same resource routes.
         self.system = sdk.system
         self.nodes = sdk.nodes
-        self.hosts = sdk.hosts
         self.inbounds = sdk.inbounds
         self.internal_squads = sdk.internal_squads
         self.external_squads = sdk.external_squads

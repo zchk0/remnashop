@@ -1,10 +1,18 @@
-"""Models for the user/HWID subset of @remnawave/backend-contract 3.4.5."""
+"""Models for the subset of the Remnawave 3.x API used by the bot."""
 
 from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import (
+    AliasPath,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 UserId = Annotated[int, Field(strict=True, gt=0)]
@@ -190,6 +198,16 @@ class HwidDevices(ResponseModel):
 
 class Metadata(ResponseModel):
     version: str
+
+
+class Host(ResponseModel):
+    remark: str
+    address: str
+    port: int
+    is_disabled: bool = False
+    inbound_uuid: UUID | None = Field(
+        default=None, validation_alias=AliasPath("inbound", "configProfileInboundUuid")
+    )
 
 
 class SubscriptionInfoUser(ResponseModel):

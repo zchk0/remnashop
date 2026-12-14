@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 import httpx
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, RootModel, TypeAdapter, ValidationError
 from remnapy.exceptions import NotFoundError
 from remnapy.exceptions.handler import handle_api_error
 
@@ -15,6 +15,7 @@ from src.infrastructure.remnawave_client import TELEGRAM_LINKED_USERS_FILTER
 
 from .models import (
     CreateUser,
+    Host,
     HwidDevices,
     Metadata,
     SubscriptionInfo,
@@ -70,8 +71,8 @@ class RemnawaveV3Client:
             raise PanelV3ResponseError(f"Unexpected HTTP status for {method} {path}")
         try:
             payload = response.json()
-            if not isinstance(payload, dict) or not isinstance(payload.get("response"), dict):
-                raise ValueError("Missing response object")
+            if not isinstance(payload, dict) or "response" not in payload:
+                raise ValueError("Missing response field")
             return model.model_validate(payload["response"])
         except (ValueError, ValidationError):
             # Never include the raw payload: user responses also contain VPN credentials.
@@ -133,6 +134,10 @@ class RemnawaveV3Client:
 
     async def get_subscription_info(self, short_uuid: str) -> SubscriptionInfo:
         return await self._read(SubscriptionInfo, "GET", f"sub/{quote(short_uuid, safe='')}/info")
+
+    async def get_all_hosts(self) -> list[Host]:
+        hosts = await self._read(RootModel[list[Host]], "GET", "hosts")
+        return hosts.root
 
     async def delete_user(self, user_id: int) -> bool:
         try:
