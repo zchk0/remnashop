@@ -20,6 +20,13 @@ async def _setup(
     await translation_repository.seed_missing(Locale.EN, "command", "start", "Open the main menu")
     await translation_repository.seed_missing(Locale.EN, "command", "paysupport", "Refunds")
     await translation_repository.seed_missing(Locale.EN, "command", "terms", "Terms")
+    for command, label in {
+        "tasks": "Open tasks",
+        "language": "Change language",
+        "rules": "Terms of Service",
+        "help": "Help",
+    }.items():
+        await translation_repository.seed_missing(Locale.EN, "command", command, label)
     await settings_repository.update_bot_settings(
         UpdateBotSettingsDto(token="123:abcdef", secret_token="webhook-secret")
     )

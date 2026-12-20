@@ -302,7 +302,7 @@ async def test_summary_does_not_float_after_rate_change(
     assert summary.revenue == Decimal("10")
 
 
-async def test_fulfill_transaction_marks_a_failed_order_paid_and_dispatches_it(
+async def test_fulfill_transaction_approves_a_failed_order_and_dispatches_it(
     transaction_repository: TransactionRepository,
     idempotency_repository: PurchaseIdempotencyRepository,
     user_repository: UserRepository,
@@ -332,10 +332,14 @@ async def test_fulfill_transaction_marks_a_failed_order_paid_and_dispatches_it(
     )
 
     result = await use_case(
-        admin_actor, FulfillTransactionDto(transaction_id=failed.id, client_ip="10.0.0.1")
+        admin_actor,
+        FulfillTransactionDto(
+            transaction_id=failed.id, client_ip="10.0.0.1", reason="Support case"
+        ),
     )
 
-    assert result.order.status is TransactionStatus.PAID
+    assert result.order.status is TransactionStatus.FAILED
+    assert result.order.paid_at is None
     (event,) = events.events
     assert isinstance(event, TransactionFulfilledManuallyEvent)
     assert event.ip_address == "10.0.0.1"
@@ -345,7 +349,10 @@ async def test_fulfill_transaction_marks_a_failed_order_paid_and_dispatches_it(
 
     with pytest.raises(ConflictError):
         await use_case(
-            admin_actor, FulfillTransactionDto(transaction_id=pending.id, client_ip="10.0.0.1")
+            admin_actor,
+            FulfillTransactionDto(
+                transaction_id=pending.id, client_ip="10.0.0.1", reason="Support case"
+            ),
         )
     assert len(dispatch.messages) == 1
 
@@ -375,7 +382,10 @@ async def test_fulfill_transaction_releases_a_held_order(
         uow,
         dispatch,
         make_recurring_lifecycle(transaction_repository.session),
-    )(admin_actor, FulfillTransactionDto(transaction_id=held.id, client_ip="10.0.0.1"))
+    )(
+        admin_actor,
+        FulfillTransactionDto(transaction_id=held.id, client_ip="10.0.0.1", reason="Support case"),
+    )
 
     assert result.order.fulfillment_hold is None
     (message,) = dispatch.messages
@@ -416,7 +426,10 @@ async def test_fulfilling_an_order_held_for_a_spent_discount_spends_one_back_sin
         uow,
         RecordingDispatch(),
         make_recurring_lifecycle(transaction_repository.session),
-    )(admin_actor, FulfillTransactionDto(transaction_id=held.id, client_ip="10.0.0.1"))
+    )(
+        admin_actor,
+        FulfillTransactionDto(transaction_id=held.id, client_ip="10.0.0.1", reason="Support case"),
+    )
 
     user = await user_repository.find_by_id(user_id)
     assert user is not None and user.purchase_discount == 0
@@ -473,7 +486,8 @@ async def test_fulfill_response_hides_a_staff_owner_from_an_admin(
     )
 
     result = await use_case(
-        admin_actor, FulfillTransactionDto(transaction_id=order.id, client_ip="10.0.0.1")
+        admin_actor,
+        FulfillTransactionDto(transaction_id=order.id, client_ip="10.0.0.1", reason="Support case"),
     )
 
     assert result.user is None

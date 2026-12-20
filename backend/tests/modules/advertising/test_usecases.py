@@ -59,12 +59,13 @@ from app.modules.pricing.repository import PricingRepository
 from app.modules.promocodes.dto import ActivatePromocodeByLinkDto, CreatePromocodeDto
 from app.modules.promocodes.repository import PromocodeRepository
 from app.modules.settings.repository import SettingsRepository
+from app.modules.subscriptions.repository import SubscriptionRepository
 from app.modules.transactions.dto import CreateTransactionDto
 from app.modules.transactions.repository import TransactionRepository
 from app.modules.users.dto import CreateUserDto, UserDto
 from app.modules.users.repository import UserRepository
 from tests.fakes.events import RecordingEventPublisher
-from tests.modules.subscriptions.factories import make_plan_snapshot
+from tests.modules.subscriptions.factories import create_subscription, make_plan_snapshot
 
 # id 0: no users row, so the ad link records no author (created_by is a real FK)
 OWNER = UserDto(id=0, login="owner", name="owner", role=Role.OWNER, language=Locale.EN)
@@ -396,7 +397,16 @@ async def test_get_ad_link_stats_counts_free_and_paid_trials(
         uow,
         RecordingEventPublisher(),
     )(OWNER, CreateAdLinkDto(name="Trial Campaign", code="stats-trial", cost=Decimal("0")))
-    free_trialist = await user_repository.create(CreateUserDto(name="Free", telegram_id=940_102))
+
+    free_trial = await create_subscription(
+        SubscriptionRepository(ad_link_repository.session),
+        user_repository,
+        telegram_id=940_102,
+        remnawave_user_id=940_102,
+        is_trial=True,
+    )
+    free_trialist = await user_repository.find_by_id(free_trial.user_id)
+    assert free_trialist is not None
     buyer = await user_repository.create(CreateUserDto(name="Buyer", telegram_id=940_103))
     visitor = await user_repository.create(CreateUserDto(name="Visitor", telegram_id=940_104))
     for user in (free_trialist, buyer, visitor):
@@ -406,6 +416,7 @@ async def test_get_ad_link_stats_counts_free_and_paid_trials(
     async with uow:
         await user_repository.spend_trial(free_trialist.id)
         await user_repository.spend_trial(buyer.id)
+        await user_repository.spend_trial(visitor.id)
         for key, is_trial in (("stats-trial-1", True), ("stats-trial-2", False)):
             order = await transaction_repository.create(
                 _paid_order_dto(
@@ -429,6 +440,19 @@ async def test_get_ad_link_stats_counts_free_and_paid_trials(
     assert stats.paid_count == 1
     assert stats.conversion_rate == Decimal(1) / 3
     assert stats.revenue == Decimal("1000")
+
+    async with uow:
+        deleted = await user_repository.anonymize(buyer.id)
+        assert deleted is not None and deleted.deleted_at is not None
+    updated = await GetAdLinkStatsUseCase(
+        ad_link_repository,
+        transaction_repository,
+        pricing_repository,
+        uow,
+        SettingsRepository(pricing_repository.session),
+        user_repository,
+    )(OWNER, GetAdLinkStatsDto(ad_link_id=ad_link.id))
+    assert updated == stats
 
 
 async def test_get_ad_link_stats_converts_revenue_with_a_non_unit_rate(
