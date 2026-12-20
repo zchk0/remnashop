@@ -96,6 +96,12 @@ def verify(folder):
             or sha(path) != digest
         ):
             raise ValueError(f"Bundle mismatch: {name}")
+    if manifest["kind"] == "frozen":
+        with tarfile.open(folder / "source.tar.gz", "r:gz") as source:
+            entry = source.getmember("remnashop/.env")
+            if not entry.isfile():
+                raise ValueError("Missing legacy .env")
+            validate_legacy_key(source.extractfile(entry).read())
     with tarfile.open(folder / "images.tar", "r:") as archive:
         rows = json.load(archive.extractfile("manifest.json"))
         tags = {tag for row in rows for tag in row["RepoTags"] or []}
@@ -209,6 +215,19 @@ def cold():
     return inventory
 
 
+def validate_legacy_key(content):
+    """Check that the archived .env can supply the key without exported shell variables."""
+    entries = re.findall(
+        rb"(?m)^[ \t]*(?:export[ \t]+)?APP_CRYPT_KEY[ \t]*=([^\r\n]*)", content
+    )
+    if len(entries) != 1 or not re.fullmatch(
+        rb"""[ \t]*(['"]?)[A-Za-z0-9+/]{43}=\1[ \t]*(?:#.*)?""", entries[0]
+    ):
+        raise ValueError(
+            "Expected one literal standard Base64 APP_CRYPT_KEY in legacy .env"
+        )
+
+
 def source_archive(folder):
     root = Path.cwd()
     if not (root / ".env").is_file() or not (root / "assets").is_dir():
@@ -237,6 +256,7 @@ def source_archive(folder):
 
 
 def capture(folder, variant):
+    validate_legacy_key(Path(".env").read_bytes())
     inventory = cold()
     db = inventory[DB][0]
     old = {name: info[1] for name, info in inventory.items()}

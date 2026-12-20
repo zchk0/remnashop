@@ -35,6 +35,17 @@ class RecoveryTests(unittest.TestCase):
         ):
             return kit.cold()
 
+    def test_legacy_key(self):
+        import base64
+
+        key = base64.b64encode(bytes([255]) * 32)
+        line = b"APP_CRYPT_KEY=" + key
+        for valid in (line, b"export APP_CRYPT_KEY = '" + key + b"' # backup\r\n"):
+            kit.validate_legacy_key(valid)
+        for invalid in (b"", line.replace(b"/", b"_"), line[:-1], line + b"\n" + line):
+            with self.assertRaisesRegex(ValueError, "standard Base64"):
+                kit.validate_legacy_key(invalid)
+
     def test_inventory(self):
         self.assertEqual(len(self.cold()), 5)
         for service in (*legacy.APPS, kit.CACHE):
