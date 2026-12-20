@@ -20,6 +20,7 @@ from check_rollback import require_unchanged, state
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "deploy"))
 import check_legacy  # noqa: E402
+from prepare_env import validate_legacy_key  # noqa: E402
 
 DB = "remnashop-db"
 CACHE = "remnashop-redis"
@@ -213,19 +214,6 @@ def cold():
     ):
         raise RuntimeError("Other database clients still connected")
     return inventory
-
-
-def validate_legacy_key(content):
-    """Check that the archived .env can supply the key without exported shell variables."""
-    entries = re.findall(
-        rb"(?m)^[ \t]*(?:export[ \t]+)?APP_CRYPT_KEY[ \t]*=([^\r\n]*)", content
-    )
-    if len(entries) != 1 or not re.fullmatch(
-        rb"""[ \t]*(['"]?)[A-Za-z0-9+/]{43}=\1[ \t]*(?:#.*)?""", entries[0]
-    ):
-        raise ValueError(
-            "Expected one literal standard Base64 APP_CRYPT_KEY in legacy .env"
-        )
 
 
 def source_archive(folder):
