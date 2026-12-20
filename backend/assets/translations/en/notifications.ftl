@@ -191,7 +191,7 @@ ntf-customer-subscription-expiring = { $is_trial ->
     }
     .emoji = ⚠️
 ntf-customer-subscription-expired = { $is_trial ->
-        [yes] Your trial has ended. Get a subscription to keep using the VPN.
+        [yes] Your free trial has ended. Get a subscription to keep using the VPN.
        *[no] Your subscription has expired. Renew it to keep using the VPN.
     }
     .title = { $is_trial ->
@@ -210,12 +210,12 @@ ntf-customer-subscription-grace-started = Your subscription has expired. { $grac
     .title = Subscription expired
     .emoji = ⏳
 ntf-customer-subscription-expiry-disable-warning = { $is_trial ->
-        [yes] Your trial has ended, and on { $disable_date } access will be switched off completely. Get a subscription to keep using the VPN.
-       *[no] Your subscription has expired, and on { $disable_date } access will be switched off completely. Renew to keep using the VPN.
+        [yes] Your trial has ended. Your profile will be disabled on { $disable_date } unless you subscribe.
+       *[no] Your subscription has expired. Your profile will be disabled on { $disable_date } unless you renew.
     }
     .title = Access will be switched off soon
     .emoji = ⚠️
-ntf-customer-subscription-traffic-limited = You've used up your traffic. { $is_trial ->
+ntf-customer-subscription-traffic-limited = You've reached your traffic limit. { $is_trial ->
         [yes] { $reset_at ->
             [none] Get a subscription to keep using the service.
            *[other] It comes back on { $reset_at }. You can also get a subscription to use the service without limits.

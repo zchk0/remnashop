@@ -3,7 +3,7 @@ from aiogram_dialog import Dialog, Window
 from aiogram_dialog.widgets.media import DynamicMedia
 from aiogram_dialog.widgets.text import Format
 
-from app.telegram.dialogs.keyboard import ConfigKeyboard
+from app.telegram.fork_ui import MenuKeyboard as ConfigKeyboard
 from app.telegram.routers.menu.catalog import register_menu_catalog
 from app.telegram.routers.menu.getters import menu_getter
 from app.telegram.states import MainMenu

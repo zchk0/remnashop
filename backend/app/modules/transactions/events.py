@@ -44,6 +44,7 @@ class TransactionFulfilledManuallyEvent(ActorTargetEvent):
     category: ClassVar[EventCategory] = EventCategory.PAYMENT
     order_id: int
     previous_status: TransactionStatus
+    reason: str = ""
 
 
 @dataclass(frozen=True, kw_only=True)

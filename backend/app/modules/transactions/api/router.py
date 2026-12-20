@@ -4,11 +4,17 @@ from fastapi import APIRouter, Request, Response, status
 
 from app.api.errors import ApiError, error_responses
 from app.core.constants import MAX_WEBHOOK_BODY_BYTES, PAYMENTS_WEBHOOK_PATH
+from app.core.db.uow import UnitOfWork
 from app.core.enums import PaymentGatewayType
 from app.core.error_codes import ErrorCode
 from app.core.exceptions import PaymentGatewayError, ValidationError
 from app.core.utils.http import read_bounded_body, resolve_client_ip
+from app.modules.gateways import GatewayRepository
+from app.modules.subscriptions import PurchaseSubscriptionDispatch
+from app.modules.transactions.api.fork_platega_api import recognize, recurring_callback
 from app.modules.transactions.dto import HandleWebhookDto, WebhookRequest
+from app.modules.transactions.gateways.factory import PaymentGatewayFactory
+from app.modules.transactions.repository import TransactionRepository
 from app.modules.transactions.usecases import HandlePaymentWebhookUseCase
 
 router = APIRouter(tags=["transactions"])
@@ -20,6 +26,11 @@ async def receive_payment_webhook(
     gateway_type: str,
     request: Request,
     use_case: FromDishka[HandlePaymentWebhookUseCase],
+    gateways: FromDishka[GatewayRepository],
+    factory: FromDishka[PaymentGatewayFactory],
+    uow: FromDishka[UnitOfWork],
+    transactions: FromDishka[TransactionRepository],
+    dispatch: FromDishka[PurchaseSubscriptionDispatch],
 ) -> Response:
     try:
         parsed_type = PaymentGatewayType(gateway_type.upper())
@@ -36,6 +47,12 @@ async def receive_payment_webhook(
         client_ip=resolve_client_ip(request),
     )
     try:
+        recurring = recognize(webhook_request, parsed_type)
+        if recurring is not None:
+            await recurring_callback(
+                recurring, webhook_request, gateways, factory, uow, transactions, dispatch
+            )
+            return Response(status_code=status.HTTP_200_OK)
         ack = await use_case.system(
             HandleWebhookDto(gateway_type=parsed_type, request=webhook_request)
         )

@@ -14,6 +14,7 @@ from app.core.utils.http import resolve_client_ip
 from app.core.utils.time import range_end_utc, range_start_utc
 from app.modules.transactions.api.schemas import (
     CreateTestPaymentRequest,
+    FulfillTransactionRequest,
     PaymentCheckResponse,
     PaymentWaitlistCountResponse,
     RefundPreviewResponse,
@@ -239,12 +240,18 @@ async def get_transaction(
 async def fulfill_transaction(
     transaction_id: int,
     request: Request,
+    payload: FulfillTransactionRequest,
     use_case: FromDishka[FulfillTransactionUseCase],
     actor: Actor = Depends(require_admin),
 ) -> TransactionResponse:
     item = await use_case(
         actor,
-        FulfillTransactionDto(transaction_id=transaction_id, client_ip=resolve_client_ip(request)),
+        FulfillTransactionDto(
+            transaction_id=transaction_id,
+            client_ip=resolve_client_ip(request),
+            reason=payload.reason,
+            target_subscription_id=payload.target_subscription_id,
+        ),
     )
     return _to_response(item)
 

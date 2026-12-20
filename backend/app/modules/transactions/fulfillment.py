@@ -2,7 +2,7 @@ from functools import partial
 from typing import Optional
 
 from app.core.db.uow import UnitOfWork
-from app.core.enums import TransactionStatus
+from app.core.enums import PurchaseType, TransactionStatus
 from app.core.ports import EventPublisher
 from app.modules.subscriptions import PurchaseIdempotencyRepository, PurchaseSubscriptionDispatch
 from app.modules.transactions.dto import TransactionDto
@@ -41,11 +41,15 @@ async def settle_verified_payment(
         )
         if payment.payment_method is not None:
             await transaction_repository.fill_payment_method(order.id, payment.payment_method)
-        if not current.is_test and await clear_late_payment(
-            current,
-            transaction_repository=transaction_repository,
-            user_repository=user_repository,
-            event_publisher=event_publisher,
+        if (
+            not current.is_test
+            and not current.fulfillment_approved
+            and await clear_late_payment(
+                current,
+                transaction_repository=transaction_repository,
+                user_repository=user_repository,
+                event_publisher=event_publisher,
+            )
         ):
             await uow.after_commit(partial(dispatch_fulfillment, dispatch, current))
     return True
@@ -56,11 +60,15 @@ async def dispatch_fulfillment(
 ) -> None:
     # Keyed by the order's idempotency_key, so a redispatch of the same order
     # provisions it once.
+    if order.purchase_type is not PurchaseType.NEW and order.target_subscription_id is None:
+        # Legacy renewal/change requires an operator to confirm the target.
+        return
+    manual_unpaid = order.fulfillment_approved and order.status in UNPAID_FINAL
     await dispatch.kiq(
         user_id=order.user_id,
         plan_snapshot=order.plan_snapshot.to_json(),
         duration_days=order.duration_days,
-        price_paid=str(order.plan_paid),
+        price_paid="0" if manual_unpaid else str(order.plan_paid),
         base_price=str(order.base_price),
         change_credit=str(order.change_credit),
         currency=order.currency.value,
@@ -69,7 +77,7 @@ async def dispatch_fulfillment(
         idempotency_key=order.idempotency_key,
         # an admin chose to issue it: a renewal of a since-changed plan goes on,
         # the sweep's redispatch included
-        renew_other_plan=order.fulfillment_approved,
+        renew_other_plan=order.fulfillment_approved and not manual_unpaid,
     )
 
 

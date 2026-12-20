@@ -423,6 +423,8 @@ class PaymentWaitlistCountDto:
 class FulfillTransactionDto:
     transaction_id: int
     client_ip: str
+    reason: str = ""
+    target_subscription_id: Optional[int] = None
 
 
 @dataclass(frozen=True, kw_only=True)

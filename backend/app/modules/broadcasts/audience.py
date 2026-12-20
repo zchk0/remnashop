@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, tzinfo
 from typing import Final, Optional
 
-from sqlalchemy import ColumnElement, and_, exists, false, or_, select
+from sqlalchemy import ColumnElement, and_, column, exists, false, or_, select, table
 from sqlalchemy.orm import aliased
 
 from app.core.constants import TIMEZONE
@@ -196,6 +196,10 @@ def audience_predicate(
     ]
     if category is BroadcastCategory.MARKETING:
         conditions.append(User.marketing_opt_out.is_(False))
+
+    if audience.available_tasks:
+        eligible = table("broadcast_task_audience", column("user_id"), schema="tobevpn")
+        conditions.append(User.id.in_(select(eligible.c.user_id)))
 
     if audience.user_ids:
         return and_(*conditions, in_ids(User.id, audience.user_ids))

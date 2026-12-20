@@ -15,6 +15,7 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    text,
     update,
 )
 from sqlalchemy import delete as sa_delete
@@ -333,13 +334,15 @@ class UserRepository:
         await self.session.flush()
         return cast(CursorResult, result).rowcount == 1
 
-    async def count_trial_spent(self, user_ids: list[int]) -> int:
+    async def list_user_ids_with_trial_subscription(self, user_ids: list[int]) -> set[int]:
         if not user_ids:
-            return 0
-        stmt = select(func.count()).where(
-            in_ids(User.id, user_ids), User.is_trial_available.is_(False)
+            return set()
+        stmt = (
+            select(Subscription.user_id)
+            .where(in_ids(Subscription.user_id, user_ids), Subscription.is_trial.is_(True))
+            .distinct()
         )
-        return await self.session.scalar(stmt) or 0
+        return set((await self.session.scalars(stmt)).all())
 
     async def spend_purchase_discount(self, user_id: int, percent: int) -> bool:
         # Atomic claim, like spend_trial: of two checkouts quoted against the
@@ -815,3 +818,11 @@ class UserRepository:
         await self.session.flush()
         await self.session.refresh(db_user)
         return self._to_dto(db_user)
+
+    async def has_manual_language(self, user_id: int) -> bool:
+        return bool(
+            await self.session.scalar(
+                text("SELECT is_language_manual FROM tobevpn.profile WHERE user_id=:uid"),
+                {"uid": user_id},
+            )
+        )

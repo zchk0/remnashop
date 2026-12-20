@@ -106,7 +106,10 @@ class RegisterTelegramUserUseCase(UseCase[RegisterTelegramUserDto, UserDto]):
         # staff names are set from the dashboard, Telegram doesn't own them
         name = clean_display_name(data.name) if user.is_customer else user.name
         # staff language comes from the dashboard and drives their notifications
+
         sync_language = data.sync_language and user.is_customer
+        if sync_language and user.language != data.language:
+            sync_language = not await self._user_repository.has_manual_language(user.id)
         language = data.language if sync_language else user.language
         now = datetime_now()
         if data.seen_in_bot and last_seen_is_stale(user, PurchaseChannel.BOT, now):

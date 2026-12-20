@@ -20,6 +20,11 @@ from app.modules.transactions.gateways.common import (
     safe_equals,
     to_decimal,
 )
+from app.modules.transactions.gateways.fork_payments import verified_reference
+from app.modules.transactions.gateways.fork_platega import (
+    PlategaSubscriptions,
+    is_subscription_payment,
+)
 
 _API_BASE: Final[str] = "https://app.platega.io"
 _SINGLE_METHOD_ENDPOINT: Final[str] = "transaction/process"
@@ -36,6 +41,12 @@ class PlategaGateway(PaymentGateway[PlategaSettings]):
     settings_model = PlategaSettings
     currency = Currency.RUB
 
+    @property
+    def subscriptions(self) -> PlategaSubscriptions:
+        return PlategaSubscriptions(
+            self._http, self.settings.merchant_id, self.settings.api_key.get_secret_value()
+        )
+
     def _headers(self) -> dict[str, str]:
         return {
             "X-MerchantId": self.settings.merchant_id,
@@ -48,6 +59,8 @@ class PlategaGateway(PaymentGateway[PlategaSettings]):
 
     async def create_payment(self, order: TransactionDto, text: PaymentTextDto) -> PaymentIntent:
         payment_method = self.settings.payment_method
+        if payment_method and int(payment_method) == 6:
+            raise PaymentGatewayError("Recurring Platega requires a separate mandate")
         payload: dict[str, object] = {
             "paymentDetails": {
                 "amount": amount_to_float(order.final_price),
@@ -92,6 +105,10 @@ class PlategaGateway(PaymentGateway[PlategaSettings]):
             raise PaymentGatewayError("Invalid Platega webhook credentials")
 
         data = parse_json(request.body, "Platega")
+
+        if is_subscription_payment(data):
+            # The stock one-time hook cannot acknowledge or apply a mandate event.
+            raise PaymentGatewayError("Platega subscription events require the recurring handler")
         transaction_id = data.get("id")
         if not transaction_id:
             raise PaymentGatewayError("Platega webhook missing 'id'")
@@ -113,10 +130,14 @@ class PlategaGateway(PaymentGateway[PlategaSettings]):
         response.raise_for_status()
         data = orjson.loads(response.content)
         details = data.get("paymentDetails") or {}
+
+        reference = verified_reference(order, signal, data, platega=True)
+        if reference is None:
+            return NOT_PAID
         return ProviderPayment(
             paid=data.get("status") == _PAID_STATUS,
             amount=to_decimal(details.get("amount")),
             currency=details.get("currency"),
-            reference=str(data.get("payload") or ""),
+            reference=reference,
             provider_payment_id=str(data.get("id") or order.external_payment_id),
         )

@@ -34,7 +34,7 @@ from app.api.middlewares import (
     SecurityHeadersMiddleware,
 )
 from app.api.probes_router import router as probes_router
-from app.api.routers import CABINET_ROUTERS, ROUTERS
+from app.api.routers import CABINET_ROUTERS, DEVICE_ADMIN_ROUTERS, DEVICE_ROUTERS, ROUTERS
 from app.api.system_router import router as system_router
 from app.core.config import AppConfig
 from app.core.constants import (
@@ -264,6 +264,10 @@ def get_app(config: AppConfig, frontend_dist: Path = FRONTEND_DIST) -> FastAPI:
 
     _setup_docs(app, config)
 
+    for device_router in DEVICE_ROUTERS:
+        app.include_router(device_router)
+    for device_router in DEVICE_ADMIN_ROUTERS:
+        app.include_router(device_router, dependencies=outside_cabinet)
     app.include_router(probes_router)
 
     if config.metrics_enabled:

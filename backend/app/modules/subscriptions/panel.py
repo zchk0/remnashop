@@ -58,6 +58,11 @@ def _panel_username(prefix: str, user_id: int) -> str:
     return f"{prefix}{user_id}_{uuid4().hex[:8]}"
 
 
+def is_tobevpn_device_trial(username: str) -> bool:
+    """ToBeVPN uses these names for panel users it owns and can delete on sign-in."""
+    return re.fullmatch(r"app_[0-9a-f]{32}", username) is not None
+
+
 def shop_user_key_from_username(
     username: str, prefix: str
 ) -> Optional[tuple[Literal["id", "telegram_id"], int]]:

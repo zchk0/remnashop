@@ -13,6 +13,7 @@ from app.core.usecase import UseCase
 from app.modules.broadcasts.dto import BroadcastDto, BroadcastEmailContentDto, EmailImageDto
 from app.modules.broadcasts.email_html import replace_email_image_ids
 from app.modules.broadcasts.events import BroadcastChangedEvent
+from app.modules.broadcasts.fork_broadcasts import require_safe_campaign
 from app.modules.broadcasts.repository import BroadcastRepository
 from app.modules.broadcasts.storage import (
     delete_all_email_images,
@@ -49,6 +50,7 @@ class DuplicateBroadcastUseCase(UseCase[int, BroadcastDto]):
     async def _execute(self, actor: Actor, data: int) -> BroadcastDto:
         async with self._uow:
             source = await self._broadcast_repository.get_by_id(data)
+            await require_safe_campaign(self._broadcast_repository, source)
             images = await self._broadcast_repository.list_email_images(source.id)
             copy = await self._broadcast_repository.duplicate(source.id, actor_user_id(actor))
             new_images: dict[int, EmailImageDto] = {}

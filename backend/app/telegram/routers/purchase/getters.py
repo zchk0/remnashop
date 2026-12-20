@@ -40,6 +40,7 @@ from app.telegram.dialogs.rendering import (
     plan_title,
     render_window_text,
 )
+from app.telegram.fork_platega_ui import checkout_available, checkout_label
 from app.telegram.i18n import (
     format_expiry,
     format_period,
@@ -294,6 +295,8 @@ async def method_getter(
     )
     plan = selected_plan(catalog, data)
     return {
+        "platega_checkout": checkout_available(plan, data),
+        "platega_label": checkout_label(dialog_manager.middleware_data[USER_KEY]),
         "window_text": render_window_text(
             runner,
             "msg-purchase-method",

@@ -50,6 +50,7 @@ from app.modules.transactions import (
 )
 from app.modules.users import UserDto
 from app.telegram.dialogs.context import SELECTED_SUBSCRIPTION_KEY, selected_subscription_id
+from app.telegram.fork_platega_ui import checkout_available
 from app.telegram.i18n import get_translator
 from app.telegram.notice import answer_notice
 from app.telegram.recurring import consent_callback_id
@@ -438,7 +439,7 @@ async def select_duration(
             for m in methods
         ]
     )
-    data["method_skipped"] = len(data["methods"]) == 1
+    data["method_skipped"] = len(data["methods"]) == 1 and not checkout_available(plan, data)
     if data["method_skipped"]:
         _store_method(data, data["methods"][0])
         await _after_method(manager)

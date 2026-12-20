@@ -16,6 +16,7 @@ from app.core.utils.time import datetime_now
 from app.modules.broadcasts.dispatch import RecallBroadcastDispatch
 from app.modules.broadcasts.dto import BroadcastDto
 from app.modules.broadcasts.events import BroadcastChangedEvent
+from app.modules.broadcasts.fork_broadcasts import require_safe_campaign
 from app.modules.broadcasts.lifecycle import cancel_sending
 from app.modules.broadcasts.recipient_repository import BroadcastRecipientRepository
 from app.modules.broadcasts.repository import BroadcastRepository
@@ -49,6 +50,7 @@ class RecallBroadcastUseCase(UseCase[int, BroadcastDto]):
         now = datetime_now()
         async with self._uow:
             broadcast = await self._broadcast_repository.get_by_id_for_update(data)
+            await require_safe_campaign(self._broadcast_repository, broadcast)
             if broadcast.status not in _RECALLABLE or broadcast.started_at is None:
                 raise ConflictError(
                     f"Broadcast '{data}' is {broadcast.status}",

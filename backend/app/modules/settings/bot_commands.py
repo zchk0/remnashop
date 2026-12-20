@@ -13,6 +13,10 @@ class BotCommand:
 BOT_COMMANDS: Final[tuple[BotCommand, ...]] = (
     BotCommand(command="start", description_key="command.start"),
     # Telegram Stars terms require bots taking payments to answer /paysupport
+    BotCommand(command="tasks", description_key="command.tasks"),
+    BotCommand(command="language", description_key="command.language"),
     BotCommand(command="paysupport", description_key="command.paysupport"),
+    BotCommand(command="rules", description_key="command.rules"),
+    BotCommand(command="help", description_key="command.help"),
     BotCommand(command="terms", description_key="command.terms"),
 )

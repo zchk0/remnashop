@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import DEFAULT_PAGE_SIZE, INT32_MAX, TIMEZONE, ZERO_AMOUNT
 from app.core.db.filters import customer_rows, in_ids
+from app.core.db.models.subscription import Subscription
 from app.core.db.models.subscription_purchase_idempotency import SubscriptionPurchaseIdempotency
 from app.core.db.models.transaction import Transaction
 from app.core.db.timestamp import NOW_FUNC
@@ -33,6 +34,7 @@ from app.core.enums import (
     PaymentMethodKind,
     PurchaseChannel,
     PurchaseType,
+    SubscriptionStatus,
     TransactionStatus,
 )
 from app.core.error_codes import ErrorCode
@@ -42,6 +44,7 @@ from app.modules.subscriptions import (
     PlanSnapshot,
 )
 from app.modules.transactions.dto import CreateTransactionDto, DailyPaidDto, TransactionDto
+from app.modules.transactions.gateways.mandates import OPEN, PlategaMandate
 
 # Test orders never provision a subscription and must stay out of every
 # revenue/analytics/reconciliation query, and out of the admin order list.
@@ -123,6 +126,28 @@ _IS_TRIAL_ORDER: Final[ColumnElement[bool]] = func.coalesce(
 class TransactionRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def owned_target(self, target_id: int, user_id: Optional[int]) -> Optional[Subscription]:
+        if user_id is None:
+            return None
+        return (
+            await self.session.scalars(
+                select(Subscription)
+                .where(
+                    Subscription.id == target_id,
+                    Subscription.user_id == user_id,
+                    Subscription.status != SubscriptionStatus.DELETED,
+                )
+                .with_for_update()
+            )
+        ).one_or_none()
+
+    async def assign_target(self, order_id: int, target_id: int) -> None:
+        await self.session.execute(
+            update(Transaction)
+            .where(Transaction.id == order_id)
+            .values(target_subscription_id=target_id)
+        )
 
     def _to_dto(self, row: Transaction) -> TransactionDto:
         return TransactionDto(
@@ -370,6 +395,7 @@ class TransactionRepository:
             select(Transaction).where(
                 Transaction.status == TransactionStatus.PENDING,
                 Transaction.expires_at <= cutoff,
+                Transaction.expires_at != Transaction.created_at,
             )
         )
         return [self._to_dto(row) for row in rows.all()]
@@ -383,6 +409,7 @@ class TransactionRepository:
                 in_ids(Transaction.id, ids),
                 Transaction.status == TransactionStatus.PENDING,
                 Transaction.expires_at <= cutoff,
+                Transaction.expires_at != Transaction.created_at,
                 Transaction.is_recurring.is_(False),
             )
             .values(status=TransactionStatus.CANCELED, updated_at=NOW_FUNC)
@@ -393,19 +420,26 @@ class TransactionRepository:
     async def list_paid_awaiting_reconciliation(
         self, cutoff: datetime, *, since: datetime, include_held: bool = False
     ) -> list[TransactionDto]:
+        manually_approved = and_(
+            Transaction.fulfillment_approved.is_(True),
+            Transaction.status.in_([TransactionStatus.CANCELED, TransactionStatus.FAILED]),
+        )
+        settled_at = func.coalesce(Transaction.paid_at, Transaction.updated_at)
         conditions = [
-            Transaction.status == TransactionStatus.PAID,
+            or_(Transaction.status == TransactionStatus.PAID, manually_approved),
             _NOT_TEST,
             Transaction.fulfilled_at.is_(None),
-            Transaction.paid_at <= cutoff,
+            settled_at <= cutoff,
+            or_(
+                Transaction.purchase_type == PurchaseType.NEW,
+                Transaction.target_subscription_id.is_not(None),
+            ),
         ]
         if include_held:
             # a held order waits for an admin however long ago it was paid
-            conditions.append(
-                or_(Transaction.paid_at >= since, Transaction.fulfillment_hold.is_not(None))
-            )
+            conditions.append(or_(settled_at >= since, Transaction.fulfillment_hold.is_not(None)))
         else:
-            conditions += [Transaction.paid_at >= since, Transaction.fulfillment_hold.is_(None)]
+            conditions += [settled_at >= since, Transaction.fulfillment_hold.is_(None)]
         rows = (await self.session.scalars(select(Transaction).where(*conditions))).all()
         return [self._to_dto(row) for row in rows]
 
@@ -538,7 +572,7 @@ class TransactionRepository:
             conditions.append(_IS_TRIAL_ORDER.is_(True))
         if exclude_key is not None:
             conditions.append(Transaction.idempotency_key != exclude_key)
-        count = await self.session.scalar(
+        orders = (
             select(func.count())
             .select_from(Transaction)
             .where(
@@ -563,7 +597,20 @@ class TransactionRepository:
                 ),
             )
         )
-        return count or 0
+        total: ColumnElement[int] = orders.scalar_subquery()
+        if not trial_only:
+            enrollments = (
+                select(func.count())
+                .select_from(PlategaMandate)
+                .where(
+                    PlategaMandate.user_id == user_id,
+                    PlategaMandate.terms["purchase_type"].astext == PurchaseType.NEW.value,
+                    PlategaMandate.status.in_(OPEN),
+                    PlategaMandate.first_charge_id.is_(None),
+                )
+            )
+            total = total + enrollments.scalar_subquery()
+        return (await self.session.scalar(select(total))) or 0
 
     async def fail_unpaid_free_order(self, idempotency_key: str) -> Optional[TransactionDto]:
         row = await self.session.scalar(
@@ -778,6 +825,7 @@ class TransactionRepository:
         paid_before: Optional[datetime] = None,
         created_before: Optional[datetime] = None,
         trial: Optional[bool] = None,
+        positive_amount_only: bool = False,
     ) -> set[int]:
         """`trial` narrows to paid trials (True) or to everything else (False)."""
         if not user_ids:
@@ -788,6 +836,8 @@ class TransactionRepository:
             Transaction.status == TransactionStatus.PAID,
             _NOT_TEST,
         )
+        if positive_amount_only:
+            stmt = stmt.where(Transaction.final_price > 0)
         if trial is not None:
             stmt = stmt.where(_IS_TRIAL_ORDER.is_(trial))
         if created_before is not None:

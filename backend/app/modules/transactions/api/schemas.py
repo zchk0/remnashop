@@ -83,7 +83,13 @@ class TransactionUserResponse(ResponseModel):
     email: Optional[str]
 
 
+class FulfillTransactionRequest(ResponseModel):
+    reason: str = Field(min_length=1, max_length=500)
+    target_subscription_id: Optional[int] = Field(default=None, gt=0, le=2**31 - 1)
+
+
 class TransactionResponse(ResponseModel):
+    fulfillment_approved: bool = False
     id: int
     user_id: int
     user: Optional[TransactionUserResponse]

@@ -42,6 +42,7 @@ from app.modules.subscriptions.events import (
 )
 from app.modules.subscriptions.grace import grace_end_echo
 from app.modules.subscriptions.panel import (
+    is_tobevpn_device_trial,
     panel_user_from_row,
     restore,
     shop_user_key_from_username,
@@ -92,7 +93,11 @@ def is_recent_panel_user(user: UserResponseDto, now: datetime) -> bool:
 
 def is_orphan(user: UserResponseDto, linked_ids: set[int], now: datetime) -> bool:
     """A panel user no subscription stands for, old enough not to be mid-purchase."""
-    return user.id not in linked_ids and not is_recent_panel_user(user, now)
+    return (
+        user.id not in linked_ids
+        and not is_tobevpn_device_trial(user.username)
+        and not is_recent_panel_user(user, now)
+    )
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -1,5 +1,7 @@
 from typing import Optional
 
+from sqlalchemy import text
+
 from app.core.actor import Actor
 from app.core.enums import PromocodeAvailability, PromocodeRewardType
 from app.core.error_codes import ErrorCode
@@ -35,6 +37,12 @@ async def claim_activation(
     """Records an activation, re-checked on the locked row; concurrent claims of
     one code serialize on that lock."""
     promo = await promocode_repository.get_by_id_for_update(promocode_id)
+
+    refusal = await promocode_repository.session.scalar(
+        text("SELECT tobevpn.claim_refusal(:pid, :uid)"), {"pid": promo.id, "uid": user_id}
+    )
+    if refusal:
+        raise ValidationError("Promocode unavailable", code=ErrorCode[refusal])
     # deactivated or expired since the caller read it
     assert_usable(promo, datetime_now())
     if promo.max_activations is not None:

@@ -178,10 +178,21 @@ class PurchaseIdempotencyRepository:
         # the row lock serializes with a refund's status write: a refund either
         # lands first and is seen here, or waits for this purchase to commit.
         # Promocode and referral grants carry keys with no order behind them.
-        status = await self.session.scalar(
-            select(Transaction.status).where(Transaction.idempotency_key == key).with_for_update()
-        )
-        if status in _UNDONE_ORDER_STATUSES:
+        row = (
+            await self.session.execute(
+                select(Transaction.status, Transaction.fulfillment_approved)
+                .where(Transaction.idempotency_key == key)
+                .with_for_update()
+            )
+        ).one_or_none()
+        if row is None:
+            return
+        status, approved = row
+        allowed_manual = approved and status in {
+            TransactionStatus.CANCELED,
+            TransactionStatus.FAILED,
+        }
+        if status in _UNDONE_ORDER_STATUSES and not allowed_manual:
             raise OrderNotPaidError(
                 f"Order '{key}' is {status.value}, not provisioning it",
                 code=ErrorCode.PAYMENT_ORDER_NOT_FULFILLABLE,

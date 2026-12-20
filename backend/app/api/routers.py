@@ -63,6 +63,12 @@ from app.modules.subscriptions.api import public_router as subscriptions_public_
 from app.modules.subscriptions.api import router as subscriptions_router
 from app.modules.subscriptions.api import user_router as subscriptions_user_router
 from app.modules.transactions.api import admin_router as transactions_admin_router
+from app.modules.transactions.api import (
+    device_quotes_router,
+    platega_router,
+    valutix_admin,
+    valutix_legacy,
+)
 from app.modules.transactions.api import public_router as transactions_public_router
 from app.modules.transactions.api import router as transactions_router
 from app.modules.translations.api import admin_router as translations_admin_router
@@ -163,3 +169,6 @@ CABINET_ROUTERS: Final[tuple[APIRouter, ...]] = (
     customer_notifications_public_router,
     notifications_public_router,
 )
+
+DEVICE_ROUTERS = (device_quotes_router, platega_router, valutix_legacy)
+DEVICE_ADMIN_ROUTERS = (valutix_admin,)

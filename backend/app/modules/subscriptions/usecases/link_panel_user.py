@@ -6,7 +6,7 @@ from app.core.actor import Actor
 from app.core.db.uow import UnitOfWork
 from app.core.enums import SubscriptionStatus
 from app.core.error_codes import ErrorCode
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.ports import EventPublisher
 from app.core.security.permissions import Permission
 from app.core.usecase import UseCase
@@ -15,6 +15,7 @@ from app.modules.plans import PlanRepository
 from app.modules.subscriptions.dto import LinkPanelUserDto, SubscriptionDto
 from app.modules.subscriptions.eligibility import PurchaseEligibility
 from app.modules.subscriptions.events import SubscriptionEditedEvent
+from app.modules.subscriptions.panel import is_tobevpn_device_trial
 from app.modules.subscriptions.panel_sync import imported_row, is_recent_panel_user
 from app.modules.subscriptions.repository import SubscriptionRepository
 from app.modules.users import UserRepository, assert_own_or_manageable, get_visible_target
@@ -52,6 +53,11 @@ class LinkPanelUserUseCase(UseCase[LinkPanelUserDto, SubscriptionDto]):
                 f"Panel user '{data.remnawave_user_id}' not found",
                 code=ErrorCode.PANEL_USER_NOT_FOUND,
             ) from error
+        if is_tobevpn_device_trial(panel_user.username):
+            raise ValidationError(
+                "A ToBeVPN device trial cannot be linked to a shop subscription",
+                code=ErrorCode.PANEL_USER_DEVICE_TRIAL,
+            )
         if is_recent_panel_user(panel_user, datetime_now()):
             raise ConflictError(
                 f"Panel user '{panel_user.id}' may still be provisioned by a purchase",

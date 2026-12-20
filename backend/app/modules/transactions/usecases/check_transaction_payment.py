@@ -99,11 +99,15 @@ class CheckTransactionPaymentUseCase(UseCase[CheckTransactionPaymentDto, Payment
                             current.id, payment.payment_method
                         )
                     # a test order is never issued, nor held
-                    issuable = not current.is_test and await clear_late_payment(
-                        current,
-                        transaction_repository=self._transaction_repository,
-                        user_repository=self._user_repository,
-                        event_publisher=self._event_publisher,
+                    issuable = (
+                        not current.is_test
+                        and not current.fulfillment_approved
+                        and await clear_late_payment(
+                            current,
+                            transaction_repository=self._transaction_repository,
+                            user_repository=self._user_repository,
+                            event_publisher=self._event_publisher,
+                        )
                     )
                     await self._event_publisher.publish(
                         TransactionPaymentConfirmedEvent(

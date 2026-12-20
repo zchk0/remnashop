@@ -5,7 +5,7 @@ from pydantic import SecretStr
 
 from app.core.enums import Currency, TransactionStatus
 from app.core.exceptions import PaymentGatewayError
-from app.modules.gateways import GatewaySettings, RioPaySettings
+from app.modules.gateways import GatewaySettings, RioPaySettings, ValutixSettings
 from app.modules.transactions.dto import PaymentTextDto, TransactionDto, WebhookRequest
 from app.modules.transactions.gateways.base import (
     NOT_PAID,
@@ -21,6 +21,7 @@ from app.modules.transactions.gateways.common import (
     safe_equals,
     to_decimal,
 )
+from app.modules.transactions.gateways.fork_payments import verified_reference
 
 _PAID_STATUS: Final[str] = "COMPLETED"
 _REPORTED_STATUSES: Final[dict[str, TransactionStatus]] = {
@@ -108,10 +109,17 @@ class RioPayGateway(PaymentGateway[_RioPayFamilySettings]):
         )
         response.raise_for_status()
         data = orjson.loads(response.content)
+
+        if self.settings_model is ValutixSettings:
+            reference = verified_reference(order, signal, data, platega=False)
+        else:
+            reference = str(data.get("externalId") or "")
+        if reference is None:
+            return NOT_PAID
         return ProviderPayment(
             paid=data.get("status") == _PAID_STATUS,
             amount=to_decimal(data.get("amount")),
             currency=data.get("currency"),
-            reference=str(data.get("externalId") or ""),
+            reference=reference,
             provider_payment_id=str(data.get("id") or order.external_payment_id),
         )

@@ -17,6 +17,7 @@ from app.core.utils.time import datetime_now
 from app.modules.broadcasts.dispatch import StartBroadcastDispatch
 from app.modules.broadcasts.dto import BroadcastDto, SendBroadcastDto
 from app.modules.broadcasts.events import BroadcastChangedEvent
+from app.modules.broadcasts.fork_broadcasts import require_safe_campaign
 from app.modules.broadcasts.repository import BroadcastRepository
 from app.modules.broadcasts.validation import assert_references
 from app.modules.promocodes import PromocodeRepository
@@ -55,6 +56,7 @@ class SendBroadcastUseCase(UseCase[SendBroadcastDto, BroadcastDto]):
             )
         async with self._uow:
             broadcast = await self._broadcast_repository.get_by_id_for_update(data.broadcast_id)
+            await require_safe_campaign(self._broadcast_repository, broadcast, send=True)
             if broadcast.status is not BroadcastStatus.DRAFT:
                 raise ConflictError(
                     f"Broadcast '{broadcast.id}' is {broadcast.status}",

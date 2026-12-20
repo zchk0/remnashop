@@ -26,6 +26,7 @@ from app.modules.subscriptions import (
     next_traffic_reset,
 )
 from app.modules.users import UserDto
+from app.telegram.device_start import device_start
 from app.telegram.dialogs.context import SELECTED_SUBSCRIPTION_KEY
 from app.telegram.dialogs.rendering import render_window_text
 from app.telegram.i18n import format_wait, get_translator
@@ -45,6 +46,8 @@ async def on_start_command(
     remove_reply_keyboard: bool,
     i18n: FromDishka[TranslatorHub],
 ) -> None:
+    if await device_start(message, user):
+        return
     logger.info(f"{user.log} Started menu dialog")
     if remove_reply_keyboard:
         # stays in the chat: a client rebuilding its cache takes the keyboard

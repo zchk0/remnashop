@@ -8,6 +8,7 @@ from app.modules.transactions.gateways.cispay import CisPayGateway
 from app.modules.transactions.gateways.cloudpayments import CloudPaymentsGateway
 from app.modules.transactions.gateways.cryptomus import CryptomusGateway
 from app.modules.transactions.gateways.cryptopay import CryptoPayGateway
+from app.modules.transactions.gateways.fork_rivarapay import RivaraPayGateway
 from app.modules.transactions.gateways.freekassa import FreeKassaGateway
 from app.modules.transactions.gateways.heleket import HeleketGateway
 from app.modules.transactions.gateways.lava import LavaGateway
@@ -43,6 +44,7 @@ GATEWAY_REGISTRY: Final[dict[PaymentGatewayType, type[PaymentGateway]]] = {
     PaymentGatewayType.CRYPTOPAY: CryptoPayGateway,
     PaymentGatewayType.WATA: WataGateway,
     PaymentGatewayType.VALUTIX: ValutixGateway,
+    PaymentGatewayType.RIVARAPAY: RivaraPayGateway,
     PaymentGatewayType.ROLLYPAY: RollyPayGateway,
     PaymentGatewayType.ANTILOPAY: AntilopayGateway,
     PaymentGatewayType.AURAPAY: AuraPayGateway,

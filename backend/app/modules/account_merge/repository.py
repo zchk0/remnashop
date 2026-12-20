@@ -35,6 +35,7 @@ from app.modules.account_merge.dto import (
     MergeSide,
     oauth_conflict_key,
 )
+from app.modules.account_merge.fork_merge import require_safe_merge
 from app.modules.users import UserDto
 
 REASSIGNED_USER_FKS: Final[frozenset[tuple[str, str]]] = frozenset(
@@ -156,6 +157,7 @@ class AccountMergeRepository:
         *,
         drop_credentials_of: Optional[int] = None,
     ) -> None:
+        await require_safe_merge(self.session, source_id, target_id)
         s, t = source_id, target_id
         if drop_credentials_of is not None:
             for user_col in (OAuthIdentity.user_id, PasskeyCredential.user_id):

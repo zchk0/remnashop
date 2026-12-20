@@ -27,6 +27,7 @@ from app.modules.transactions.events import (
 from app.modules.transactions.fulfillment import settle_verified_payment
 from app.modules.transactions.gateways.base import WebhookSignal
 from app.modules.transactions.gateways.factory import PaymentGatewayFactory
+from app.modules.transactions.gateways.fork_platega import subscription_interval
 from app.modules.transactions.gateways.yookassa import YooKassaGateway
 from app.modules.transactions.ports import (
     PaymentsRestoredNotifier,
@@ -88,4 +89,5 @@ __all__ = [
     "YooKassaGateway",
     "get_transactions_providers",
     "settle_verified_payment",
+    "subscription_interval",
 ]

@@ -32,6 +32,7 @@ from app.telegram.dialogs.rendering import (
     render_window_text,
     resolve_variable_kwargs,
 )
+from app.telegram.fork_ui import decorate
 from app.telegram.i18n import expiry_unix_time, format_expiry, format_expiry_tag, get_translator
 from app.telegram.routers.subscriptions.getters import grace_line
 
@@ -189,6 +190,8 @@ async def menu_getter(
     data[UNAVAILABLE_BUTTONS_KEY] = unavailable
     shown = menu_subscription(data["subscription"], owned)
     data["connect_problem"] = connect_problem(shown)
+    if single_subscription and shown and shown.customer_status is SubscriptionStatus.ACTIVE:
+        data["has_device_limit"] = True
     subscription_values = subscription_menu_values(
         runner,
         shown,
@@ -202,4 +205,4 @@ async def menu_getter(
     )
     data["banner"] = banner_within_caption(banner, data["menu_text"])
     data["buttons"] = await render_dialog_buttons("menu.main", dialog_config_cache, runner, data)
-    return data
+    return await decorate(data, user, config, window, shown, banner)

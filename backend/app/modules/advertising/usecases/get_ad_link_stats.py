@@ -49,9 +49,15 @@ class GetAdLinkStatsUseCase(UseCase[GetAdLinkStatsDto, AdLinkStatsDto]):
 
             # a paid trial isn't a purchase: it counts as a trial, its money stays in revenue
             paid_user_ids = await self._transaction_repository.list_user_ids_with_paid_order(
-                user_ids, trial=False
+                user_ids, trial=False, positive_amount_only=True
             )
-            trial_count = await self._user_repository.count_trial_spent(user_ids)
+            trial_subscribers = await self._user_repository.list_user_ids_with_trial_subscription(
+                user_ids
+            )
+            trial_payers = await self._transaction_repository.list_user_ids_with_paid_order(
+                user_ids, trial=True, positive_amount_only=True
+            )
+            trial_count = len(trial_subscribers | trial_payers)
             revenue_anchor = await self._transaction_repository.sum_paid_anchor_amount_by_user_ids(
                 user_ids
             )

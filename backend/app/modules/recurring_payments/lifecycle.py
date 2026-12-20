@@ -5,7 +5,7 @@ from typing import Final, Optional
 
 from loguru import logger
 
-from app.core.enums import TransactionStatus
+from app.core.enums import PaymentGatewayType, TransactionStatus
 from app.core.ports import EventPublisher
 from app.core.utils.time import datetime_now
 from app.modules.recurring_payments.dto import PaidOrderFacts, RecurringPaymentDto, RecurringTerms
@@ -196,6 +196,8 @@ class RecurringLifecycle:
         await self.disable(subscription_id, RecurringReason.SUBSCRIPTION_CHANGED)
 
     async def on_refunded(self, order: TransactionDto) -> None:
+        if order.gateway_type is PaymentGatewayType.PLATEGA and order.is_recurring:
+            return
         # a refund means the customer disputes paying; no further automatic charge
         subscription_id = order.fulfilled_subscription_id or order.target_subscription_id
         if subscription_id is None:
@@ -370,6 +372,8 @@ class RecurringLifecycle:
 
     async def on_canceled(self, order_id: int, provider_reason: Optional[str]) -> None:
         order = await self._transactions.get_by_id_for_update(order_id)
+        if order.gateway_type is PaymentGatewayType.PLATEGA and order.is_recurring:
+            return
         if (
             not order.is_recurring
             or order.status is not TransactionStatus.CANCELED
@@ -406,6 +410,8 @@ class RecurringLifecycle:
         await self._fail(before, order, resolved, resolved.policy.terminal)
 
     async def on_fulfilled(self, order: TransactionDto, subscription_id: int) -> None:
+        if order.gateway_type is PaymentGatewayType.PLATEGA and order.is_recurring:
+            return
         now = datetime_now()
         if order.is_recurring:
             await self._on_recurring_fulfilled(order, subscription_id, now)

@@ -9,6 +9,7 @@ from app.core.actor import Actor
 from app.core.enums import SubscriptionStatus
 from app.modules.plans import PlanDto
 from app.modules.subscriptions.dto import PanelCandidateDto, PanelCandidateState, PanelMatch
+from app.modules.subscriptions.panel import is_tobevpn_device_trial
 from app.modules.subscriptions.panel_config import panel_config
 from app.modules.subscriptions.panel_sync import import_snapshot, is_recent_panel_user
 from app.modules.subscriptions.repository import SubscriptionRepository
@@ -54,6 +55,8 @@ async def panel_candidate(
 ) -> Optional[PanelCandidateDto]:
     """A panel user as the per-customer sync shows it, None when it belongs to
     staff the actor can't see; call inside a unit of work."""
+    if is_tobevpn_device_trial(user.username):
+        return None
     linked = await subscription_repository.find_by_remnawave_user_id(user.id)
     if linked is not None and linked.status is SubscriptionStatus.DELETED:
         linked = None

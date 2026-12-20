@@ -17,7 +17,6 @@ frg-menu-subscription =
             <blockquote>
             • <b>Traffic limit</b>: { $traffic_limit }
             • <b>Device limit</b>: { $device_limit }
-            • <b>Expires</b>: { $expire_at_local }
             </blockquote>
         [EXPIRED]
             <blockquote>
@@ -112,7 +111,7 @@ btn-menu =
        *[other] YOUR SUBSCRIPTION IS NOT WORKING
     }
     .connect-not-available-icon = ⚠️
-    .trial = Try for free
+    .trial = TRY FOR FREE
     .trial-icon = 🎁
     .trial-paid = Trial — { $trial_price }
     .trial-paid-icon = 🚀
@@ -130,7 +129,7 @@ btn-menu =
     .purchase-icon = 💸
     .promocode = Promocode
     .promocode-icon = 🎟
-    .referrals = Referrals
+    .referrals = Invite
     .referrals-icon = 👥
     .legal = Documents
     .legal-icon = 📄
@@ -582,6 +581,7 @@ gateway-name =
     .YOOKASSA = YooKassa
     .YOOMONEY = YooMoney
     .VALUTIX = Valutix
+    .RIVARAPAY = Rivara Pay
     .CRYPTOMUS = Cryptomus
     .HELEKET = Heleket
     .CRYPTOPAY = CryptoPay
@@ -615,6 +615,7 @@ ntf-referrals =
     .reset-cooldown = ⏳ You can update your referral link again in { $wait }.
 
 ntf-promocode =
+    .limit-reached = Promocode activation limit reached.
     .not-found = ❌ Promocode not found.
     .expired = ❌ This promocode has expired.
     .already-activated = ❌ You've already activated this promocode.

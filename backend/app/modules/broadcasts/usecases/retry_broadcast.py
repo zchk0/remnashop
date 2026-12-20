@@ -15,6 +15,7 @@ from app.core.utils.time import datetime_now
 from app.modules.broadcasts.dispatch import StartBroadcastDispatch
 from app.modules.broadcasts.dto import BroadcastDto
 from app.modules.broadcasts.events import BroadcastChangedEvent
+from app.modules.broadcasts.fork_broadcasts import require_safe_campaign
 from app.modules.broadcasts.recipient_repository import BroadcastRecipientRepository
 from app.modules.broadcasts.repository import BroadcastRepository
 
@@ -44,6 +45,7 @@ class RetryBroadcastUseCase(UseCase[int, BroadcastDto]):
     async def _execute(self, actor: Actor, data: int) -> BroadcastDto:
         async with self._uow:
             broadcast = await self._broadcast_repository.get_by_id_for_update(data)
+            await require_safe_campaign(self._broadcast_repository, broadcast)
             # recalled messages are gone for good; resending would contradict the recall
             if (
                 broadcast.status not in _RETRYABLE

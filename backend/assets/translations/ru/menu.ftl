@@ -17,7 +17,6 @@ frg-menu-subscription =
             <blockquote>
             • <b>Лимит трафика</b>: { $traffic_limit }
             • <b>Лимит устройств</b>: { $device_limit }
-            • <b>Действует до</b>: { $expire_at_local }
             </blockquote>
         [EXPIRED]
             <blockquote>
@@ -112,7 +111,7 @@ btn-menu =
        *[other] ВАША ПОДПИСКА НЕ РАБОТАЕТ
     }
     .connect-not-available-icon = ⚠️
-    .trial = Попробовать бесплатно
+    .trial = ПОПРОБОВАТЬ БЕСПЛАТНО
     .trial-icon = 🎁
     .trial-paid = Пробный период — { $trial_price }
     .trial-paid-icon = 🚀
@@ -130,7 +129,7 @@ btn-menu =
     .purchase-icon = 💸
     .promocode = Промокод
     .promocode-icon = 🎟
-    .referrals = Рефералы
+    .referrals = Пригласить
     .referrals-icon = 👥
     .legal = Документы
     .legal-icon = 📄
@@ -590,6 +589,7 @@ gateway-name =
     .YOOKASSA = YooKassa
     .YOOMONEY = YooMoney
     .VALUTIX = Valutix
+    .RIVARAPAY = Rivara Pay
     .CRYPTOMUS = Cryptomus
     .HELEKET = Heleket
     .CRYPTOPAY = CryptoPay
@@ -623,6 +623,7 @@ ntf-referrals =
     .reset-cooldown = ⏳ Обновить реферальную ссылку можно будет через { $wait }.
 
 ntf-promocode =
+    .limit-reached = Лимит активаций промокода исчерпан.
     .not-found = ❌ Промокод не найден.
     .expired = ❌ Срок действия промокода истёк.
     .already-activated = ❌ Вы уже активировали этот промокод.

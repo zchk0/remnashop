@@ -4,6 +4,7 @@ from redis.asyncio import Redis
 from app.core.actor import Actor
 from app.core.constants import REDIS_KEY_PREFIX
 from app.core.db.uow import UnitOfWork
+from app.core.enums import TransactionStatus
 from app.core.ports import EventPublisher
 from app.core.usecase import UseCase
 from app.core.utils.time import datetime_now
@@ -65,7 +66,8 @@ class ReconcilePaidTransactionsUseCase(UseCase[ReconcilePaidTransactionsDto, Non
             # key before writing, so only one of them provisions the order
             await dispatch_fulfillment(self._purchase_dispatch, order)
             redispatched += 1
-            await self._report_once(order)
+            if order.status is TransactionStatus.PAID:
+                await self._report_once(order)
 
         logger.info(
             f"Reconciliation sweep: {redispatched} of {len(stuck)} stuck PAID transaction(s) "

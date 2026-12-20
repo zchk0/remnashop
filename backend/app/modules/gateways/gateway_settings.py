@@ -415,7 +415,19 @@ class ReCryptoSettings(GatewaySettings):
     callback_secret: SecretStr
 
 
+class RivaraPaySettings(GatewaySettings):
+    api_key: SecretStr
+    webhook_secret: SecretStr
+    rivara_methods: Optional[str] = Field(
+        default=None,
+        json_schema_extra={
+            ORDERED_OPTIONS_KEY: ["ALL", "SBP", "CARD_RU", "CARD_INTERNATIONAL", "CRYPTO"]
+        },
+    )
+
+
 GATEWAY_SETTINGS: Final[dict[PaymentGatewayType, type[GatewaySettings]]] = {
+    PaymentGatewayType.RIVARAPAY: RivaraPaySettings,
     PaymentGatewayType.TELEGRAM_STARS: TelegramStarsSettings,
     PaymentGatewayType.YOOKASSA: YooKassaSettings,
     PaymentGatewayType.YOOMONEY: YooMoneySettings,

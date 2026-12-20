@@ -66,6 +66,7 @@ class BroadcastAudienceDto(BaseModel):
     )
 
     user_ids: list[int] = []
+    available_tasks: bool = False
     subscription: list[BroadcastSubscriptionFilter] = []
     plan_ids: list[int] = []
     expires_within_days: Optional[int] = None

@@ -12,6 +12,7 @@ from magic_filter import F
 from app.core.enums import PlanBadge
 from app.telegram.banners import with_window_banner
 from app.telegram.dialogs.rendering import LabelIcon
+from app.telegram.fork_platega_ui import on_platega_checkout
 from app.telegram.routers.purchase.catalog import register_purchase_catalog
 from app.telegram.routers.purchase.getters import (
     confirm_getter,
@@ -104,6 +105,7 @@ duration = Window(
     getter=with_window_banner(_BANNER_WINDOW, duration_getter),
 )
 
+
 method = Window(
     DynamicMedia("banner", when="banner"),
     Format("{window_text}"),
@@ -119,6 +121,12 @@ method = Window(
         id="methods",
         item_id_getter=lambda item: item["id"],
         items="methods",
+    ),
+    Button(
+        Format("{platega_label}"),
+        id="platega_autopay",
+        when="platega_checkout",
+        on_click=on_platega_checkout,
     ),
     SwitchTo(
         Format("{back_text}"), style=LabelIcon("back_text"), id="back", state=Purchase.DURATION
