@@ -10,7 +10,7 @@ permissions: {}
 
 jobs:
   checks:
-    if: github.event.action == 'released' || github.event.release.prerelease
+    if: startsWith(github.ref_name, 'v1.') && ((github.event.action == 'published' && github.event.release.prerelease) || (github.event.action == 'released' && !github.event.release.prerelease))
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
@@ -47,7 +47,7 @@ jobs:
           echo "build_branch=${BUILD_BRANCH:-${GITHUB_REF_NAME}}" >> $GITHUB_OUTPUT
           echo "✅ SHA: ${SHORT_SHA}"
 
-  # a pre-release gets only its own tag: latest stays on the last full release
+  # The 0075 Compose still follows latest. Publish only versioned migration images.
   api:
     needs: vars
     uses: ./.github/workflows/docker-image.yml
@@ -57,8 +57,7 @@ jobs:
     with:
       variant: api
       tags: |
-        ghcr.io/remnashop/remnashop:${{ github.ref_name }}
-        ${{ !github.event.release.prerelease && 'ghcr.io/remnashop/remnashop:latest' || '' }}
+        ghcr.io/${{ github.repository }}:${{ github.ref_name }}
       build-args: |
         BUILD_TIME=${{ needs.vars.outputs.build_time }}
         BUILD_BRANCH=${{ needs.vars.outputs.build_branch }}
@@ -74,8 +73,7 @@ jobs:
     with:
       variant: telegram
       tags: |
-        ghcr.io/remnashop/remnashop:${{ github.ref_name }}-telegram
-        ${{ !github.event.release.prerelease && 'ghcr.io/remnashop/remnashop:latest-telegram' || '' }}
+        ghcr.io/${{ github.repository }}:${{ github.ref_name }}-telegram
       build-args: |
         BUILD_TIME=${{ needs.vars.outputs.build_time }}
         BUILD_BRANCH=${{ needs.vars.outputs.build_branch }}
@@ -83,9 +81,20 @@ jobs:
         BUILD_TAG=${{ github.ref_name }}
         UV_EXTRA=telegram
 
+  tobevpn:
+    needs: vars
+    uses: ./.github/workflows/docker-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      variant: tobevpn
+      tags: ghcr.io/${{ github.repository }}:${{ github.ref_name }}-tobevpn
+      build-args: ""
+
   release:
     runs-on: ubuntu-latest
-    needs: [api, telegram]
+    needs: [api, telegram, tobevpn]
     permissions:
       contents: write
 
@@ -119,7 +128,7 @@ jobs:
 
             ---
 
-            - [Compare changes (${{ steps.latest-tag.outputs.previousTag }}...${{ steps.latest-tag.outputs.latestTag }})](https://github.com/remnashop/remnashop/compare/${{ steps.latest-tag.outputs.previousTag }}...${{ steps.latest-tag.outputs.latestTag }})
+            - [Compare changes (${{ steps.latest-tag.outputs.previousTag }}...${{ steps.latest-tag.outputs.latestTag }})](https://github.com/${{ github.repository }}/compare/${{ steps.latest-tag.outputs.previousTag }}...${{ steps.latest-tag.outputs.latestTag }})
 
             ---
 
@@ -127,14 +136,16 @@ jobs:
 
             `api` service:
             ```
-            ${{ !github.event.release.prerelease && 'ghcr.io/remnashop/remnashop:latest' || '' }}
-            ghcr.io/remnashop/remnashop:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
             ```
 
             `telegram` service (includes aiogram -- only this variant needs it):
             ```
-            ${{ !github.event.release.prerelease && 'ghcr.io/remnashop/remnashop:latest-telegram' || '' }}
-            ghcr.io/remnashop/remnashop:${{ github.ref_name }}-telegram
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}-telegram
+            ```
+            ToBeVPN service
+            ```
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}-tobevpn
             ```
           draft: false
           prerelease: ${{ github.event.release.prerelease }}

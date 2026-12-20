@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - main
+      - migration/1.2.1
   # the image workflows run these first: no image is built from a red commit
   workflow_call:
 
