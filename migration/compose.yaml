@@ -1,0 +1,241 @@
+name: remnashop-migration-121
+
+x-service: &base
+  networks: [private]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "2"}
+
+x-app: &app
+  <<: *base
+  image: remnashop-migration-api:1.2.1
+  pull_policy: never
+  environment: &app_env
+    APP_DOMAIN: shop.pilot.test
+    APP_ORIGINS: http://127.0.0.1:15000
+    APP_SECURE_COOKIES: "false"
+    APP_CRYPT_KEY: ${RSP_CRYPT_KEY:?Run pilot.py first}
+    APP_JWT_SECRET: ${RSP_JWT:?Run pilot.py first}
+    DATABASE_HOST: db
+    DATABASE_NAME: pilot
+    DATABASE_USER: pilot
+    DATABASE_PASSWORD: ${RSP_DB_PASSWORD:?Run pilot.py first}
+    REDIS_HOST: cache
+    REDIS_PASSWORD: ${RSP_CACHE_PASSWORD:?Run pilot.py first}
+    REMNAWAVE_HOST: http://panel:3000
+    REMNAWAVE_TOKEN: ${RSP_PANEL_TOKEN:?Run pilot.py first}
+    REMNAWAVE_WEBHOOK_SECRET: ${RSP_HOOK:?Run pilot.py first}
+  volumes:
+    - media:/opt/remnashop/media
+  depends_on:
+    api: {condition: service_healthy}
+
+services:
+  db:
+    <<: *base
+    image: postgres:17
+    environment:
+      POSTGRES_DB: pilot
+      POSTGRES_USER: pilot
+      POSTGRES_PASSWORD: ${RSP_DB_PASSWORD:?Run pilot.py first}
+      TZ: UTC
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pilot", "-d", "pilot"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  cache:
+    <<: *base
+    image: valkey/valkey:9-alpine
+    environment:
+      VALKEYCLI_AUTH: ${RSP_CACHE_PASSWORD:?Run pilot.py first}
+    command: ["sh", "-ec", "exec valkey-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$$VALKEYCLI_AUTH\""]
+    volumes:
+      - cache:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep PONG"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  api:
+    <<: *app
+    command: ["api"]
+    environment:
+      <<: *app_env
+      PILOT_PLATEGA_AUTOPAY: ${PILOT_PLATEGA_AUTOPAY:-0}
+      VALUTIX_REPORT_TOKEN: ${VALUTIX_REPORT_TOKEN:-}
+      PILOT_DEVICE_KEY: ${RSP_DEVICE_KEY:?Run pilot.py first}
+    depends_on:
+      db: {condition: service_healthy}
+      cache: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/readyz || exit 1"]
+      interval: 5s
+      start_period: 180s
+      timeout: 5s
+      retries: 12
+
+  telegram:
+    <<: *app
+    image: remnashop-migration-telegram:1.2.1
+    pull_policy: never
+    environment:
+      <<: *app_env
+      PILOT_DEVICE_KEY: ${RSP_DEVICE_KEY:?Run pilot.py first}
+      PILOT_PLATEGA_AUTOPAY: ${PILOT_PLATEGA_AUTOPAY:-0}
+    command: ["telegram"]
+    depends_on:
+      tobevpn: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5001/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on:
+      tobevpn: {condition: service_healthy}
+
+  scheduler:
+    <<: *app
+    command: ["scheduler"]
+
+  tobevpn:
+    <<: *base
+    image: remnashop-migration-fork:0075
+    labels:
+      pilot.tobevpn.version: ${RSP_DEVICE_VERSION:?Run pilot.py first}
+    pull_policy: never
+    command: ["uvicorn", "pilot_tobevpn.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8010", "--no-access-log"]
+    environment:
+      APP_DOMAIN: shop.pilot.test
+      APP_ASSETS_DIR: /opt/remnashop/media/fork
+      APP_CRYPT_KEY: ${RSP_CRYPT_KEY:?Run pilot.py first}
+      DATABASE_HOST: db
+      DATABASE_NAME: pilot
+      DATABASE_USER: pilot
+      DATABASE_PASSWORD: ${RSP_DB_PASSWORD:?Run pilot.py first}
+      REDIS_HOST: cache
+      REDIS_PASSWORD: ${RSP_CACHE_PASSWORD:?Run pilot.py first}
+      PILOT_DEVICE_KEY: ${RSP_DEVICE_KEY:?Run pilot.py first}
+      REDIS_NAME: "9"
+      REMNAWAVE_HOST: http://panel:3000
+      REMNAWAVE_TOKEN: ${RSP_PANEL_TOKEN:?Run pilot.py first}
+      REMNAWAVE_WEBHOOK_SECRET: offline
+      REMNAWAVE_API_VERSION: "3"
+      TOBEVPN_ENABLED: "true"
+      PILOT_QUOTES_ENABLED: "1"
+      BOT_TOKEN: "1234:offline-placeholder"
+      BOT_SECRET_TOKEN: offline
+      BOT_OWNER_ID: "1"
+      BOT_SUPPORT_USERNAME: pilot_support
+    volumes:
+      - ./tobevpn:/opt/remnashop/pilot_tobevpn:ro
+      - media:/opt/remnashop/media
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8010/health || exit 1"]
+      start_period: 120s
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  proxy:
+    <<: *base
+    image: nginx:stable-alpine
+    networks: [private, loopback]
+    ports:
+      - "127.0.0.1:15000:8080"
+      - "127.0.0.1:15003:8443"
+    volumes:
+      - "${RSP_CERT:?Run pilot.py first}:/etc/nginx/local.pem:ro"
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api: {condition: service_healthy}
+      telegram: {condition: service_healthy}
+      tobevpn: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  panel-db:
+    <<: *base
+    image: postgres:18.4
+    profiles: [panel]
+    environment:
+      POSTGRES_DB: panel
+      POSTGRES_USER: panel
+      POSTGRES_PASSWORD: ${RSP_PANEL_DB:?Run pilot.py first}
+      TZ: UTC
+    volumes:
+      - panel-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "panel", "-d", "panel"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  panel-cache:
+    <<: *base
+    image: valkey/valkey:9-alpine
+    profiles: [panel]
+    command: ["valkey-server", "--save", "", "--port", "0", "--unixsocket", "/var/run/valkey/valkey.sock", "--unixsocketperm", "777"]
+    volumes:
+      - panel-socket:/var/run/valkey
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-s", "/var/run/valkey/valkey.sock", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  panel:
+    <<: *base
+    profiles: [panel]
+    image: remnawave/backend:3.4.11
+    environment:
+      APP_PORT: "3000"
+      METRICS_PORT: "3001"
+      API_INSTANCES: "1"
+      DATABASE_URL: postgresql://panel:${RSP_PANEL_DB:?Run pilot.py first}@panel-db:5432/panel
+      REDIS_SOCKET: /var/run/valkey/valkey.sock
+      APP_SECRET: ${RSP_PANEL_SECRET:?Run pilot.py first}
+      PANEL_DOMAIN: localhost:15003
+      FRONT_END_DOMAIN: localhost:15003
+      SUB_PUBLIC_DOMAIN: panel.pilot.test/api/sub
+      METRICS_USER: pilot
+      METRICS_PASS: ${RSP_METRICS:?Run pilot.py first}
+      IS_TELEGRAM_NOTIFICATIONS_ENABLED: "false"
+      WEBHOOK_ENABLED: "false"
+      WEBHOOK_SECRET_HEADER: ${RSP_HOOK:?Run pilot.py first}
+    volumes:
+      - panel-socket:/var/run/valkey
+    depends_on:
+      panel-db: {condition: service_healthy}
+      panel-cache: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 10
+
+networks:
+  private:
+    internal: true
+  loopback: {}
+
+volumes:
+  db: {}
+  cache: {}
+  media: {}
+  panel-db: {}
+  panel-socket: {}

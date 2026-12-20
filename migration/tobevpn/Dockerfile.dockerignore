@@ -1,0 +1,5 @@
+*
+!migration/tobevpn/*.py
+!migration/tobevpn/*.sql
+migration/tobevpn/smoke.py
+migration/tobevpn/check.sql

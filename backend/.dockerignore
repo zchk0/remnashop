@@ -1,0 +1,5 @@
+*
+!app/
+!assets/
+**/__pycache__
+**/*.pyc

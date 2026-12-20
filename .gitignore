@@ -39,3 +39,12 @@ backend/media/
 
 # Worktrees
 .worktrees/
+
+# Offline rehearsal material
+*.tar.gz
+*.dump
+*.pem
+*.key
+backups/
+.env.*
+!.env.example
