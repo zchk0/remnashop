@@ -3,7 +3,7 @@ set -e
 
 TARGET="$1"
 
-if [ "$TARGET" = "api" ]; then
+if [ "$TARGET" = "api" ] || [ "$TARGET" = "migrate" ]; then
     python -m app.cli.legacy_guard || exit 1
     if ! python -m app.cli.pre_migration_dump; then
         echo "Pre-migration backup failed, migrations not applied! Exiting container..."
@@ -15,6 +15,7 @@ if [ "$TARGET" = "api" ]; then
         exit 1
     fi
     echo "Migrations applied"
+    if [ "$TARGET" = "migrate" ]; then exit 0; fi
 fi
 
 case "$TARGET" in
@@ -54,7 +55,7 @@ case "$TARGET" in
         exec python -m app.cli
         ;;
     *)
-        echo "Usage: docker-entrypoint.sh {api|telegram|worker|scheduler|cli}" >&2
+        echo "Usage: docker-entrypoint.sh {api|migrate|telegram|worker|scheduler|cli}" >&2
         exit 1
         ;;
 esac

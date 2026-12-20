@@ -1,183 +1,201 @@
-x-build: &build
-  image: ghcr.io/remnashop/remnashop:latest
+name: remnashop-121
 
-x-common: &common
-  ulimits:
-    nofile:
-      soft: 1048576
-      hard: 1048576
+x-service: &base
   restart: unless-stopped
-  networks:
-    - remnawave-network
-
-x-logging: &logging
+  networks: [private]
   logging:
     driver: json-file
-    options:
-      max-size: 100m
-      max-file: 5
+    options: {max-size: "50m", max-file: "5"}
+  ulimits:
+    nofile: {soft: 1048576, hard: 1048576}
 
-x-env: &env
-  env_file: .env
+x-environment: &shared
+  APP_DOMAIN: ${APP_DOMAIN:?}
+  APP_CRYPT_KEY: ${APP_CRYPT_KEY:?}
+  DATABASE_HOST: rs121-db
+  DATABASE_NAME: remnashop_121
+  DATABASE_USER: shop121
+  DATABASE_PASSWORD: ${DATABASE_PASSWORD:?}
+  REDIS_HOST: rs121-cache
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+  REMNAWAVE_HOST: ${REMNAWAVE_HOST:?}
+  REMNAWAVE_TOKEN: ${REMNAWAVE_TOKEN:?}
+  REMNAWAVE_WEBHOOK_SECRET: ${REMNAWAVE_WEBHOOK_SECRET:?}
+  REMNAWAVE_CADDY_TOKEN: ${REMNAWAVE_CADDY_TOKEN:-}
+  REMNAWAVE_CF_CLIENT_ID: ${REMNAWAVE_CF_CLIENT_ID:-}
+  REMNAWAVE_CF_CLIENT_SECRET: ${REMNAWAVE_CF_CLIENT_SECRET:-}
+  REMNAWAVE_COOKIE: ${REMNAWAVE_COOKIE:-}
+
+x-shop-env: &shop-env
+  <<: *shared
+  APP_JWT_SECRET: ${APP_JWT_SECRET:?}
+  APP_SECURE_COOKIES: "true"
+  APP_WORKERS: ${APP_WORKERS:-1}
+  WORKER_PROCESSES: ${WORKER_PROCESSES:-1}
+  WORKER_MAX_ASYNC_TASKS: ${WORKER_MAX_ASYNC_TASKS:-25}
+  BOT_API_URL: ${BOT_API_URL:-https://api.telegram.org}
+  BOT_WEBHOOK_DOMAIN: ${BOT_WEBHOOK_DOMAIN-}
+  PILOT_PLATEGA_AUTOPAY: ${PLATEGA_AUTOPAY:-0}
+
+x-device: &device
+  <<: *base
+  image: ghcr.io/zchk0/remnashop:${FORK_RELEASE:?}-tobevpn
+  volumes: [media:/opt/remnashop/media]
+  environment:
+    <<: *shared
+    APP_ASSETS_DIR: /opt/remnashop/media/fork
+    DEVICE_SCHEMA_TARGET: fork_1069
+    REMNAWAVE_API_VERSION: "3"
+    REDIS_NAME: "9"
+    PILOT_DEVICE_KEY: ${DEVICE_BRIDGE_KEY:?}
+    PILOT_QUOTES_ENABLED: "1"
+    TOBEVPN_ENABLED: "true"
+    TOBEVPN_FCM_SERVICE_ACCOUNT_JSON: ${TOBEVPN_FCM_SERVICE_ACCOUNT_JSON:-}
+    TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB: ${TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB:-0}
+    BOT_TOKEN: ${BOT_TOKEN:?}
+    BOT_SECRET_TOKEN: ${BOT_SECRET_TOKEN:?}
+    BOT_OWNER_ID: ${BOT_OWNER_ID:?}
+    BOT_SUPPORT_USERNAME: ${BOT_SUPPORT_USERNAME:?}
+
+x-shop: &shop
+  <<: *base
+  image: ghcr.io/zchk0/remnashop:${FORK_RELEASE:?}
+  networks: [private, panel]
+  environment: *shop-env
+  volumes:
+    - media:/opt/remnashop/media
+    - logs:/opt/remnashop/logs
+    - ./backups-121:/opt/remnashop/media/backups
+  depends_on:
+    api: {condition: service_healthy}
+    tobevpn: {condition: service_healthy}
+
+x-api: &api
+  <<: *shop
+  command: ["api"]
+  environment: &api-env
+    <<: *shop-env
+    PILOT_DEVICE_KEY: ${DEVICE_BRIDGE_KEY:?}
+    VALUTIX_REPORT_TOKEN: ${VALUTIX_REPORT_TOKEN:-}
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/readyz"]
+    interval: 5s
+    timeout: 5s
+    retries: 12
+    start_period: 60s
 
 services:
-  remnashop-db:
+  rs121-db:
+    <<: *base
     image: postgres:17
     command: ["postgres", "-c", "max_connections=${DATABASE_MAX_CONNECTIONS:-200}"]
-    container_name: "remnashop-db"
-    hostname: remnashop-db
-    <<: [*common, *logging, *env]
     environment:
-      - POSTGRES_USER=${DATABASE_USER:-remnashop}
-      - POSTGRES_PASSWORD=${DATABASE_PASSWORD}
-      - POSTGRES_DB=${DATABASE_NAME:-remnashop}
-      - TZ=UTC
-    volumes:
-      - remnashop-db-data:/var/lib/postgresql/data
+      POSTGRES_DB: remnashop_121
+      POSTGRES_USER: shop121
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?}
+    volumes: [db:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${DATABASE_USER:-remnashop} -d $${DATABASE_NAME:-remnashop}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop121", "-d", "remnashop_121"]
       interval: 3s
-      timeout: 10s
-      retries: 3
+      retries: 20
 
-  remnashop-redis:
+  rs121-cache:
+    <<: *base
     image: valkey/valkey:9-alpine
-    container_name: "remnashop-redis"
-    hostname: remnashop-redis
-    <<: [*common, *logging, *env]
-    command: >
-      sh -c '
-      ARGS="--save \"\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction --loglevel warning";
-      if [ -n "$${REDIS_PASSWORD}" ]; then
-        exec valkey-server $${ARGS} --requirepass "$${REDIS_PASSWORD}";
-      else
-        exec valkey-server $${ARGS};
-      fi'
-    volumes:
-      - remnashop-redis-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "valkey-cli $${REDIS_PASSWORD:+-a \"$$REDIS_PASSWORD\"} ping | grep PONG"]
-      interval: 3s
-      timeout: 10s
-      retries: 3
-
-  remnashop:
-    container_name: "remnashop"
-    hostname: remnashop
-    <<: [*build, *common, *logging, *env]
-    command: ["api"]
-    volumes:
-      - ./logs:/opt/remnashop/logs
-      - remnashop-media-data:/opt/remnashop/media
-      # on the host, not in the volume: a copy job (rclone, restic) can take it off the server
-      - ./backups:/opt/remnashop/media/backups
-    ports:
-      - 127.0.0.1:5000:${APP_PORT:-5000}
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${APP_PORT:-5000}/readyz || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      # a first start on an old-version database migrates it before serving
-      start_period: 600s
-    depends_on:
-      remnashop-db:
-        condition: service_healthy
-      remnashop-redis:
-        condition: service_healthy
-
-  # optional: a second api for the dashboard only, so a flood on the cabinet, the
-  # bot or the panel webhooks leaves the dashboard answering; COMPOSE_PROFILES=admin-api
-  # turns it on, and the reverse proxy sends the dashboard's domain to its port
-  remnashop-admin-api:
-    container_name: "remnashop-admin-api"
-    hostname: remnashop-admin-api
-    profiles: ["admin-api"]
-    <<: [*build, *common, *logging, *env]
-    command: ["api"]
     environment:
-      APP_INSTANCE_NAME: "admin"
-    volumes:
-      - ./logs:/opt/remnashop/logs
-      - remnashop-media-data:/opt/remnashop/media
-      - ./backups:/opt/remnashop/media/backups
-    ports:
-      - 127.0.0.1:${ADMIN_API_PORT:-5002}:${APP_PORT:-5000}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    command: ['sh', '-ec', 'exec valkey-server --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"']
+    volumes: [cache:/data]
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${APP_PORT:-5000}/readyz || exit 1"]
+      test: ["CMD-SHELL", 'valkey-cli -a "$$REDIS_PASSWORD" ping | grep PONG']
+      interval: 3s
+      retries: 20
+
+  migrate:
+    <<: *shop
+    networks: [private]
+    restart: "no"
+    command: ["migrate"]
+    depends_on:
+      rs121-db: {condition: service_healthy}
+      rs121-cache: {condition: service_healthy}
+
+  device-init:
+    <<: *device
+    restart: "no"
+    command: ["python", "-c", "import asyncio; from pilot_tobevpn.app import AppConfig, install; asyncio.run(install(AppConfig.get(), initialize=True))"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  api:
+    <<: *api
+    depends_on:
+      device-init: {condition: service_completed_successfully}
+
+  admin-api:
+    <<: *api
+    profiles: [admin-api]
+    ports: ['127.0.0.1:${ADMIN_API_PORT:-15012}:5000']
+    environment:
+      <<: *api-env
+      APP_INSTANCE_NAME: admin
+    depends_on:
+      api: {condition: service_healthy}
+
+  tobevpn:
+    <<: *device
+    networks: [private, panel]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8010/health"]
       interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    depends_on:
-      remnashop:
-        condition: service_healthy
+      retries: 20
 
-  remnashop-telegram:
-    container_name: "remnashop-telegram"
-    hostname: remnashop-telegram
-    image: ghcr.io/remnashop/remnashop:latest-telegram
-    <<: [*common, *logging, *env]
+  telegram:
+    <<: *shop
+    image: ghcr.io/zchk0/remnashop:${FORK_RELEASE:?}-telegram
     command: ["telegram"]
-    volumes:
-      - ./logs:/opt/remnashop/logs
-      - remnashop-media-data:/opt/remnashop/media
-    ports:
-      - 127.0.0.1:${BOT_PORT:-5001}:${BOT_PORT:-5001}
+    environment:
+      <<: *shop-env
+      PILOT_DEVICE_KEY: ${DEVICE_BRIDGE_KEY:?}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${BOT_PORT:-5001}/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    depends_on:
-      remnashop:
-        condition: service_healthy
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5001/health"]
+      interval: 5s
+      retries: 20
 
-  remnashop-worker:
-    container_name: "remnashop-worker"
-    hostname: remnashop-worker
-    <<: [*build, *common, *logging, *env]
+  worker:
+    <<: *shop
     command: ["worker"]
-    volumes:
-      - ./logs:/opt/remnashop/logs
-      - remnashop-media-data:/opt/remnashop/media
-      # on the host, not in the volume: a copy job (rclone, restic) can take it off the server
-      - ./backups:/opt/remnashop/media/backups
-    ports:
-      - 127.0.0.1:${APP_METRICS_PORT:-9110}:${APP_METRICS_PORT:-9110}
-    depends_on:
-      remnashop:
-        condition: service_healthy
 
-  remnashop-scheduler:
-    container_name: "remnashop-scheduler"
-    hostname: remnashop-scheduler
-    <<: [*build, *common, *logging, *env]
+  scheduler:
+    <<: *shop
     command: ["scheduler"]
+
+  gateway:
+    <<: *base
+    image: nginx:stable-alpine
+    networks: [private, ingress]
+    ports:
+      - "127.0.0.1:${FORK_HTTP_PORT:-15010}:8080"
     volumes:
-      - ./logs:/opt/remnashop/logs
-      - remnashop-media-data:/opt/remnashop/media
+      - ./deploy/shop.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      remnashop:
-        condition: service_healthy
+      api: {condition: service_healthy}
+      tobevpn: {condition: service_healthy}
+      telegram: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      retries: 10
 
 networks:
-  remnawave-network:
-    name: remnawave-network
-    driver: bridge
-    external: true
+  private: {internal: true}
+  ingress: {}
+  panel: {external: true, name: remnawave-network}
 
 volumes:
-  remnashop-db-data:
-    name: remnashop-db-data
-    driver: local
-    external: false
-  remnashop-redis-data:
-    name: remnashop-redis-data
-    driver: local
-    external: false
-  remnashop-media-data:
-    name: remnashop-media-data
-    driver: local
-    external: false
+  db: {}
+  cache: {}
+  media: {}
+  logs: {}

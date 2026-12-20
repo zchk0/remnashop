@@ -1,6 +1,7 @@
 """Private device API. Never run the old shop lifespan or its webhook setup."""
 
 import asyncio
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -79,16 +80,24 @@ async def upgrade(conn: asyncpg.Connection) -> None:
             await conn.execute("UPDATE tobevpn.revision SET version=$1", step)
 
 
-async def install(config: AppConfig) -> None:
+async def install(config: AppConfig, *, initialize: bool = False) -> None:
     db = config.database
-    if (db.host, db.name) not in {("db", "pilot"), ("127.0.0.1", "remnashop")}:
-        raise RuntimeError("Only the private pilot or isolated rehearsal is supported")
+    production = (
+        os.getenv("DEVICE_SCHEMA_TARGET") == "fork_1069"
+        and (db.host, db.name) == ("rs121-db", "remnashop_121")
+    )
+    if not production and (db.host, db.name) not in {("db", "pilot"), ("127.0.0.1", "remnashop")}:
+        raise RuntimeError("Unexpected device database target")
     conn = await asyncpg.connect(db.dsn.replace("postgresql+asyncpg", "postgresql"))
     try:
         async with conn.transaction():
             await conn.execute("SELECT pg_advisory_xact_lock(1069, 75)")
             if await conn.fetchval("SELECT version_num FROM public.alembic_version") != "1069":
-                raise RuntimeError("Pilot expects 1069")
+                raise RuntimeError("Device API expects 1069")
+            if production and not initialize:
+                if await conn.fetchval("SELECT version FROM tobevpn.revision") != 9:
+                    raise RuntimeError("Run device-init before serving requests")
+                return
             if await conn.fetchval("SELECT to_regclass('tobevpn.revision') IS NOT NULL"):
                 if await conn.fetchval("SELECT version FROM tobevpn.revision") not in (
                     1,
@@ -103,6 +112,8 @@ async def install(config: AppConfig) -> None:
                 ):
                     raise RuntimeError("Unexpected device schema")
             else:
+                if production and await conn.fetchval("SELECT EXISTS(SELECT FROM public.users)"):
+                    raise RuntimeError("Existing users require a verified device import")
                 await conn.execute("CREATE SCHEMA tobevpn; SET LOCAL search_path=tobevpn,public")
                 for name in ("schema", "views"):
                     await conn.execute((HERE / f"{name}.sql").read_text())
