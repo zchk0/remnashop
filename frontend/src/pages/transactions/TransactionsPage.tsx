@@ -1,3 +1,4 @@
+import { ValutixReport } from "./ValutixReport";
 import type { ParseKeys } from "i18next";
 import {
   ArrowLeftRight,
@@ -165,6 +166,7 @@ function TransactionsListPage() {
 
   return (
     <>
+      {permissions.includes("ANALYTICS_REVENUE_VIEW") && <ValutixReport />}
       <TransactionsFilters>
         {/* filters share one glass strip beside the tabs */}
         <div className="glass-panel flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-3xl p-1.5 md:flex-nowrap">

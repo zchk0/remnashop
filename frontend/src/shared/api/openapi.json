@@ -3198,6 +3198,11 @@
             "title": "Ad Link Ids",
             "type": "array"
           },
+          "available_tasks": {
+            "default": false,
+            "title": "Available Tasks",
+            "type": "boolean"
+          },
           "expired_within_days": {
             "anyOf": [
               {
@@ -3346,6 +3351,11 @@
             "title": "Ad Link Ids",
             "type": "array"
           },
+          "available_tasks": {
+            "default": false,
+            "title": "Available Tasks",
+            "type": "boolean"
+          },
           "expired_within_days": {
             "anyOf": [
               {
@@ -3482,6 +3492,7 @@
         },
         "required": [
           "user_ids",
+          "available_tasks",
           "subscription",
           "plan_ids",
           "expires_within_days",
@@ -7991,6 +8002,8 @@
           "BACKUP_S3_OBJECT_INVALID",
           "BROADCAST_NOT_FOUND",
           "BROADCAST_INVALID_STATUS",
+          "BROADCAST_IMPORTED_REVIEW",
+          "BROADCAST_IMPORTED_MEDIA",
           "BROADCAST_HTML_INVALID",
           "BROADCAST_TEXT_TOO_LONG",
           "BROADCAST_VARIABLE_UNKNOWN",
@@ -8160,6 +8173,7 @@
           "MERGE_BOTH_PRIVILEGED",
           "MERGE_CHOICE_MISSING",
           "MERGE_IDENTITY_CONFLICT",
+          "MERGE_FORK_DATA",
           "MERGE_PREVIEW_STALE",
           "MERGE_SAME_ACCOUNT",
           "MERGE_TOKEN_INVALID",
@@ -8181,6 +8195,7 @@
           "PANEL_USER_ALREADY_LINKED",
           "PANEL_USER_NOT_FOUND",
           "PANEL_USER_TOO_RECENT",
+          "PANEL_USER_DEVICE_TRIAL",
           "PASSKEYS_DISABLED",
           "PASSKEYS_NOT_CONFIGURED",
           "PASSKEY_CHALLENGE_EXPIRED",
@@ -8720,6 +8735,34 @@
           }
         },
         "title": "FirstTouchRequest",
+        "type": "object"
+      },
+      "FulfillTransactionRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_subscription_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Subscription Id"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "FulfillTransactionRequest",
         "type": "object"
       },
       "FulfillmentHold": {
@@ -12859,7 +12902,8 @@
           "PAYPEAR",
           "CISPAY",
           "PAY_2328",
-          "RECRYPTO"
+          "RECRYPTO",
+          "RIVARAPAY"
         ],
         "title": "PaymentGatewayType",
         "type": "string"
@@ -20324,6 +20368,11 @@
             ],
             "title": "Fulfilled Subscription Id"
           },
+          "fulfillment_approved": {
+            "default": false,
+            "title": "Fulfillment Approved",
+            "type": "boolean"
+          },
           "fulfillment_hold": {
             "anyOf": [
               {
@@ -20444,6 +20493,7 @@
           }
         },
         "required": [
+          "fulfillment_approved",
           "id",
           "user_id",
           "user",

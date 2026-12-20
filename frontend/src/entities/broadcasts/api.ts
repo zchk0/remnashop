@@ -13,6 +13,7 @@ export type BroadcastChannel = ApiSchema<"BroadcastChannel">;
 
 export interface BroadcastAudience {
   user_ids: number[];
+  available_tasks?: boolean;
   subscription: SubscriptionFilter[];
   plan_ids: number[];
   expires_within_days: number | null;
@@ -69,6 +70,7 @@ export type AudiencePreview = Omit<ApiSchema<"AudiencePreviewResponse">, "by_cha
 
 export const EMPTY_AUDIENCE: BroadcastAudience = {
   user_ids: [],
+  available_tasks: false,
   subscription: [],
   plan_ids: [],
   expires_within_days: null,

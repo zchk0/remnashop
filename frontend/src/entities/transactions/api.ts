@@ -95,8 +95,10 @@ export function getTransaction(transactionId: number, signal?: AbortSignal): Pro
 }
 
 /** FAILED/CANCELED become PAID; a PAID order without a subscription is redispatched. */
-export function fulfillTransaction(transactionId: number): Promise<TransactionItem> {
-  return apiPost<TransactionItem, Record<string, never>>(`/transactions/${transactionId}/actions/fulfill`, {});
+export function fulfillTransaction(transactionId: number, reason: string, target?: number): Promise<TransactionItem> {
+  return apiPost<TransactionItem, { reason: string; target_subscription_id?: number }>(
+    `/transactions/${transactionId}/actions/fulfill`, { reason, target_subscription_id: target },
+  );
 }
 
 export type RefundPreview = ApiSchema<"RefundPreviewResponse">;
@@ -120,7 +122,8 @@ export function canRefundTransaction(order: TransactionItem): boolean {
 }
 
 export function canFulfillTransaction(order: TransactionItem): boolean {
-  if (order.status === "FAILED" || order.status === "CANCELED") return true;
+  if (order.is_test || order.fulfilled_subscription_id !== null) return false;
+  if (order.status === "FAILED" || order.status === "CANCELED") return !order.fulfillment_approved;
   return order.status === "PAID" && order.fulfilled_subscription_id === null;
 }
 

@@ -86,6 +86,9 @@ function TransactionDetailsDialogBody({
   const [order, setOrder] = useState(initialOrder);
   const [isConfirmingFulfill, setIsConfirmingFulfill] = useState(false);
   const [isFulfilling, setIsFulfilling] = useState(false);
+  const [reason, setReason] = useState("");
+  const [target, setTarget] = useState("");
+  const needsTarget = order.purchase_type !== "NEW" && order.target_subscription_id === null;
   const [isChecking, setIsChecking] = useState(false);
   const [refundPreview, setRefundPreview] = useState<RefundPreview | null>(null);
   const [isRefunding, setIsRefunding] = useState(false);
@@ -101,13 +104,15 @@ function TransactionDetailsDialogBody({
   const gatewayLabel = order.payment_method
     ? `${transactionGatewayLabel(order.gateway_type, t)} · ${t(`settings.gateways.choices.payment_methods.${order.payment_method}`)}`
     : transactionGatewayLabel(order.gateway_type, t);
-  const statusLabel = t(`transactions.status.${order.status}`);
+  const statusLabel = order.fulfillment_approved && (order.status === "CANCELED" || order.status === "FAILED")
+    ? t(order.fulfilled_subscription_id === null ? "transactions.fulfill.approvedUnpaid" : "transactions.fulfill.issuedUnpaid")
+    : t(`transactions.status.${order.status}`);
   const none = t("common.none");
 
   const handleFulfill = async () => {
     setIsFulfilling(true);
     try {
-      const fulfilled = await fulfillTransaction(order.id);
+      const fulfilled = await fulfillTransaction(order.id, reason.trim(), needsTarget ? Number(target) : undefined);
       setOrder(fulfilled);
       onChanged?.(fulfilled);
       toast.success(t("transactions.fulfill.success"));
@@ -403,21 +408,37 @@ function TransactionDetailsDialogBody({
           message={
             order.status === "PAID"
               ? t("transactions.fulfill.confirm")
-              : t("transactions.fulfill.confirmStatusChange", {
-                  status: statusLabel,
-                  paid: t("transactions.status.PAID"),
-                })
+              : t("transactions.fulfill.confirmUnpaid")
           }
           confirmLabel={t("transactions.fulfill.action")}
           cancelLabel={t("common.cancel")}
           danger={order.status !== "PAID"}
           icon={PackageCheck}
           onConfirm={() => {
+            if (!reason.trim()) {
+              toast.error(t("transactions.fulfill.reasonRequired"));
+              return;
+            }
+            if (needsTarget && (!/^[1-9][0-9]*$/.test(target) || Number(target) > 2147483647)) {
+              toast.error(t("transactions.fulfill.targetRequired"));
+              return;
+            }
             setIsConfirmingFulfill(false);
             void handleFulfill();
           }}
           onCancel={() => setIsConfirmingFulfill(false)}
-        />
+        >
+          <label className="flex flex-col gap-1">
+            {t("transactions.fulfill.reason")}
+            <textarea required maxLength={500} className="rounded border p-2" value={reason}
+              onChange={(event) => setReason(event.target.value)} />
+          </label>
+          {needsTarget && <label className="flex flex-col gap-1">
+            {t("transactions.fulfill.target")}
+            <input required inputMode="numeric" className="rounded border p-2" value={target}
+              onChange={(event) => setTarget(event.target.value)} />
+          </label>}
+        </ConfirmDialog>
       )}
     </>
   );

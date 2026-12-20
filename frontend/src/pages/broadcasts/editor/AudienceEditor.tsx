@@ -181,6 +181,16 @@ export function AudienceEditor({
   // one row per filter: its choice under the label, its controls folded out under it, one open at a time
   const filters: { key: string; icon: LucideIcon; label: string; summary: string; panel: ReactNode }[] = [
     {
+      key: "available-tasks",
+      icon: Layers,
+      label: t("broadcasts.audience.availableTasks"),
+      summary: audience.available_tasks ? t("common.yes") : any,
+      panel: [
+        chip("any-tasks", !audience.available_tasks, any, () => set({ available_tasks: false })),
+        chip("with-tasks", Boolean(audience.available_tasks), t("common.yes"), () => set({ available_tasks: true })),
+      ],
+    },
+    {
       key: "subscription",
       icon: Layers,
       label: t("broadcasts.editor.audience.subscription"),

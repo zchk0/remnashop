@@ -1913,7 +1913,8 @@
         "PAYPALYCH": "Paypalych",
         "PAYPEAR": "PayPear",
         "RIOPAY": "RioPay",
-        "SEVERPAY": "SeverPay"
+        "SEVERPAY": "SeverPay",
+        "RIVARAPAY": "Rivara Pay"
       },
       "fields": {
         "access_token": "Access token",
@@ -1961,7 +1962,8 @@
         "recurring_max_overdue_hours": "Stop retrying after expiry",
         "recurring_notice_lead_hours": "Notice before charge",
         "recurring_consent_prechecked": "Auto-renewal box ticked in advance",
-        "min_amount": "Minimum payment amount"
+        "min_amount": "Minimum payment amount",
+        "rivara_methods": "Rivara Pay payment methods"
       },
       "choices": {
         "payment_methods": {
@@ -4046,7 +4048,14 @@
       "confirm": "The customer will receive the subscription from this order.",
       "confirmStatusChange": "The transaction status will change from “{{status}}” to “{{paid}}” and it will count towards revenue. Issue the subscription only if the payment was actually received.",
       "success": "Issuing started — the subscription will appear for the customer in a few seconds.",
-      "error": "Failed to issue the subscription."
+      "error": "Failed to issue the subscription.",
+      "confirmUnpaid": "This grants the subscription without confirming payment. A later payment will be recorded without granting it again.",
+      "reason": "Reason for fulfillment",
+      "reasonRequired": "Enter a reason for fulfillment",
+      "target": "Target subscription ID",
+      "targetRequired": "Enter the target subscription ID",
+      "approvedUnpaid": "Fulfillment approved, payment unconfirmed",
+      "issuedUnpaid": "Fulfilled manually, payment unconfirmed"
     },
     "checkPayment": {
       "action": "Check payment",
@@ -4278,6 +4287,16 @@
     "tabs": {
       "orders": "Orders",
       "recurring": "Auto-renewals"
+    },
+    "valutix": {
+      "title": "Valutix report",
+      "from": "Start date",
+      "to": "End date",
+      "load": "Load report",
+      "loading": "Loading report",
+      "received": "Received",
+      "count": "Completed orders",
+      "error": "Could not load the Valutix report"
     }
   },
   "subscriptions": {
@@ -5311,7 +5330,11 @@
     "RECURRING_NOT_AVAILABLE": "Auto-renewal isn’t available for this subscription.",
     "RECURRING_RETRY_NOT_ALLOWED": "This recurring payment can’t be retried under the current consent.",
     "RECURRING_PAYMENT_STATE_CHANGED": "The recurring payment changed. Refresh the list and try again.",
-    "TRANSLATION_TOO_LONG": "The text is too long: the bot can’t show it in one message."
+    "TRANSLATION_TOO_LONG": "The text is too long: the bot can’t show it in one message.",
+    "MERGE_FORK_DATA": "These accounts have ToBeVPN data or Platega automatic renewal. That data needs a separate transfer before the accounts can be merged.",
+    "PANEL_USER_DEVICE_TRIAL": "This profile belongs to an anonymous ToBeVPN device. Select the customer's regular subscription.",
+    "BROADCAST_IMPORTED_REVIEW": "Create a new broadcast and review its audience before sending. An imported device-task draft can be sent with its original filter.",
+    "BROADCAST_IMPORTED_MEDIA": "Upload the attachment again before sending this imported draft."
   },
   "loyalty": {
     "settings": {
@@ -5415,7 +5438,8 @@
       "withEmail": "With email",
       "withoutEmail": "Without email",
       "filters_one": "{{count}} filter",
-      "filters_other": "{{count}} filters"
+      "filters_other": "{{count}} filters",
+      "availableTasks": "Available ToBeVPN tasks"
     },
     "create": "New broadcast",
     "search": "Search by text",

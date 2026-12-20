@@ -73,6 +73,7 @@ export function audienceParts(
 ): string[] {
   const parts: string[] = [];
   if (a.user_ids.length) parts.push(t("broadcasts.audience.users", { count: a.user_ids.length }));
+  if (a.available_tasks) parts.push(t("broadcasts.audience.availableTasks"));
   if (a.subscription.length) {
     // the editor's chip names
     const names = a.subscription.map((s) => t(`broadcasts.editor.audience.subscriptionChip.${s}` as ParseKeys));
