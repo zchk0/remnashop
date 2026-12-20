@@ -1,6 +1,8 @@
 """Run 1.2.1 tests against disposable PostgreSQL and Valkey, never the pilot DB."""
 
 import argparse
+import io
+import tarfile
 import logging
 import shutil
 import subprocess
@@ -47,8 +49,25 @@ def suite(paths: list[str]) -> None:
         shutil.copytree(
             BACKEND / "tests", deps / "tests", ignore=shutil.ignore_patterns("__pycache__")
         )
-        logos = deps / "logos"
-        shutil.copytree(BACKEND.parent / "frontend/src/features/gateway-settings/logos", logos)
+        # Avoid thousands of small file reads over Docker Desktop bind mounts.
+        payload = io.BytesIO()
+        with tarfile.open(fileobj=payload, mode="w") as archive:
+            for path in deps.iterdir():
+                dest = "opt/remnashop/tests" if path.name == "tests" else "tmp/deps/" + path.name
+                archive.add(path, arcname=dest)
+            archive.add(BACKEND / "pyproject.toml", arcname="opt/remnashop/pyproject.toml")
+            for relative in (
+                "features/gateway-settings/logos",
+                "shared/api/openapi.json",
+                "shared/i18n/locales",
+                "pages/broadcasts/details/RecipientsTable.tsx",
+            ):
+                archive.add(
+                    BACKEND.parent / "frontend/src" / relative,
+                    arcname="opt/frontend/src/" + relative,
+                )
+            for sql in (HERE / "tobevpn").glob("*.sql"):
+                archive.add(sql, arcname="opt/migration/tobevpn/" + sql.name)
         network = ["--network", f"container:{target}"]
         cache = (
             lab.docker(
@@ -80,23 +99,14 @@ def suite(paths: list[str]) -> None:
                     "/opt/remnashop/frontend",
                     "-e",
                     "PYTHONDONTWRITEBYTECODE=1",
-                    "-v",
-                    f"{deps.as_posix()}:/tmp/deps:ro",
-                    "-v",
-                    f"{deps.as_posix()}/tests:/opt/remnashop/tests:ro",
-                    "-v",
-                    f"{BACKEND.as_posix()}/pyproject.toml:/opt/remnashop/pyproject.toml:ro",
-                    "-v",
-                    f"{logos.as_posix()}:/opt/frontend/src/features/gateway-settings/logos:ro",
-                    "-v",
-                    f"{BACKEND.parent.as_posix()}/frontend/src/shared/api/openapi.json:/opt/frontend/src/shared/api/openapi.json:ro",
-                    "-v",
-                    f"{HERE.as_posix()}/tobevpn:/opt/migration/tobevpn:ro",
+                    "-i",
                     "--entrypoint",
                     "python",
                     "remnashop-migration-telegram:1.2.1",
-                    "-m",
-                    "pytest",
+                    "-c",
+                    "import sys,tarfile,os; "
+                    "tarfile.open(fileobj=sys.stdin.buffer,mode='r|').extractall('/',filter='data'); "
+                    "os.execv(sys.executable,[sys.executable,'-m','pytest',*sys.argv[1:]])",
                     "-p",
                     "no:cacheprovider",
                     "--tb=short",
@@ -107,6 +117,7 @@ def suite(paths: list[str]) -> None:
                     "--maxfail=30",
                     *paths,
                 ],
+                input=payload.getvalue(),
                 check=False,
                 timeout=3600,
             )

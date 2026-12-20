@@ -170,6 +170,10 @@ async def test_claim_activation_concurrent_calls_against_cap_only_one_succeeds(
         async with engine.begin() as connection:
             if promocode_id is not None:
                 await connection.execute(
+                    text("DELETE FROM tobevpn.promocode_activations WHERE promocode_id = :id"),
+                    {"id": promocode_id},
+                )
+                await connection.execute(
                     text("DELETE FROM promocode_activations WHERE promocode_id = :id"),
                     {"id": promocode_id},
                 )
