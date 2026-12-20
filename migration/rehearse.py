@@ -238,13 +238,6 @@ def catalog_sql(rows: bytes, *, replay: bool = False) -> bytes:
 
 def media_rows(archive: Path) -> bytes:
     # Read only the four files audited in 4.2.1, without extracting anything to disk.
-    selected = {
-        "banners/default.jpg": 102840,
-        "banners/ru/earning.png": 386498,
-        "translations/ru/custom.ftl": 1486,
-        "translations/en/custom.ftl": 1176,
-    }
-    rows = bytearray()
     with archive.open("rb") as stream:
         stamp = SNAPSHOTS.get(hashlib.file_digest(stream, "sha256").hexdigest())
         if not stamp:
@@ -255,6 +248,17 @@ def media_rows(archive: Path) -> bytes:
             if not nested:
                 raise ValueError("Assets archive missing")
             directory = io.BytesIO(nested.read())
+    return asset_rows(directory)
+
+
+def asset_rows(directory: io.BytesIO) -> bytes:
+    selected = {
+        "banners/default.jpg": 102840,
+        "banners/ru/earning.png": 386498,
+        "translations/ru/custom.ftl": 1486,
+        "translations/en/custom.ftl": 1176,
+    }
+    rows = bytearray()
     with tarfile.open(fileobj=directory, mode="r|gz") as files:
         for member in files:
             path = member.name.removeprefix("remnashop/assets/")

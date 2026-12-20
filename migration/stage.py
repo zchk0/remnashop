@@ -1,0 +1,214 @@
+"""Build verified 0075 and 1069 restore points without starting a shop or contacting providers."""
+
+import argparse
+import hashlib
+import logging
+import secrets
+from pathlib import Path
+
+import rehearse as lab
+from check_rollback import files, require_unchanged, state
+from check_tobevpn import isolated_services
+
+HERE = Path(__file__).resolve().parent
+LOG = logging.getLogger("stage")
+
+
+def dump(db):
+    return lab.docker(
+        "exec", db, "pg_dump", "-Fc", "--no-acl", "-U", "remnashop", "remnashop"
+    )
+
+
+def restore(db, data, revision):
+    lab.docker(
+        "exec",
+        "-i",
+        db,
+        "pg_restore",
+        "--single-transaction",
+        "--exit-on-error",
+        "--no-owner",
+        "--no-acl",
+        "-U",
+        "remnashop",
+        "-d",
+        "remnashop",
+        data=data,
+    )
+    lab.require_schema(db, revision, 37 if revision == "0075" else 72)
+
+
+def target_sql(container, sql):
+    return lab.docker(
+        "exec",
+        "-i",
+        container,
+        "psql",
+        "-XAtq",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "shop121",
+        "-d",
+        "remnashop_121",
+        data=sql,
+    )
+
+
+def install_empty(container, data, expected):
+    if (
+        target_sql(
+            container,
+            b"""SELECT current_database()='remnashop_121' AND current_user='shop121'
+        AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspname NOT LIKE 'pg_%'
+            AND nspname NOT IN ('information_schema','public'))
+        AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace)
+        AND NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database()
+            AND backend_type='client backend' AND pid<>pg_backend_pid());""",
+        ).strip()
+        != b"t"
+    ):
+        raise RuntimeError("Expected an idle, empty 121 database")
+    lab.docker(
+        "exec",
+        "-i",
+        container,
+        "pg_restore",
+        "--single-transaction",
+        "--exit-on-error",
+        "--no-owner",
+        "--no-acl",
+        "-U",
+        "shop121",
+        "-d",
+        "remnashop_121",
+        data=data,
+    )
+    rows = target_sql(container, lab.sql_file("fingerprint.sql"))
+    result = {}
+    for row in rows.splitlines():
+        kind, name, metrics = row.split(b"|", 2)
+        result[kind + b" " + name] = metrics
+    require_unchanged(expected, result)
+    LOG.info("Verified 1069 under shop121 with %d fingerprints", len(result))
+
+
+def handover(source, target, test, device_image):
+    nonce = secrets.token_hex(24)
+    lab.sql(
+        target,
+        f"CREATE TABLE staging_guard(nonce text); INSERT INTO staging_guard VALUES ('{nonce}');".encode(),
+    )
+    with isolated_services(target) as (_, options):
+        result = lab.docker(
+            "run",
+            "--rm",
+            "-i",
+            *options,
+            "-v",
+            f"{(HERE / 'sessions').as_posix()}:/opt/remnashop/session_checks:ro",
+            device_image,
+            "python",
+            "-m",
+            "session_checks.commit",
+            nonce,
+            *(["test"] if test else []),
+            data=lab.sql(source, lab.sql_file("sessions/export.sql")),
+        )
+    fields = result.splitlines()[-1].split()
+    if (
+        len(fields) != 8
+        or fields[0] != b"COMMIT"
+        or not all(v.isdigit() for v in fields[1:])
+    ):
+        raise RuntimeError("Missing session commit")
+    counts = list(map(int, fields[1:]))
+    if counts[0] != int(lab.sql(source, b"SELECT count(*) FROM device_sessions")):
+        raise RuntimeError("Session count differs")
+    LOG.info("Sessions total/renewable/access/revoked/expired/verified/push %s", counts)
+    return counts
+
+
+def stage(
+    original, media, baseline, test=False, device_image="remnashop-migration-fork:0075"
+):
+    with lab.database("source") as source, lab.database("target") as target:
+        restore(source, original, "0075")
+        lab.sql(
+            source,
+            b"ALTER DATABASE remnashop SET default_transaction_read_only = on;",
+            "postgres",
+        )
+        require_unchanged(baseline, state(source))
+        LOG.info("Verified 0075 restore against %d fingerprints", len(baseline))
+        lab.migrate(target)
+        lab.require_schema(target, "1069", 72)
+        lab.import_catalog(source, target, False)
+        rows = lab.sql(source, lab.sql_file("export-data.sql"))
+        script = lab.import_sql("import-data.sql", rows + media)
+        checks = lab.sql_file("check-stage.sql")
+        if test:
+            checks += b"\n" + lab.sql_file("check-data.sql")
+        if script.count(b"-- data checks\n") != 1:
+            raise RuntimeError("Missing data check location")
+        lab.sql(target, script.replace(b"-- data checks\n", checks))
+        digest = hashlib.sha256(rows).digest()
+        lab.reconcile(source, target, digest)
+        counts = handover(source, target, test, device_image)
+        lab.reconcile(source, target, digest)
+        require_unchanged(baseline, state(source))
+        final = state(target)
+        if b"table tobevpn.session_handover" not in final:
+            raise RuntimeError("Missing session guard")
+        prepared = dump(target)
+    with lab.database("rollback") as fresh:
+        restore(fresh, prepared, "1069")
+        require_unchanged(final, state(fresh))
+        LOG.info("Verified 1069 restore against %d fingerprints", len(final))
+        if test:
+            lab.sql(
+                fresh,
+                b"UPDATE tobevpn.device_sessions SET revoked_at=now() WHERE id=(SELECT min(id) FROM tobevpn.device_sessions WHERE revoked_at IS NULL)",
+            )
+            try:
+                require_unchanged(final, state(fresh))
+            except RuntimeError:
+                LOG.info("Changed session blocked rollback")
+            else:
+                raise RuntimeError("Session change undetected")
+    if test:
+        with lab.database("install") as clean:
+            lab.sql(
+                clean,
+                b"CREATE ROLE shop121 LOGIN; CREATE DATABASE remnashop_121 OWNER shop121;",
+                "postgres",
+            )
+            install_empty(clean, prepared, final)
+            try:
+                install_empty(clean, prepared, final)
+            except RuntimeError as error:
+                if "idle, empty" not in str(error):
+                    raise
+            else:
+                raise RuntimeError("Accepted non-empty destination")
+    return prepared, final, counts
+
+
+def rehearse(archive):
+    body = lab.shop_section(archive)
+    files(archive)
+    with lab.database("snapshot") as db:
+        lab.sql(db, body)
+        lab.require_schema(db, "0075", 37)
+        original = dump(db)
+        baseline = state(db)
+    stage(original, lab.media_rows(archive), baseline, test=True)
+    LOG.info("Passed. No persistent database or session export.")
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    rehearse(parser.parse_args().archive)

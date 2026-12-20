@@ -22,18 +22,21 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
-def check():
+def check(frozen=False):
+    inventory = {}
     expected = None
     for service in (*APPS, "remnashop-db", "remnashop-redis"):
-        ids = docker("compose", "ps", "-q", service).splitlines()
+        ids = docker("compose", "ps", "-aq" if frozen else "-q", service).splitlines()
         if len(ids) != 1:
-            sys.exit(f"{service}: expected exactly one running container")
+            sys.exit(f"{service}: expected exactly one container")
         status, image = docker(
             "inspect", "--format", "{{.State.Status}} {{.Image}}", ids[0]
         ).split()
         print(service, status, image)
-        if status != "running":
-            sys.exit(f"{service}: not running")
+        inventory[service] = (ids[0], image)
+        required = "exited" if frozen and service != "remnashop-db" else "running"
+        if status != required:
+            sys.exit(f"{service}: expected {required}")
         if service in APPS:
             if image == PREVIOUS_INDEX:
                 sys.exit(f"{service}: running v0.10.41-zchk0, expected v0.10.42-zchk0")
@@ -47,6 +50,7 @@ def check():
             ):
                 sys.exit(f"{service}: unexpected image for v0.10.42-zchk0 on {arch}")
     print("All three application images match v0.10.42-zchk0.")
+    return inventory
 
 
 if __name__ == "__main__":
