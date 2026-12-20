@@ -33,7 +33,7 @@ def test_refusal_names_the_specific_reason() -> None:
 
     assert promocode_refusal_key(expired) == "ntf-promocode.expired"
     assert promocode_refusal_key(missing) == "ntf-promocode.not-found"
-    assert promocode_refusal_key(limit) == "ntf-promocode.not-available"
+    assert promocode_refusal_key(limit) == "ntf-promocode.limit-reached"
 
 
 def test_every_refusal_key_exists_in_each_locale() -> None:

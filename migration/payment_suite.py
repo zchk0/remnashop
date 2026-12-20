@@ -55,6 +55,7 @@ def suite(paths: list[str]) -> None:
             for path in deps.iterdir():
                 dest = "opt/remnashop/tests" if path.name == "tests" else "tmp/deps/" + path.name
                 archive.add(path, arcname=dest)
+            archive.add(BACKEND.parent / "docker-entrypoint.sh", arcname="opt/docker-entrypoint.sh")
             archive.add(BACKEND / "pyproject.toml", arcname="opt/remnashop/pyproject.toml")
             for relative in (
                 "features/gateway-settings/logos",
@@ -106,6 +107,8 @@ def suite(paths: list[str]) -> None:
                     "-c",
                     "import sys,tarfile,os; "
                     "tarfile.open(fileobj=sys.stdin.buffer,mode='r|').extractall('/',filter='data'); "
+                    # Worker discovery resolves ../backend relative to the repository entrypoint.
+                    "os.symlink('/opt/remnashop', '/opt/backend'); "
                     "os.execv(sys.executable,[sys.executable,'-m','pytest',*sys.argv[1:]])",
                     "-p",
                     "no:cacheprovider",

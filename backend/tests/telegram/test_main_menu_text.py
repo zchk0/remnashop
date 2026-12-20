@@ -82,12 +82,14 @@ def test_default_menu_is_valid_html_for_every_state(
         validate_telegram_html(text, code=ErrorCode.TRANSLATION_HTML_INVALID)
 
 
-def test_active_block_shows_limits_and_expiry() -> None:
+def test_active_block_shows_limits_without_expiry_date() -> None:
     text = _menu()
 
     assert "💳 Подписка" in text
     assert "100 ГБ" in text
-    assert "01.01.2027" in text
+    assert "Лимит устройств</b>: 3" in text
+    assert "Действует до" not in text
+    assert "01.01.2027" not in text
 
 
 def test_expired_block_shows_grace_only_in_grace() -> None:
