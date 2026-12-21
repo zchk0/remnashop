@@ -41,6 +41,8 @@ with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
     (path / "deploy").mkdir()
     shutil.copy(ROOT / "deploy/shop.conf", path / "deploy/shop.conf")
+    shutil.copy(ROOT / "deploy/private.yml", path / "deploy/private.yml")
+    shutil.copy(ROOT / "docker-compose.caddy.yml", path / "docker-compose.caddy.yml")
     for mode in ("internal", "external"):
         file = f"docker-compose.prod.{mode}.yml"
         shutil.copy(ROOT / file, path / file)
@@ -78,6 +80,23 @@ with tempfile.TemporaryDirectory() as tmp:
             "COMPOSE_PROFILES": "",
         }
         config = json.loads(run("--profile", "admin-api", "config", "--format", "json"))
+        closed = json.loads(
+            run(
+                "-f",
+                "docker-compose.caddy.yml",
+                "-f",
+                "deploy/private.yml",
+                "config",
+                "--format",
+                "json",
+            )
+        )
+        assert (
+            "remnashop-121-gateway"
+            in closed["services"]["gateway"]["networks"]["caddy"]["aliases"]
+        )
+        for name in ("api", "device-init", "migrate", "rs121-db", "rs121-cache"):
+            assert set(closed["services"][name]["networks"]) == {"private"}
         assert config["networks"]["panel"].get("external", False) == (
             mode == "internal"
         )
@@ -113,6 +132,24 @@ with tempfile.TemporaryDirectory() as tmp:
         for n in json.loads(run("config", "--format", "json"))["networks"].values()
     )
     try:
+        run(
+            "-f",
+            "deploy/private.yml",
+            "up",
+            "-d",
+            "--pull",
+            "never",
+            "--wait",
+            "--wait-timeout",
+            "180",
+            "api",
+            capture=False,
+        )
+        assert set(run("ps", "--services", "--status", "running").split()) == {
+            "rs121-db",
+            "rs121-cache",
+            "api",
+        }
         run(
             "up",
             "-d",
@@ -154,6 +191,7 @@ with httpx.Client(base_url="http://gateway:8080", trust_env=False, timeout=10) a
         "/internal/device-quotes": 404,
         "/internal/telegram-ui": 404,
         "/internal/platega-autopay": 404,
+        "/api/v1/auth/bootstrap": 404,
         "/api/v1/telegram": 404,
         "/api/v1/remnawave": 400,
     }.items():

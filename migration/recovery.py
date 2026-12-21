@@ -143,6 +143,9 @@ def images(folder, legacy, planned):
         "docker-compose.prod.external.yml",
         "deploy/shop.conf",
         "deploy/.env.example",
+        "deploy/private.yml",
+        "deploy/Caddyfile.zchk",
+        "docker-compose.caddy.yml",
         "deploy/check_legacy.py",
     ):
         (folder / name).parent.mkdir(exist_ok=True)

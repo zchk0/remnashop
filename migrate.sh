@@ -7,8 +7,13 @@ case "${1:-}" in
     shift
     exec python3 "$root/deploy/migrate_env.py" "$@"
     ;;
+  preflight|upgrade|status|rollback|finish)
+    exec python3 "$root/migration/cutover.py" "$@"
+    ;;
   *)
     echo 'Usage: bash migrate.sh prepare [--source /opt/remnashop/.env] [--dry-run]' >&2
+    echo '       bash migrate.sh preflight|upgrade [--release TAG] [--variant external|internal] [--pull]' >&2
+    echo '       bash migrate.sh status|rollback|finish' >&2
     exit 2
     ;;
 esac

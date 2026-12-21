@@ -9,7 +9,6 @@ import tarfile
 from pathlib import Path
 
 import rehearse as lab
-from pilot import build_devices
 from check_tobevpn import isolated_services
 
 
@@ -103,6 +102,8 @@ def require_unchanged(before, after):
 def run(archive: Path) -> None:
     body = lab.shop_section(archive)
     files(archive)
+    from pilot import build_devices
+
     build_devices()
     with lab.database("source") as source, lab.database("target") as target:
         lab.prepare_pair(source, target, body)

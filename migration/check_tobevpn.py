@@ -10,7 +10,6 @@ from pathlib import Path
 
 import rehearse as lab
 
-from pilot import build_devices
 
 
 def verify_telegram(network: list[str], options: list[str]) -> None:
@@ -157,6 +156,8 @@ def main() -> None:
     args = parser.parse_args()
     archive = args.archive
     body = lab.shop_section(archive)
+    from pilot import build_devices
+
     build_devices()
     with lab.database("source") as source, lab.database("target") as target:
         lab.prepare_pair(source, target, body)
