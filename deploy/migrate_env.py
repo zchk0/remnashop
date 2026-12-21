@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from prepare_env import GENERATED, validate_legacy_key
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = "v1.2.1-zchk0"
+RELEASE = "v1.2.1-zchk1"
 DOMAIN = re.compile(r"(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}")
 REQUIRED = (
     "APP_DOMAIN",
