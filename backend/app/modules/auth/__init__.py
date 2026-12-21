@@ -1,3 +1,4 @@
+from app.modules.auth.bootstrap_request import BootstrapRequest
 from app.modules.auth.di import get_auth_providers
 from app.modules.auth.dto import RevokeOtherSessionsDto
 from app.modules.auth.events import RescueCliAction, RescueCliUsedEvent
@@ -20,6 +21,7 @@ __all__ = [
     "DEEPLINK_BINDING_COOKIE",
     "OAUTH_BINDING_COOKIE",
     "AuthResponse",
+    "BootstrapRequest",
     "IssuedSession",
     "PasskeyCounter",
     "RescueCliAction",

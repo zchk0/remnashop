@@ -12,7 +12,7 @@ from app.core.config import AppConfig
 from app.core.db.crypt_key import assert_crypt_key_matches
 from app.core.db.standalone import standalone_session
 from app.core.security import hash_password, verify_password
-from app.modules.auth.api.schemas import BootstrapRequest
+from app.modules.auth import BootstrapRequest
 from app.modules.settings import SettingsRepository
 from app.modules.users import UserRepository
 
