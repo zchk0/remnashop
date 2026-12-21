@@ -8,6 +8,10 @@ from app.core.db.models.bot_settings import BotSettings
 from app.core.db.models.transaction import Transaction
 from app.core.enums import PaymentGatewayType, TransactionStatus
 from app.core.exceptions import ConflictError
+from app.modules.plans.dto import SetPlanDurationDto
+from app.modules.settings.dto import UpdateShopSettingsDto
+from app.modules.settings.repository import SettingsRepository
+from app.modules.transactions.checkout_pricing import CheckoutPricer
 from app.modules.transactions.dto import CheckTransactionPaymentDto
 from app.modules.transactions.gateways.platega import PlategaGateway
 from app.modules.transactions.gateways.valutix import ValutixGateway
@@ -20,6 +24,7 @@ from tests.modules.transactions.gateways.support import (
     json_response,
 )
 from tests.modules.transactions.test_check_payment import _order, _use_case
+from tests.modules.transactions.test_usecases import _make_unlimited, _seed_subscription
 
 
 @pytest.mark.parametrize("kind", [PaymentGatewayType.PLATEGA, PaymentGatewayType.VALUTIX])
@@ -107,3 +112,85 @@ async def test_device_quote_uses_telegram_pricing(
     assert Decimal(option["plan_amount"]) == 500
     assert Decimal(option["markup_amount"]) == 50
     assert Decimal(option["min_amount_raise"]) == 50
+
+
+@pytest.mark.parametrize("purchase", ["NEW", "RENEW", "CHANGE"])
+async def test_device_quote_batch(
+    client,
+    user_id,
+    plan,
+    plan_repository,
+    session,
+    subscription_repository,
+    gateway_repository,
+    uow,
+    monkeypatch,
+    purchase,
+):
+    monkeypatch.setenv("PILOT_DEVICE_KEY", "offline")
+    kind = PaymentGatewayType.YOOKASSA
+    async with uow:
+        await session.merge(BotSettings(id=1, username="pilot_example_bot"))
+        await gateway_repository.update_settings(kind, {"shop_id": "123", "api_key": "test"})
+        await gateway_repository.set_active(kind, True)
+        await gateway_repository.set_channels(kind, telegram_enabled=True, cabinet_enabled=False)
+        await gateway_repository.set_markup(kind, None, Decimal("10"))
+        await plan_repository.set_durations(
+            plan.id,
+            [
+                SetPlanDurationDto(days=30, order_index=0, base_price=Decimal("500")),
+                SetPlanDurationDto(days=90, order_index=1, base_price=Decimal("1200")),
+            ],
+        )
+        await SettingsRepository(session).update_shop_settings(
+            UpdateShopSettingsDto(
+                plan_change_credit_enabled=False,
+                fields_set=frozenset({"plan_change_credit_enabled"}),
+            )
+        )
+        target = None
+        if purchase != "NEW":
+            target = await _seed_subscription(
+                subscription_repository,
+                user_id=user_id,
+                remnawave_user_id=81827,
+                plan_id=plan.id if purchase == "RENEW" else plan.id + 100,
+            )
+    calls = 0
+    original = CheckoutPricer.load_purchasable_plan
+
+    async def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(CheckoutPricer, "load_purchasable_plan", counted)
+    endpoint = "/internal/device-quotes"
+    payload = {
+        "user_id": user_id,
+        "plan_id": plan.id,
+        "days": [30, 90, 30],
+        "purchase": purchase,
+        "target": target,
+    }
+    headers = {"Authorization": "Bearer offline"}
+    response = await client.post(endpoint, json=payload, headers=headers)
+    assert response.status_code == 200, response.text
+    result = response.json()["methods"]
+    assert calls == 1
+    assert set(result) == {"30", "90"}
+    assert Decimal(result["30"][0]["final_amount"]) == 550
+    assert Decimal(result["90"][0]["final_amount"]) == 1320
+    if purchase == "RENEW":
+        async with uow:
+            await _make_unlimited(subscription_repository, target)
+        unavailable = await client.post(
+            endpoint, json={**payload, "purchase": "CHANGE"}, headers=headers
+        )
+        assert unavailable.status_code == 200
+        assert unavailable.json() == {"username": None, "methods": {}}
+    if purchase == "CHANGE":
+        refused = await client.post(
+            endpoint, json={**payload, "target": target + 1000}, headers=headers
+        )
+        assert refused.status_code == 400
