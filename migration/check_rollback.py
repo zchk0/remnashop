@@ -13,7 +13,7 @@ from pilot import build_devices
 from check_tobevpn import isolated_services
 
 
-def files(archive: Path) -> None:
+def files(archive: Path) -> bytes:
     # Verify the original directory backup without extracting secrets into the workspace.
     with archive.open("rb") as stream:
         stamp = lab.SNAPSHOTS[hashlib.file_digest(stream, "sha256").hexdigest()]
@@ -60,6 +60,7 @@ def files(archive: Path) -> None:
     if assets != 30:
         raise ValueError("Unexpected asset set")
     lab.LOG.info("Read configuration, service key, Compose and %d assets in memory", assets)
+    return selected[".env"]
 
 
 def state(container: str) -> dict[bytes, bytes]:

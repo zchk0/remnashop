@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import logging
 import secrets
 from pathlib import Path
@@ -130,8 +131,64 @@ def handover(source, target, test, device_image):
     return counts
 
 
+def transfer_settings(source, target, env, test):
+    rows = json.loads(
+        lab.sql(
+            source,
+            b"""
+        SELECT json_agg(g ORDER BY id) FROM (
+            SELECT id,type,currency,order_index,is_active,settings::jsonb AS settings
+            FROM payment_gateways WHERE type::text NOT IN ('FLIPPAY','RIVARAPAY')
+        ) g""",
+        )
+    )
+
+    def run(values):
+        lab.docker(
+            "run",
+            "--rm",
+            "-i",
+            "--network",
+            f"container:{target}",
+            "--log-driver",
+            "none",
+            "-v",
+            f"{HERE / 'working_settings.py'}:/settings.py:ro",
+            "--entrypoint",
+            "python",
+            *lab.test_environment(),
+            lab.IMAGE,
+            "-c",
+            "import runpy; runpy.run_path('/settings.py', run_name='__main__')",
+            data=json.dumps({"env": values, "rows": rows}).encode(),
+        )
+
+    def rejected(values, expected):
+        try:
+            run(values)
+        except RuntimeError as error:
+            if expected not in str(error):
+                raise
+        else:
+            raise RuntimeError("Unsafe settings accepted")
+
+    if test:
+        rejected(dict(env, BOT_OWNER_ID="-1"), "owner mismatch")
+        rejected(dict(env, APP_CRYPT_KEY="invalid"), "gateway decryption")
+        rejected(dict(env, BOT_TOKEN=""), "missing Telegram")
+    run(env)
+    if test:
+        rejected(env, "unexpected staging state")
+    LOG.info("Verified Telegram and 14 gateways, including 4 active methods")
+
+
 def stage(
-    original, media, baseline, test=False, device_image="remnashop-migration-fork:0075"
+    original,
+    media,
+    baseline,
+    test=False,
+    device_image="remnashop-migration-fork:0075",
+    settings=None,
 ):
     with lab.database("source") as source, lab.database("target") as target:
         restore(source, original, "0075")
@@ -158,7 +215,25 @@ def stage(
         counts = handover(source, target, test, device_image)
         lab.reconcile(source, target, digest)
         require_unchanged(baseline, state(source))
+        if settings is not None:
+            before = state(target)
+            transfer_settings(source, target, settings, test)
         final = state(target)
+        if settings is not None:
+            allowed = {
+                b"table public." + table
+                for table in (
+                    b"shop_settings",
+                    b"bot_settings",
+                    b"payment_gateways",
+                    b"access_settings",
+                    b"referral_settings",
+                )
+            }
+            require_unchanged(
+                {k: v for k, v in before.items() if k not in allowed},
+                {k: v for k, v in final.items() if k not in allowed},
+            )
         if b"table tobevpn.session_handover" not in final:
             raise RuntimeError("Missing session guard")
         prepared = dump(target)
@@ -195,15 +270,38 @@ def stage(
     return prepared, final, counts
 
 
-def rehearse(archive):
+def rehearsal_settings(env):
+    # Only for pinned snapshots. Keep the actual bot and support details out of tests.
+    def literal(name):
+        values = [
+            line.split(b"=", 1)[1]
+            for line in env.splitlines()
+            if line.startswith(name + b"=")
+        ]
+        if len(values) != 1:
+            raise ValueError("Missing or duplicate rehearsal field")
+        return values[0].decode().strip().strip("\"'")
+
+    return dict(
+        APP_CRYPT_KEY=literal(b"APP_CRYPT_KEY"),
+        BOT_OWNER_ID=literal(b"BOT_OWNER_ID"),
+        BOT_TOKEN="100000:dummy",
+        BOT_SECRET_TOKEN="dummy",
+        BOT_SUPPORT_URL="https://example.invalid",
+        BOT_SUPPORT_USERNAME="example",
+    )
+
+
+def rehearse(archive, with_settings=False):
     body = lab.shop_section(archive)
-    files(archive)
+    env = files(archive)
+    settings = rehearsal_settings(env) if with_settings else None
     with lab.database("snapshot") as db:
         lab.sql(db, body)
         lab.require_schema(db, "0075", 37)
         original = dump(db)
         baseline = state(db)
-    stage(original, lab.media_rows(archive), baseline, test=True)
+    stage(original, lab.media_rows(archive), baseline, test=True, settings=settings)
     LOG.info("Passed. No persistent database or session export.")
 
 
@@ -211,4 +309,12 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    rehearse(parser.parse_args().archive)
+    parser.add_argument(
+        "--check-settings",
+        action="store_true",
+        help="Use local fork API image and synthetic Telegram credentials",
+    )
+    args = parser.parse_args()
+    if args.check_settings:
+        lab.IMAGE = "rs532-api:check"
+    rehearse(args.archive, args.check_settings)

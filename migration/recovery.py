@@ -19,6 +19,7 @@ from check_rollback import require_unchanged, state
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "deploy"))
+import migrate_env  # noqa: E402
 import check_legacy  # noqa: E402
 from prepare_env import validate_legacy_key  # noqa: E402
 
@@ -243,7 +244,23 @@ def source_archive(folder):
     return lab.asset_rows(io.BytesIO((folder / "source.tar.gz").read_bytes()))
 
 
-def capture(folder, variant):
+def working_settings(source, target):
+    fields = (
+        "APP_CRYPT_KEY",
+        "BOT_TOKEN",
+        "BOT_SECRET_TOKEN",
+        "BOT_OWNER_ID",
+        "BOT_SUPPORT_URL",
+        "BOT_SUPPORT_USERNAME",
+    )
+    expected = migrate_env.settings(source)
+    values = migrate_env.read_fields(target, fields)
+    if any(values[k] != expected[k] for k in fields):
+        raise ValueError("Prepared environment differs from the frozen shop")
+    return values
+
+
+def capture(folder, variant, with_settings=False):
     validate_legacy_key(Path(".env").read_bytes())
     inventory = cold()
     db = inventory[DB][0]
@@ -287,6 +304,7 @@ def capture(folder, variant):
         raise RuntimeError("Review mismatched local infrastructure tags")
     # Keep secrets and recovery artifacts outside both checkouts.
     write(folder / "target.env", env.read_bytes())
+    settings = working_settings(Path(".env"), env) if with_settings else None
     original = state(db)
     record(folder / "0075.state", fingerprint(original))
     write(folder / "0075.dump", stage.dump(db))
@@ -308,6 +326,7 @@ def capture(folder, variant):
         (folder / "0075.dump").read_bytes(),
         media,
         original,
+        settings=settings,
         device_image=old["remnashop"],
     )
     write(folder / "1069.dump", prepared)
@@ -357,8 +376,11 @@ def main():
     )
     parser.add_argument("folder", type=Path)
     parser.add_argument("--variant", choices=("internal", "external"))
+    parser.add_argument("--working-settings", action="store_true")
     parser.add_argument("--sha256")
     args = parser.parse_args()
+    if args.working_settings and args.action != "capture":
+        parser.error("--working-settings requires capture")
     logging.basicConfig(level=logging.INFO)
     folder = args.folder.resolve()
     if args.action in ("verify", "install-empty"):
@@ -385,7 +407,7 @@ def main():
     if args.action == "local":
         local(folder)
     else:
-        capture(folder, args.variant)
+        capture(folder, args.variant, args.working_settings)
 
 
 if __name__ == "__main__":

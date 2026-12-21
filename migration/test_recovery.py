@@ -11,6 +11,50 @@ from recovery import check_legacy as legacy
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_only_required_settings_pass_to_stage(self):
+        selected = dict.fromkeys(
+            (
+                "APP_CRYPT_KEY",
+                "BOT_TOKEN",
+                "BOT_SECRET_TOKEN",
+                "BOT_OWNER_ID",
+                "BOT_SUPPORT_URL",
+                "BOT_SUPPORT_USERNAME",
+            ),
+            "sample",
+        )
+        with (
+            patch.object(
+                kit.migrate_env,
+                "settings",
+                return_value=dict(selected, REMNAWAVE_TOKEN="other"),
+            ),
+            patch.object(kit.migrate_env, "read_fields", return_value=selected) as read,
+        ):
+            self.assertEqual(kit.working_settings("old", "new"), selected)
+            self.assertEqual(set(read.call_args.args[1]), set(selected))
+            for field in selected:
+                with self.subTest(field=field):
+                    read.return_value = {**selected, field: "changed"}
+                    with self.assertRaisesRegex(ValueError, "differs"):
+                        kit.working_settings("old", "new")
+
+    def test_staged_secrets_only_use_stdin(self):
+        with (
+            patch.object(
+                kit.lab, "sql", return_value=b'[{"settings":"mock-credential"}]'
+            ),
+            patch.object(kit.lab, "docker") as docker,
+        ):
+            kit.stage.transfer_settings(
+                "src", "dst", {"BOT_TOKEN": "mock-token"}, False
+            )
+            args = docker.call_args.args
+            self.assertIn("container:dst", args)
+            for value in ("mock-token", "mock-credential"):
+                self.assertNotIn(value, str(args))
+                self.assertIn(value.encode(), docker.call_args.kwargs["data"])
+
     def setUp(self):
         self.images = {key: legacy.INDEX for key in legacy.APPS}
         self.images.update({kit.DB: kit.PROD_DB, kit.CACHE: kit.PROD_CACHE})
