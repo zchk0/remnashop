@@ -1,0 +1,12 @@
+# Optional overlay for the existing Caddy container on the same Docker host.
+services:
+  gateway:
+    networks:
+      private: {}
+      ingress: {}
+      caddy:
+        aliases: [remnashop-121-gateway]
+networks:
+  caddy:
+    external: true
+    name: remnawave-network

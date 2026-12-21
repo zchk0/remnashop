@@ -181,7 +181,7 @@ def settings(path):
             account, separators=(",", ":")
         )
     if len(hosts) > 1:
-        print("Multiple panel hosts. API uses the first, ToBeVPN retains the list.")
+        print("Multiple panel hosts. API and ToBeVPN retain the ordered list.")
     if old["BOT_MINI_APP"]:
         print("BOT_MINI_APP requires review in the Telegram settings step.")
     return {"FORK_RELEASE": RELEASE, "PLATEGA_AUTOPAY": "0", **values}
@@ -222,6 +222,7 @@ def check(path, expected, root):
             or device["PILOT_DEVICE_KEY"] != api["PILOT_DEVICE_KEY"]
             or api["VALUTIX_REPORT_TOKEN"] != expected["VALUTIX_REPORT_TOKEN"]
             or api["REMNAWAVE_HOST"] != expected["REMNAWAVE_HOST"]
+            or api["REMNAWAVE_HOSTS"] != expected["DEVICE_REMNAWAVE_HOST"]
             or device["REMNAWAVE_HOST"] != expected["DEVICE_REMNAWAVE_HOST"]
             or any(
                 device[k] != expected[k]

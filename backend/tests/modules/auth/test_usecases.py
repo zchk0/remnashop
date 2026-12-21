@@ -5,6 +5,7 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cli.claim_imported_owner import ClaimDeniedError, claim
 from app.core.actor import SyntheticActor
 from app.core.config import AppConfig
 from app.core.db.models import EventOutboxEntry
@@ -1012,3 +1013,29 @@ async def test_passwordless_owner_is_not_claimable_without_the_marker(
     assert exc_info.value.code is ErrorCode.OWNER_ALREADY_EXISTS
     unchanged = await user_repository.find_by_id(owner.id)
     assert unchanged is not None and unchanged.login is None and unchanged.password_hash is None
+
+
+async def test_claim_imported_owner_from_console(
+    session: AsyncSession,
+    user_repository: UserRepository,
+    settings_repository: SettingsRepository,
+    config: AppConfig,
+    uow: UnitOfWork,
+    event_publisher: EventPublisher,
+    session_repository: SessionRepository,
+) -> None:
+    original = await _pending_claim_owner(session, user_repository)
+    creds = BootstrapRequest(login="shop-owner", password=PASSWORD)
+    pepper = config.crypt_key.get_secret_value()
+    with pytest.raises(ClaimDeniedError):
+        await claim(session, 123, creds, pepper)
+    await claim(session, 777001, creds, pepper)
+    await session.commit()
+    with pytest.raises(ClaimDeniedError):
+        await claim(session, 777001, creds, pepper)
+    assert not (await settings_repository.get_oauth_settings()).owner_claim_pending
+    use_case = _login_use_case(
+        user_repository, uow, config, event_publisher, session_repository, settings_repository
+    )
+    owner, issued = await use_case.execute(creds.login, PASSWORD, CLIENT_IP, USER_AGENT)
+    assert owner.id == original.id and owner.telegram_id == 777001 and issued.access_token

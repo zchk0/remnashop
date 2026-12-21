@@ -14,6 +14,7 @@ _USERNAME_PREFIX: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9_]{1,16}$")
 
 
 class RemnawaveConfig(BaseConfig, env_prefix="REMNAWAVE_"):
+    hosts: SecretStr = SecretStr("")
     host: SecretStr = SecretStr("http://remnawave:3000")
     token: SecretStr
     caddy_token: SecretStr = SecretStr("")
@@ -22,6 +23,17 @@ class RemnawaveConfig(BaseConfig, env_prefix="REMNAWAVE_"):
     webhook_secret: Optional[SecretStr] = None
     cookie: SecretStr = SecretStr("")
     username_prefix: str = REMNASHOP_PREFIX
+
+    @property
+    def panel_urls(self) -> list[str]:
+        urls = [self.url.get_secret_value()]
+        for host in self.hosts.get_secret_value().split(","):
+            if not host.strip():
+                continue
+            url = self.model_copy(update={"host": SecretStr(host.strip())}).url.get_secret_value()
+            if url not in urls:
+                urls.append(url)
+        return urls
 
     @property
     def is_external(self) -> bool:

@@ -1,7 +1,10 @@
+from decimal import Decimal
+
 from loguru import logger
 
 from app.core.actor import Actor
 from app.core.db.uow import UnitOfWork
+from app.core.enums import ReferralRewardType
 from app.core.exceptions import ConflictError
 from app.core.ports import EventPublisher
 from app.core.usecase import UseCase
@@ -47,9 +50,20 @@ class AttachReferralOnRegistrationUseCase(UseCase[AttachReferralOnRegistrationDt
 
         try:
             async with self._uow:
-                await self._referral_repository.create_referral(
+                edge = await self._referral_repository.create_referral(
                     referrer_id=referrer.id, referred_id=user.id, level=level
                 )
+                days = await self._referral_repository.claim_invitation_days(user.id)
+                if days and settings.enabled:
+                    await self._referral_repository.create_reward(
+                        referral_id=edge.id,
+                        referrer_id=referrer.id,
+                        subscription_id=None,
+                        payment_key=f"invite:{user.id}",
+                        type=ReferralRewardType.EXTRA_DAYS,
+                        amount=Decimal(days),
+                    )
+                    await self._user_repository.credit_bonus_days(referrer.id, days)
                 await self._event_publisher.publish(
                     ReferralAttachedEvent(
                         user=user,

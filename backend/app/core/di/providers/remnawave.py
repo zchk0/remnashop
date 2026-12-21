@@ -7,6 +7,7 @@ from redis.asyncio import Redis
 from remnapy import RemnawaveSDK
 
 from app.core.config import AppConfig
+from app.core.panel_failover import PanelFailover
 from app.core.panel_writes import PanelWriteRecorder
 from app.core.resilient_transport import ResilientTransport
 
@@ -30,7 +31,10 @@ class RemnawaveProvider(Provider):
 
         # with transport= given, AsyncClient ignores verify/limits/...
         # kwargs, so TLS and pooling go on AsyncHTTPTransport(...)
-        transport = PanelWriteRecorder(ResilientTransport(AsyncHTTPTransport()), redis)
+        transport = PanelWriteRecorder(
+            ResilientTransport(PanelFailover(AsyncHTTPTransport(), config.remnawave.panel_urls)),
+            redis,
+        )
         client = AsyncClient(
             base_url=f"{config.remnawave.url.get_secret_value()}/api",
             headers=headers,

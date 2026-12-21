@@ -1,0 +1,6 @@
+bot2.zchk.ru, bot2.tobevpn.help {
+	encode zstd gzip
+	reverse_proxy remnashop-121-gateway:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}

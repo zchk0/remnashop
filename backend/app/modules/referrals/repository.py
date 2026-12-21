@@ -16,6 +16,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    text,
     update,
 )
 from sqlalchemy.exc import IntegrityError
@@ -447,12 +448,32 @@ class ReferralRepository:
         )
         return list((await self.session.execute(stmt)).tuples().all())
 
+    async def claim_invitation_days(self, user_id: int) -> int:
+        # Only the migrated fork has this policy. Reserve the first registration
+        # even while disabled, so relinking cannot create a later entitlement.
+        if not await self.session.scalar(
+            text("SELECT to_regclass('fork_import.invited_users') IS NOT NULL")
+        ):
+            return 0
+        days = await self.session.scalar(
+            text("""
+            WITH first_link AS (
+                INSERT INTO fork_import.invited_users (user_id) VALUES (:user_id)
+                ON CONFLICT DO NOTHING RETURNING user_id
+            )
+            SELECT p.days FROM first_link CROSS JOIN fork_import.invitation_policy p
+            WHERE p.auto_issue AND p.days > 0 AND p.beneficiary='referrer_id'
+        """),
+            {"user_id": user_id},
+        )
+        return int(days or 0)
+
     async def create_reward(
         self,
         *,
         referral_id: int,
         referrer_id: int,
-        subscription_id: int,
+        subscription_id: Optional[int],
         payment_key: str,
         type: ReferralRewardType,
         amount: Decimal,

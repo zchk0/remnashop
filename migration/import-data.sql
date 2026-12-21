@@ -228,10 +228,15 @@ CREATE TEMP TABLE new_rewards AS
            (data->>'updated_at')::timestamptz AS updated_at
     FROM incoming WHERE kind='referral_rewards' AND (data->>'is_issued')::boolean;
 -- No synthetic payments. The invitation bonus belongs to the referrer, not the invitee.
+CREATE TABLE IF NOT EXISTS fork_import.invited_users (user_id bigint PRIMARY KEY);
+INSERT INTO fork_import.invited_users
+    SELECT DISTINCT (data->>'referred_id')::bigint FROM incoming
+    WHERE kind='referrals' AND data->>'referred_id' IS NOT NULL ON CONFLICT DO NOTHING;
 CREATE OR REPLACE VIEW fork_import.invitation_policy AS
     SELECT invitation_reward AS days, referral->>'accrual_strategy' AS strategy,
-           'referrer_id'::text AS beneficiary, false AS auto_issue
-    FROM fork_import.shop_flags;
+           'referrer_id'::text AS beneficiary, (r.enabled AND r.reward_type='EXTRA_DAYS'
+               AND f.referral->>'accrual_strategy'='ON_EACH_PAYMENT_AND_INVITATION') AS auto_issue
+    FROM fork_import.shop_flags f JOIN public.referral_settings r ON r.id=1;
 CREATE OR REPLACE VIEW fork_import.invitation_history AS
     SELECT r.id AS reward_id, r.referral_id, r.referrer_id, r.amount, r.payment_key,
            r.created_at, p.beneficiary

@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Optional
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db.models.referral_reward import ReferralReward
@@ -1476,3 +1476,46 @@ async def test_a_referrer_attached_again_is_not_paid_twice_for_one_payment(
     await assign_rewards.system(data)
 
     assert (await user_repository.find_by_id(referrer_id)).points == Decimal("10")
+
+
+@pytest.mark.parametrize(
+    "enabled,already_seen,days", [(True, False, 3), (False, False, 0), (True, True, 0)]
+)
+async def test_fork_registration_bonus(
+    referral_repository: ReferralRepository,
+    user_repository: UserRepository,
+    attach_on_registration: AttachReferralOnRegistrationUseCase,
+    enabled: bool,
+    already_seen: bool,
+    days: int,
+) -> None:
+    session = referral_repository.session
+    await referral_repository.update_settings(UpdateReferralSettingsDto(enabled=enabled))
+    parent = await _create_user(user_repository, 4711)
+    child = await _create_user(user_repository, 4712)
+    await session.execute(text("CREATE SCHEMA IF NOT EXISTS fork_import"))
+    await session.execute(
+        text("CREATE TABLE fork_import.invited_users(user_id bigint PRIMARY KEY)")
+    )
+    await session.execute(
+        text(
+            "CREATE VIEW fork_import.invitation_policy AS SELECT 3 AS days,"
+            "true AS auto_issue,'referrer_id' AS beneficiary"
+        )
+    )
+    if already_seen:
+        await session.execute(
+            text("INSERT INTO fork_import.invited_users VALUES (:id)"), {"id": child}
+        )
+    code = await _referral_code(user_repository, parent)
+    await _register(attach_on_registration, child, code)
+    await _register(attach_on_registration, child, code)
+    session.expire_all()
+    assert (await user_repository.find_by_id(parent)).bonus_days == days
+    assert (await user_repository.find_by_id(child)).bonus_days == 0
+    rewards = (await session.scalars(select(ReferralReward))).all()
+    assert len(rewards) == int(days > 0)
+    if days:
+        assert rewards[0].referrer_id == parent
+        assert rewards[0].payment_key == f"invite:{child}"
+        assert rewards[0].amount == days
