@@ -297,6 +297,69 @@ class Window:
                 "Legacy database changed",
             )
 
+    def archive_freeze(self):
+        # Only a returned attempt before capture. Keep the lock in place.
+        previous = json.loads(self.journal.read_bytes())
+        require(
+            previous.get("phase") == "returned"
+            and not any(k in previous for k in ("pending", "manifest", "baseline"))
+            and not self.bundle.exists()
+            and not self.bundle.is_symlink(),
+            "Retry requires a returned window before capture without a backup",
+        )
+        require(
+            not inventory()
+            and not docker(
+                "volume",
+                "ls",
+                "-q",
+                "--filter",
+                "label=com.docker.compose.project=" + PROJECT,
+            ),
+            "Target already exists. Review before retry",
+        )
+        check_route()
+        require(
+            CADDY.read_bytes() == (RUN / "Caddyfile.old").read_bytes(),
+            "Caddyfile changed",
+        )
+        old = check_legacy.check()
+        require(
+            {name: list(info) for name, info in old.items()} == previous["old"],
+            "Legacy containers changed",
+        )
+        require(
+            kit.sha(OLD / ".env") == previous["source_env"]
+            and kit.sha(ROOT / ".env") == previous["target_env"],
+            "Environment changed",
+        )
+        import tempfile
+
+        archive = Path(tempfile.mkdtemp(prefix="returned-", dir=RUN))
+        for name in ("Caddyfile.old", "Caddyfile.new"):
+            save(archive / name, (RUN / name).read_bytes())
+        self.journal.rename(archive / "state.json")
+        print("Previous freeze archived in", archive, "No containers stopped.")
+
+    def stop_legacy(self, name):
+        container = self.data["old"][name][0]
+        # Taskiq scheduler uses asyncio.run. Its PID 1 handles SIGINT for cancellation.
+        scheduler = name == "remnashop-taskiq-scheduler"
+        signal = ("--signal", "SIGINT") if scheduler else ()
+        docker("stop", *signal, "-t", "90", container)
+        status, code, oom = docker(
+            "inspect",
+            "--format",
+            "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}",
+            container,
+        ).split()
+        print(f"{name}: {status}, exit={code}, OOMKilled={oom}", flush=True)
+        allowed = ("0",) if scheduler else ("0", "143")
+        require(
+            status == "exited" and code in allowed and oom == "false",
+            f"Unclean shutdown of {name} (exit={code}, OOMKilled={oom})",
+        )
+
     def isolate(self):
         old = self.data["old"]
         self.mark("freezing")
@@ -306,12 +369,7 @@ class Window:
             "remnashop-taskiq-worker",
             kit.CACHE,
         ):
-            docker("stop", "-t", "90", old[name][0])
-            require(
-                docker("inspect", "--format", "{{.State.ExitCode}}", old[name][0])
-                in ("0", "143"),
-                "Unclean shutdown of " + name,
-            )
+            self.stop_legacy(name)
         self.frozen()
         self.mark("capturing")
         pending = lab.sql(
@@ -521,7 +579,15 @@ class Window:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=("preflight", "upgrade", "status", "rollback", "finish")
+        "action",
+        choices=(
+            "preflight",
+            "upgrade",
+            "status",
+            "rollback",
+            "finish",
+            "archive-freeze",
+        ),
     )
     parser.add_argument(
         "--variant", choices=("internal", "external"), default="external"
@@ -570,7 +636,9 @@ def main():
                     "FORK_RELEASE"
                 ]
             migrate_env.RELEASE = release_tag(tag or migrate_env.RELEASE)
-        if args.action == "preflight":
+        if args.action == "archive-freeze":
+            window.archive_freeze()
+        elif args.action == "preflight":
             window.preflight(args.pull)
         elif args.action == "upgrade":
             window.upgrade(args.pull)

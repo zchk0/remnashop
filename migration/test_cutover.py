@@ -72,6 +72,62 @@ class WindowTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 c.check_business_data(data, {**expected, "table " + k: "2|changed"})
 
+    def test_only_scheduler_uses_interrupt(self):
+        for name in (*c.check_legacy.APPS, c.kit.CACHE):
+            with self.subTest(service=name):
+                self.docker.reset_mock()
+                self.docker.side_effect = ["", "exited 0 false"]
+                self.window.stop_legacy(name)
+                opts = (
+                    ("--signal", "SIGINT")
+                    if name == "remnashop-taskiq-scheduler"
+                    else ()
+                )
+                self.assertEqual(
+                    self.docker.call_args_list[0], call("stop", *opts, "-t", "90", name)
+                )
+
+    def test_unclean_stop_still_rejected(self):
+        for result in (
+            "exited 137 false",
+            "exited 0 true",
+            "running 0 false",
+            "exited 130 false",
+            "exited 1 false",
+        ):
+            with (
+                self.subTest(result=result),
+                self.assertRaisesRegex(RuntimeError, "Unclean shutdown"),
+            ):
+                self.docker.side_effect = ["", result]
+                self.window.stop_legacy("remnashop-taskiq-scheduler")
+
+    def test_archive_only_returned_freeze(self):
+        self.window.bundle = c.RUN / "absent"
+        self.window.data.update(source_env="hash", target_env="hash")
+        self.docker.return_value = ""
+        self.window.mark("activating")
+        with self.assertRaisesRegex(RuntimeError, "before capture"):
+            self.window.archive_freeze()
+        self.window.mark("returned")
+        original = self.window.journal.read_bytes()
+        with (
+            patch.object(c, "check_route"),
+            patch.object(c.kit, "sha", return_value="hash"),
+            patch.object(c.check_legacy, "check", return_value=self.window.data["old"]),
+        ):
+            self.window.archive_freeze()
+        self.assertFalse(self.window.journal.exists())
+        self.assertEqual(
+            next(c.RUN.glob("returned-*/state.json")).read_bytes(), original
+        )
+
+    def test_never_archive_existing_bundle(self):
+        self.window.mark("returned")
+        with self.assertRaisesRegex(RuntimeError, "before capture"):
+            self.window.archive_freeze()
+        self.assertTrue(self.window.journal.exists())
+
     def test_preflight_failure_never_stops(self):
         self.pre.side_effect = RuntimeError("images")
         with self.assertRaisesRegex(RuntimeError, "images"):
