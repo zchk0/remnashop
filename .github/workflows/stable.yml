@@ -1,0 +1,64 @@
+name: Remnashop - Stable tags
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable fork tag
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: remnashop-stable-tags
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require opt-in and current stable release
+        env:
+          ENABLED: ${{ vars.FORK_LATEST_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$ENABLED" == true ]]
+          [[ "$TAG" =~ ^v1\.[0-9]+\.[0-9]+-zchk[0-9]+$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify all indexes before moving stable tags
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          suffixes=(-tobevpn -telegram '')
+          sources=()
+          for suffix in "${suffixes[@]}"; do
+            ref="$IMAGE:$TAG$suffix"
+            digest=$(docker buildx imagetools inspect "$ref" | awk '/^Digest:/ {print $2}')
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            docker buildx imagetools inspect --raw "$IMAGE@$digest" |
+              jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | contains(["amd64","arm64"])'
+            sources+=("$IMAGE@$digest")
+          done
+          for i in "${!suffixes[@]}"; do
+            target="$IMAGE:latest${suffixes[i]}"
+            docker buildx imagetools create --tag "$target" "${sources[i]}"
+            actual=$(docker buildx imagetools inspect "$target" | awk '/^Digest:/ {print $2}')
+            [[ "$IMAGE@$actual" == "${sources[i]}" ]]
+          done

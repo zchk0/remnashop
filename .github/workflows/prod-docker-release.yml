@@ -47,7 +47,6 @@ jobs:
           echo "build_branch=${BUILD_BRANCH:-${GITHUB_REF_NAME}}" >> $GITHUB_OUTPUT
           echo "✅ SHA: ${SHORT_SHA}"
 
-  # The 0075 Compose still follows latest. Publish only versioned migration images.
   api:
     needs: vars
     uses: ./.github/workflows/docker-image.yml
@@ -148,3 +147,13 @@ jobs:
             ```
           draft: false
           prerelease: ${{ github.event.release.prerelease }}
+
+  stable:
+    if: ${{ !github.event.release.prerelease && vars.FORK_LATEST_ENABLED == 'true' }}
+    needs: release
+    uses: ./.github/workflows/stable.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      tag: ${{ github.ref_name }}
