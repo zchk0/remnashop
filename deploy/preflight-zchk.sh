@@ -75,5 +75,9 @@ if any(metrics.get(k)!=v for k,v in expected.items()):
 guard=lab.sql_file("export-data.sql").split(b"COPY (",1)[0].replace(b"SET LOCAL TIME ZONE",b"SET LOCAL statement_timeout='30s'; SET LOCAL lock_timeout='2s'; SET LOCAL TIME ZONE")
 lab.sql("remnashop-db",guard+b"ROLLBACK;")
 PY
-bash migrate.sh preflight --variant external --release "$tag" --pull
+if [[ -d /opt/remnashop-cutover/returned-owner ]]; then
+    PYTHONPATH="$new/migration" python3 -P /root/cutover-zchk.py preflight --variant external --release "$tag" --pull
+else
+    bash migrate.sh preflight --variant external --release "$tag" --pull
+fi
 echo "Preflight complete. No upgrade requested."

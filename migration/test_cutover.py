@@ -1,5 +1,7 @@
 """Fault injection for the 0075 -> 1069 maintenance window. No Docker required."""
 
+import json
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -127,6 +129,181 @@ class WindowTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "before capture"):
             self.window.archive_freeze()
         self.assertTrue(self.window.journal.exists())
+
+    def test_returned_empty_cache_archived_intact(self):
+        folder = c.RUN / "partial"
+        self.window.bundle = folder
+        folder.mkdir()
+        for name in ("target.env", "0075.state", "0075.dump", "source.tar.gz"):
+            (folder / name).write_bytes(b"partial")
+        with tarfile.open(folder / "valkey.tar", "w"):
+            pass
+        self.window.data.update(source_env="hash", target_env="hash", pending=0)
+        self.window.mark("returned")
+        self.docker.return_value = ""
+        with (
+            patch.object(c, "check_route"),
+            patch.object(c.kit, "sha", return_value="hash"),
+            patch.object(c.check_legacy, "check", return_value=self.window.data["old"]),
+            patch.object(c, "memory_only", return_value=True) as memory,
+        ):
+            with self.assertRaises(RuntimeError):
+                self.window.archive_freeze()
+            with tarfile.open(folder / "valkey.tar", "w") as archive:
+                archive.add(folder / "0075.dump", arcname="dump.rdb")
+            with self.assertRaisesRegex(RuntimeError, "contains files"):
+                self.window.archive_freeze(empty_cache=True)
+            with tarfile.open(folder / "valkey.tar", "w"):
+                pass
+            (folder / "manifest.json").touch()
+            with self.assertRaisesRegex(RuntimeError, "Unexpected recovery"):
+                self.window.archive_freeze(empty_cache=True)
+            (folder / "manifest.json").unlink()
+            memory.return_value = False
+            with self.assertRaisesRegex(RuntimeError, "Persistent cache"):
+                self.window.archive_freeze(empty_cache=True)
+            memory.return_value = True
+            self.window.archive_freeze(empty_cache=True)
+        self.assertFalse(self.window.journal.exists())
+        self.assertFalse(folder.exists())
+        archive = next(c.RUN.glob("returned-*"))
+        self.assertTrue((archive / "state.json").exists())
+        self.assertEqual((archive / "backup/0075.dump").read_bytes(), b"partial")
+
+    def test_persistent_modes_do_not_force_save(self):
+        for append, save in (("yes", ""), ("no", "3600 1")):
+            with patch.object(
+                c,
+                "cache_cli",
+                return_value=json.dumps(
+                    dict(dir="/data", appendonly=append, save=save)
+                ),
+            ) as cli:
+                self.window.snapshot_cache()
+                cli.assert_called_once()
+                self.docker.assert_not_called()
+                self.assertNotIn("cache_rdb", self.window.data)
+
+    def test_failed_save_returns_before_cache_stop(self):
+        with (
+            patch.object(self.window, "stop_legacy") as stop,
+            patch.object(c, "memory_only", return_value=True),
+            patch.object(c, "cache_cli", return_value="ERR"),
+            self.assertRaisesRegex(RuntimeError, "SAVE failed"),
+        ):
+            self.window.upgrade(False)
+        self.assertNotIn(call(c.kit.CACHE), stop.call_args_list)
+        self.assertEqual(self.window.data["phase"], "returned")
+
+    def test_changed_rdb_refused(self):
+        path = self.window.bundle / "valkey.tar"
+        with tarfile.open(path, "w") as archive:
+            archive.add(c.CADDY, arcname="./dump.rdb")
+        self.window.data["cache_rdb"] = c.kit.sha(c.CADDY)
+        self.window.verify_cache()
+        self.window.data["cache_rdb"] = "b" * 64
+        with self.assertRaisesRegex(RuntimeError, "snapshot changed"):
+            self.window.verify_cache()
+
+    def test_retire_snapshot_before_apps_restart(self):
+        self.window.data.update(phase="capturing", cache_rdb="a" * 64)
+        with patch.object(
+            c, "retire_snapshot", side_effect=RuntimeError("hash")
+        ) as retire:
+            with self.assertRaisesRegex(RuntimeError, "hash"):
+                self.window.rollback()
+        retire.assert_called_once_with(c.kit.CACHE, "a" * 64)
+        self.docker.assert_called_once_with("start", c.kit.CACHE)
+        self.assertEqual(self.window.data["phase"], "returning")
+
+    def prepare_owner_return(self):
+        manifest = self.window.bundle / "manifest.json"
+        manifest.write_bytes(b"frozen")
+        self.window.data.update(manifest=c.kit.sha(manifest), cache_rdb="b" * 64)
+        self.window.mark("returned")
+        self.enterContext(patch.object(c.kit, "verify", return_value="frozen"))
+        self.enterContext(patch.object(self.window, "check_returned"))
+        self.enterContext(patch.object(c, "memory_only", return_value=True))
+        self.docker.side_effect = lambda *a: "true" if a[0] == "network" else ""
+        current = {
+            name: dict(
+                State={"Status": "exited"},
+                Image="img",
+                HostConfig={"PortBindings": {}},
+                NetworkSettings={"Networks": {c.ORIGINAL + "_private": {}}},
+            )
+            for name in c.PRIVATE
+        }
+        self.current.side_effect = lambda p: current if p == c.ORIGINAL else {}
+        return current
+
+    def test_owner_archive_preserves_failed_project(self):
+        self.prepare_owner_return()
+        self.assertEqual(c.select_project(), c.ORIGINAL)
+        self.window.archive_owner()
+        self.assertEqual(c.select_project(), c.RETRY)
+        self.assertTrue((c.RUN / "returned-owner/backup/manifest.json").is_file())
+        self.assertFalse(self.window.journal.exists())
+        self.assertFalse(self.window.bundle.exists())
+        self.assertEqual(
+            [x.args[0] for x in self.docker.call_args_list], ["network", "volume"]
+        )
+        with patch.object(c, "PROJECT", c.RETRY):
+            self.assertIn(c.RETRY, self.window.compose(private=True))
+
+    def test_owner_archive_rejects_live_or_completed_target(self):
+        current = self.prepare_owner_return()
+        current["api"]["State"]["Status"] = "running"
+        with self.assertRaises(RuntimeError):
+            self.window.archive_owner()
+        current["api"]["State"]["Status"] = "exited"
+        self.window.data["baseline"] = "completed"
+        self.window.mark("returned")
+        with self.assertRaises(RuntimeError):
+            self.window.archive_owner()
+        self.assertTrue(self.window.journal.is_file())
+        self.assertTrue(self.window.bundle.is_dir())
+
+    def test_owner_archive_rejects_existing_retry(self):
+        current = self.prepare_owner_return()
+        self.current.side_effect = lambda p: current
+        with self.assertRaisesRegex(RuntimeError, "Retry project"):
+            self.window.archive_owner()
+        self.assertTrue(self.window.journal.is_file())
+
+    def test_interrupted_owner_archive_blocks_upgrade(self):
+        (c.RUN / "archiving-owner").mkdir()
+        with self.assertRaises(RuntimeError):
+            c.select_project()
+
+    def test_retry_uses_only_new_database_volume(self):
+        mount = dict(
+            Type="volume",
+            Name=c.ORIGINAL + "_db",
+            Destination="/var/lib/postgresql/data",
+        )
+        self.current.return_value = {
+            "rs121-db": dict(
+                Id="new",
+                Image=c.kit.PROD_DB,
+                State={"Running": True},
+                NetworkSettings={"Networks": {c.RETRY + "_private": {}}},
+                HostConfig={"PortBindings": {}},
+                Mounts=[mount],
+            )
+        }
+        (self.window.bundle / "1069.state").write_bytes(b'{"metric":"test"}')
+        (self.window.bundle / "1069.dump").write_bytes(b"fresh")
+        with (
+            patch.object(c, "PROJECT", c.RETRY),
+            patch.object(c.stage, "install_empty") as install,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected retry database"):
+                self.window.install()
+            install.assert_not_called()
+            mount["Name"] = c.RETRY + "_db"
+            self.window.install()
+            install.assert_called_once_with("new", b"fresh", {b"metric": b"test"})
 
     def test_preflight_failure_never_stops(self):
         self.pre.side_effect = RuntimeError("images")
