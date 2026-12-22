@@ -109,7 +109,7 @@ jobs:
       - name: 🔖 Get previous tag
         id: latest-tag
         run: |
-          PREVIOUS_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || echo "")
+          PREVIOUS_TAG=$(git describe --first-parent --tags --match 'v1.*-zchk*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || echo "")
           echo "previousTag=${PREVIOUS_TAG}" >> $GITHUB_OUTPUT
           echo "latestTag=${GITHUB_REF_NAME}" >> $GITHUB_OUTPUT
 
@@ -123,8 +123,7 @@ jobs:
           generate_release_notes: false
           body: |
             # 🛍 Remnashop ${{ github.ref_name }}
-            [![Telegram Group](https://img.shields.io/badge/public_group-white?style=social&logo=Telegram&logoColor=blue)](https://t.me/remna_shop)
-            [![Remnawave](https://img.shields.io/badge/remnawave-white?style=social&logo=Telegram&logoColor=blue)](https://t.me/+xQs17zMzwCY1NzYy)
+            ${{ github.event.release.body }}
 
             ---
 

@@ -49,3 +49,10 @@ backups/
 .env.*
 !.env.example
 backups-121/
+
+# Local migration rehearsals and copies of production maintenance scripts
+/.tests/
+/pilot/
+/preflight-zchk.sh
+/cutover-zchk.py
+/frontend/node_modules/
