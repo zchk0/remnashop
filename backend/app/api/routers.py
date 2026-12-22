@@ -62,6 +62,7 @@ from app.modules.subscriptions.api import own_router as subscriptions_own_router
 from app.modules.subscriptions.api import public_router as subscriptions_public_router
 from app.modules.subscriptions.api import router as subscriptions_router
 from app.modules.subscriptions.api import user_router as subscriptions_user_router
+from app.modules.tobevpn.api import router as tobevpn_router
 from app.modules.transactions.api import admin_router as transactions_admin_router
 from app.modules.transactions.api import (
     device_quotes_router,
@@ -170,5 +171,5 @@ CABINET_ROUTERS: Final[tuple[APIRouter, ...]] = (
     notifications_public_router,
 )
 
-DEVICE_ROUTERS = (device_quotes_router, platega_router, valutix_legacy)
+DEVICE_ROUTERS = (device_quotes_router, platega_router, valutix_legacy, tobevpn_router)
 DEVICE_ADMIN_ROUTERS = (valutix_admin,)

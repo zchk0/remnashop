@@ -1,0 +1,78 @@
+from hashlib import sha256
+from typing import Optional
+
+import orjson
+from sqlalchemy import RowMapping, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.tobevpn.dto import AppliedPromocodeDto, DeviceSessionDto
+
+
+class DeviceSessionRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def find_active(self, token: str) -> Optional[DeviceSessionDto]:
+        # stored hashes cover the JSON string, including the surrounding quotes
+        digest = sha256(orjson.dumps(token)).hexdigest()
+        result = await self._session.execute(
+            text("""
+                SELECT s.session_id, s.device_id, s.verified_telegram_id,
+                       d.telegram_id, d.panel_user_uuid, d.panel_user_id, d.short_uuid,
+                       s.platform
+                  FROM tobevpn.device_sessions AS s
+                  LEFT JOIN tobevpn.linked_devices AS d ON d.device_id = s.device_id
+                 WHERE s.access_token_hash = :digest
+                   AND s.revoked_at IS NULL
+                   AND s.access_expires_at > statement_timestamp()
+            """),
+            {"digest": digest},
+        )
+        row = result.mappings().one_or_none()
+        return self._to_dto(row) if row is not None else None
+
+    def _to_dto(self, row: RowMapping) -> DeviceSessionDto:
+        return DeviceSessionDto.model_validate(dict(row))
+
+
+class DevicePromocodeRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def find_user_id(self, telegram_id: int) -> Optional[int]:
+        user_id: Optional[int] = await self._session.scalar(
+            text("""
+                SELECT id FROM public.users
+                 WHERE telegram_id = :telegram_id AND deleted_at IS NULL
+            """),
+            {"telegram_id": telegram_id},
+        )
+        return user_id
+
+    async def list_applied(
+        self, user_id: int, *, limit: int, offset: int
+    ) -> tuple[list[AppliedPromocodeDto], int]:
+        total = await self._session.scalar(
+            text("""
+                SELECT count(*) FROM tobevpn.promocode_activations
+                 WHERE user_id = :user_id AND status = 'APPLIED'
+            """),
+            {"user_id": user_id},
+        )
+        result = await self._session.execute(
+            text("""
+                SELECT id, promocode_id, code_snapshot AS code,
+                       reward_type_snapshot::text AS reward_type, reward_snapshot AS reward,
+                       plan_snapshot, activated_at
+                  FROM tobevpn.promocode_activations
+                 WHERE user_id = :user_id AND status = 'APPLIED'
+                 ORDER BY activated_at DESC, id DESC
+                 LIMIT :limit OFFSET :offset
+            """).columns(plan_snapshot=JSONB),
+            {"user_id": user_id, "limit": limit, "offset": offset},
+        )
+        return [self._to_dto(row) for row in result.mappings()], total or 0
+
+    def _to_dto(self, row: RowMapping) -> AppliedPromocodeDto:
+        return AppliedPromocodeDto.model_validate(dict(row))

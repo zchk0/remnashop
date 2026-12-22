@@ -53,6 +53,7 @@ async def _enforce(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Too many requests, try again later",
             code=ErrorCode.RATE_LIMITED,
+            headers={"Retry-After": str(max(1, await redis.ttl(redis_key)))},
         )
 
 
@@ -161,12 +162,19 @@ async def global_rate_limit(
     else:
         identity = _resolve_rate_limit_identity(request, config.jwt_secret.get_secret_value())
         bucket, limit = "global", _GLOBAL_RATE_LIMIT
-    redis_key = f"{REDIS_KEY_PREFIX}ratelimit:{bucket}:{identity}"
+        # a route class may keep its own budget, apart from the dashboard and the cabinet
+        route = request.scope.get("route")
+        if (own_budget := getattr(route, "rate_budget", None)) is not None:
+            identity = f"ip:{ip_rate_bucket(resolve_client_ip(request))}"
+            bucket, limit = own_budget
+    await enforce_rate_budget(redis, bucket, identity, limit)
 
+
+async def enforce_rate_budget(redis: Redis, bucket: str, identity: str, limit: int) -> None:
     try:
         await _enforce(
             redis,
-            redis_key,
+            f"{REDIS_KEY_PREFIX}ratelimit:{bucket}:{identity}",
             limit,
             _GLOBAL_RATE_LIMIT_WINDOW_S,
             bucket,

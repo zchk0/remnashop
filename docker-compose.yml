@@ -46,6 +46,8 @@ x-device: &device
     <<: *shared
     APP_ASSETS_DIR: /opt/remnashop/media/fork
     DEVICE_SCHEMA_TARGET: fork_1069
+    # Port 8010 is private and the gateway overwrites X-Forwarded-For.
+    FORWARDED_ALLOW_IPS: "*"
     REMNAWAVE_API_VERSION: "3"
     REMNAWAVE_HOST: ${DEVICE_REMNAWAVE_HOST:-${REMNAWAVE_HOST:?}}
     REDIS_NAME: "9"
