@@ -37,3 +37,43 @@ class ListAppliedPromocodesDto:
 class AppliedPromocodesDto:
     items: list[AppliedPromocodeDto]
     total: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceTrialConfigDto:
+    trial_plan_id: int
+    trial_plan_name: str
+    free_squad_uuids: list[str]
+    external_squad_uuid: Optional[str]
+    free_trial_traffic_bytes: int
+    free_trial_days: int
+
+    @property
+    def free_squad_uuid(self) -> Optional[str]:
+        return self.free_squad_uuids[0] if self.free_squad_uuids else None
+
+
+class DeviceReferralUserDto(BaseDto):
+    telegram_id: Optional[int]
+    display_name: str
+
+
+class DeviceReferralDto(DeviceReferralUserDto):
+    level: int
+    created_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class ListDeviceReferralsDto:
+    telegram_id: int
+    limit: int
+    offset: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceReferralsDto:
+    referral_code: str
+    referral_url: str
+    referrer: Optional[DeviceReferralUserDto]
+    items: list[DeviceReferralDto]
+    total: int

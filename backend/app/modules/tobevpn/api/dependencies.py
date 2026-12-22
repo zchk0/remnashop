@@ -7,6 +7,7 @@ from fastapi import Depends, Header, Request, status
 from redis.asyncio import Redis
 
 from app.api.dependencies.rate_limit import enforce_rate_budget
+from app.api.errors import ApiError
 from app.core.utils.http import ip_rate_bucket, resolve_client_ip
 from app.modules.tobevpn.api.errors import DeviceError
 from app.modules.tobevpn.dto import DeviceSessionDto
@@ -14,6 +15,8 @@ from app.modules.tobevpn.usecases import AuthenticateDeviceUseCase
 
 _RATE_BUCKET: Final[str] = "device"
 _RATE_LIMIT: Final[int] = 300
+_AVATAR_RATE_BUCKET: Final[str] = "device-avatar"
+_AVATAR_RATE_LIMIT: Final[int] = 20
 
 
 async def limit_by_address(request: Request, redis: Redis) -> None:
@@ -22,10 +25,22 @@ async def limit_by_address(request: Request, redis: Redis) -> None:
     await enforce_rate_budget(redis, _RATE_BUCKET, identity, _RATE_LIMIT)
 
 
-async def _limit_by_device(device_id: str, redis: Redis) -> None:
+def _device_identity(device_id: str) -> str:
     # the id is whatever the client once sent: hashed for the key and the log
-    identity = f"id:{sha256(device_id.encode()).hexdigest()[:32]}"
-    await enforce_rate_budget(redis, _RATE_BUCKET, identity, _RATE_LIMIT)
+    return f"id:{sha256(device_id.encode()).hexdigest()[:32]}"
+
+
+async def limit_avatar(session: DeviceSessionDto, redis: Redis) -> None:
+    """On top of the device's own quota: a miss costs three calls to Telegram."""
+    identity = _device_identity(session.device_id)
+    try:
+        await enforce_rate_budget(redis, _AVATAR_RATE_BUCKET, identity, _AVATAR_RATE_LIMIT)
+    except ApiError as error:
+        raise DeviceError(
+            error.status_code,
+            "Avatar request rate limit exceeded",
+            headers=dict(error.headers or {}),
+        ) from error
 
 
 @inject
@@ -43,7 +58,7 @@ async def get_device_session(
     if session is None:
         await limit_by_address(request, redis)
         raise DeviceError(status.HTTP_401_UNAUTHORIZED, "Invalid or expired access token")
-    await _limit_by_device(session.device_id, redis)
+    await enforce_rate_budget(redis, _RATE_BUCKET, _device_identity(session.device_id), _RATE_LIMIT)
     return session
 
 

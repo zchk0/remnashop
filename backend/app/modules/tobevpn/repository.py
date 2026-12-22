@@ -6,7 +6,12 @@ from sqlalchemy import RowMapping, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.tobevpn.dto import AppliedPromocodeDto, DeviceSessionDto
+from app.modules.tobevpn.dto import (
+    AppliedPromocodeDto,
+    DeviceReferralDto,
+    DeviceReferralUserDto,
+    DeviceSessionDto,
+)
 
 
 class DeviceSessionRepository:
@@ -76,3 +81,51 @@ class DevicePromocodeRepository:
 
     def _to_dto(self, row: RowMapping) -> AppliedPromocodeDto:
         return AppliedPromocodeDto.model_validate(dict(row))
+
+
+class DeviceReferralRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def find_referrer(self, user_id: int) -> Optional[DeviceReferralUserDto]:
+        result = await self._session.execute(
+            text("""
+                SELECT u.id, u.telegram_id, u.name AS display_name
+                  FROM public.referrals AS r
+                  JOIN public.users AS u ON u.id = r.referrer_id AND u.deleted_at IS NULL
+                 WHERE r.referred_id = :user_id
+            """),
+            {"user_id": user_id},
+        )
+        row = result.mappings().one_or_none()
+        return self._to_user_dto(row) if row is not None else None
+
+    async def list_invited(
+        self, user_id: int, *, limit: int, offset: int
+    ) -> tuple[list[DeviceReferralDto], int]:
+        total = await self._session.scalar(
+            text("""
+                SELECT count(*) FROM public.referrals AS r
+                  JOIN public.users AS u ON u.id = r.referred_id AND u.deleted_at IS NULL
+                 WHERE r.referrer_id = :user_id
+            """),
+            {"user_id": user_id},
+        )
+        result = await self._session.execute(
+            text("""
+                SELECT r.id, u.telegram_id, u.name AS display_name, r.level, r.created_at
+                  FROM public.referrals AS r
+                  JOIN public.users AS u ON u.id = r.referred_id AND u.deleted_at IS NULL
+                 WHERE r.referrer_id = :user_id
+                 ORDER BY r.created_at DESC, r.id DESC
+                 LIMIT :limit OFFSET :offset
+            """),
+            {"user_id": user_id, "limit": limit, "offset": offset},
+        )
+        return [self._to_dto(row) for row in result.mappings()], total or 0
+
+    def _to_user_dto(self, row: RowMapping) -> DeviceReferralUserDto:
+        return DeviceReferralUserDto.model_validate(dict(row))
+
+    def _to_dto(self, row: RowMapping) -> DeviceReferralDto:
+        return DeviceReferralDto.model_validate(dict(row))

@@ -83,6 +83,7 @@ x-api: &api
     BOT_OWNER_ID: ${BOT_OWNER_ID:?}
     PILOT_DEVICE_KEY: ${DEVICE_BRIDGE_KEY:?}
     VALUTIX_REPORT_TOKEN: ${VALUTIX_REPORT_TOKEN:-}
+    TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB: ${TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB:-0}
   healthcheck:
     test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/readyz"]
     interval: 5s

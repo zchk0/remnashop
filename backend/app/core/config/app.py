@@ -12,6 +12,7 @@ from app.core.config.database import DatabaseConfig
 from app.core.config.log import LogConfig
 from app.core.config.redis import RedisConfig
 from app.core.config.remnawave import RemnawaveConfig
+from app.core.config.tobevpn import ToBeVpnConfig
 from app.core.config.validators import validate_not_change_me
 from app.core.config.worker import WorkerConfig
 from app.core.constants import API_V1, ASSETS_DIR, MEDIA_DIR, PAYMENTS_WEBHOOK_PATH
@@ -44,6 +45,7 @@ class AppConfig(BaseConfig, env_prefix="APP_"):
     build: BuildConfig = Field(default_factory=BuildConfig)
     log: LogConfig = Field(default_factory=LogConfig)
     worker: WorkerConfig = Field(default_factory=WorkerConfig)
+    tobevpn: ToBeVpnConfig = Field(default_factory=ToBeVpnConfig)
 
     @property
     def translations_dir(self) -> Path:
