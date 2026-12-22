@@ -3,7 +3,7 @@
 import os
 import secrets
 from decimal import Decimal
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, Union
 
 from dishka import FromDishka
 from dishka.integrations.fastapi import inject
@@ -116,7 +116,7 @@ async def _change_quotes(
 @router.post("/internal/device-quotes")
 @inject
 async def device_quotes(
-    payload: PlanRequest | CatalogRequest,
+    payload: Union[PlanRequest, CatalogRequest],
     users: FromDishka[UserRepository],
     settings: FromDishka[SettingsRepository],
     methods: FromDishka[ListPaymentMethodsUseCase],
