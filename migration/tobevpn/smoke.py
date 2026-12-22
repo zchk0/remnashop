@@ -167,18 +167,28 @@ async def main() -> None:
             await call("GET", "referrals")
 
             # Exercise the adapter as an older phone with a private pricing response.
+            batches = []
+
             async def simulated_prices(_, url, *, headers, json):
                 assert url == "http://api:5000/internal/device-quotes"
                 assert httpx.Headers(headers) == httpx.Headers(private)
-                assert json["days"] and json["user_id"] > 0
+                assert json["plans"] and json["user_id"] > 0
+                batches.append(json["plans"])
                 return httpx.Response(
                     200,
                     request=httpx.Request("POST", url),
                     json={
-                        "username": "test_bot",
-                        "methods": {
-                            str(days): [{"final_amount": "600.00"}] for days in json["days"]
-                        },
+                        "cacheable": True,
+                        "plans": {
+                            str(plan["plan_id"]): {
+                                "username": "test_bot",
+                                "methods": {
+                                    str(days): [{"final_amount": "600.00"}]
+                                    for days in plan["days"]
+                                },
+                            }
+                            for plan in json["plans"]
+                        }
                     },
                 )
 
@@ -188,6 +198,13 @@ async def main() -> None:
             ):
                 offer = await call("GET", "purchase/plans")
                 assert offer["plans"]
+                repeated = await call("GET", "purchase/plans")
+                assert repeated["plans"] == offer["plans"]
+                assert len(batches) == 1
+                assert [p["plan_id"] for p in batches[0]] == [
+                    p["id"] for p in offer["plans"] if p["durations"]
+                ]
+                assert all("_device_quote" not in p and "_price_state" not in p for p in offer["plans"])
                 for plan in offer["plans"]:
                     for item in plan["durations"]:
                         assert item["payment_methods"] == [{"final_amount": "600.00"}]

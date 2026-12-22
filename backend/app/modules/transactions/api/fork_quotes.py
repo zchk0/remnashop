@@ -2,6 +2,7 @@
 
 import os
 import secrets
+from decimal import Decimal
 from typing import Any, Literal, Optional
 
 from dishka import FromDishka
@@ -10,7 +11,8 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.db.uow import UnitOfWork
-from app.modules.pricing import PricingRepository
+from app.core.exceptions import AppError
+from app.modules.pricing import CurrencyRateTable, PricingRepository
 from app.modules.settings import SettingsRepository
 from app.modules.subscriptions import SubscriptionRepository, get_owned_target
 from app.modules.transactions.checkout_pricing import CheckoutPricer
@@ -22,13 +24,21 @@ from app.modules.users import UserDto, UserRepository
 router = APIRouter(include_in_schema=False)
 
 
-class PlanRequest(BaseModel):
-    user_id: int = Field(gt=0)
+class PlanItem(BaseModel):
     plan_id: int = Field(gt=0)
     code: Optional[str] = None
     days: list[int] = Field(min_length=1, max_length=50)
     purchase: Literal["NEW", "RENEW", "CHANGE"]
     target: Optional[int] = Field(default=None, gt=0)
+
+
+class PlanRequest(PlanItem):
+    user_id: int = Field(gt=0)
+
+
+class CatalogRequest(BaseModel):
+    user_id: int = Field(gt=0)
+    plans: list[PlanItem] = Field(min_length=1, max_length=100)
 
 
 def group_methods(rows: list[tuple[Any, Any]]) -> list[dict]:
@@ -76,7 +86,7 @@ def _check_device_key(authorization: str) -> None:
 
 
 async def _change_quotes(
-    payload: PlanRequest,
+    payload: PlanItem,
     actor: UserDto,
     available: list[PaymentMethodDto],
     quote: QuoteCheckoutUseCase,
@@ -106,7 +116,7 @@ async def _change_quotes(
 @router.post("/internal/device-quotes")
 @inject
 async def device_quotes(
-    payload: PlanRequest,
+    payload: PlanRequest | CatalogRequest,
     users: FromDishka[UserRepository],
     settings: FromDishka[SettingsRepository],
     methods: FromDishka[ListPaymentMethodsUseCase],
@@ -121,17 +131,80 @@ async def device_quotes(
     actor = await users.find_by_id(payload.user_id)
     if not actor or actor.deleted_at or actor.is_blocked:
         raise HTTPException(403)
-    if (payload.purchase == "NEW") != (payload.target is None):
+    plans = payload.plans if isinstance(payload, CatalogRequest) else [payload]
+    if len({item.plan_id for item in plans}) != len(plans) or any(
+        (item.purchase == "NEW") != (item.target is None) for item in plans
+    ):
         raise HTTPException(422)
     username = (await settings.get_bot_settings()).username
-    result: dict[str, Any] = {"username": username, "methods": {}}
-    if not username or not (await settings.get_access_settings()).payments_enabled:
-        return result
-    available = await methods(actor, ListPaymentMethodsDto(in_telegram=True, split_methods=True))
+    available = []
+    if username and (await settings.get_access_settings()).payments_enabled:
+        available = await methods(
+            actor, ListPaymentMethodsDto(in_telegram=True, split_methods=True)
+        )
     if not available:
-        return result
-    # One request describes a single plan. Its eligibility, rates and gateway
-    # rules are common to all periods, but never shared across requests/users.
+        empty: dict[str, Any] = {"username": username, "methods": {}}
+        return (
+            empty
+            if isinstance(payload, PlanRequest)
+            else {"plans": {str(item.plan_id): empty for item in plans}}
+        )
+    credit = (
+        any(item.purchase == "CHANGE" for item in plans)
+        and (await settings.get_shop_settings()).plan_change_credit_enabled
+    )
+    async with uow:
+        rates = await pricing.get_rate_table()
+        fees = [
+            (
+                method,
+                await pricer.method_markup(method.gateway_type, method.method),
+                await pricer.gateway_min_amount(method.gateway_type, method.currency),
+            )
+            for method in available
+        ]
+    results = {}
+    cacheable = not credit
+    for item in plans:
+        try:
+            results[str(item.plan_id)] = await _plan_quote(
+                item,
+                actor,
+                username,
+                available,
+                credit,
+                fees,
+                rates,
+                quote,
+                pricer,
+                subscriptions,
+                uow,
+            )
+        except AppError:
+            if isinstance(payload, PlanRequest):
+                raise
+            cacheable = False
+            # A plan rejected at checkout must not hide unrelated offers.
+            results[str(item.plan_id)] = {"username": None, "methods": {}}
+    if isinstance(payload, PlanRequest):
+        return results[str(payload.plan_id)]
+    return {"plans": results, "cacheable": cacheable}
+
+
+async def _plan_quote(
+    payload: PlanItem,
+    actor: UserDto,
+    username: Optional[str],
+    available: list[PaymentMethodDto],
+    credit: bool,
+    fees: list[tuple[PaymentMethodDto, Decimal, Optional[Decimal]]],
+    rates: CurrencyRateTable,
+    quote: QuoteCheckoutUseCase,
+    pricer: CheckoutPricer,
+    subscriptions: SubscriptionRepository,
+    uow: UnitOfWork,
+) -> dict:
+    result: dict[str, Any] = {"username": username, "methods": {}}
     async with uow:
         plan, user = await pricer.load_purchasable_plan(
             actor.id,
@@ -145,23 +218,11 @@ async def device_quotes(
                 # The legacy catalog also lists the current unlimited plan.
                 # It cannot be changed to itself. Do not issue a payment link.
                 return {"username": None, "methods": {}}
-    if (
-        payload.purchase == "CHANGE"
-        and (await settings.get_shop_settings()).plan_change_credit_enabled
-    ):
+    if payload.purchase == "CHANGE" and credit:
         result["methods"] = await _change_quotes(payload, actor, available, quote)
         return result
     async with uow:
-        rates = await pricing.get_rate_table()
         uses = await pricer.plan_discount_uses(plan, user.id)
-        fees = [
-            (
-                method,
-                await pricer.method_markup(method.gateway_type, method.method),
-                await pricer.gateway_min_amount(method.gateway_type, method.currency),
-            )
-            for method in available
-        ]
     user = await pricer.drop_dead_promocode_discounts(user)
     for days in dict.fromkeys(payload.days):
         rows = []

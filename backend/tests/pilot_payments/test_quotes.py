@@ -181,6 +181,23 @@ async def test_device_quote_batch(
     assert set(result) == {"30", "90"}
     assert Decimal(result["30"][0]["final_amount"]) == 550
     assert Decimal(result["90"][0]["final_amount"]) == 1320
+    valid = {k: v for k, v in payload.items() if k != "user_id"}
+    missing = {**valid, "plan_id": plan.id + 999999}
+    batch = {"user_id": user_id, "plans": [missing, valid]}
+    assert (await client.post(endpoint, json=batch)).status_code == 403
+    combined = await client.post(endpoint, json=batch, headers=headers)
+    assert combined.status_code == 200, combined.text
+    assert combined.json()["cacheable"] is False
+    success = await client.post(endpoint, json={**batch, "plans": [valid]}, headers=headers)
+    assert success.json()["cacheable"] is True
+    assert success.json()["plans"][str(plan.id)] == response.json()
+    assert combined.json()["plans"] == {
+        str(plan.id): response.json(),
+        str(missing["plan_id"]): {"username": None, "methods": {}},
+    }
+    for bad in ([], [valid, valid], [valid] * 101):
+        invalid = await client.post(endpoint, json={**batch, "plans": bad}, headers=headers)
+        assert invalid.status_code == 422
     if purchase == "RENEW":
         async with uow:
             await _make_unlimited(subscription_repository, target)
