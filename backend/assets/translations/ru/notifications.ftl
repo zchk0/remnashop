@@ -547,6 +547,13 @@ ntf-telegram-label =
     .changes = Смены тарифа
     .report-referrers = Топ по приглашениям
     .unnamed-user = Пользователь
+    .task = Задание
+    .link = Ссылка
+    .term = Срок подписки
+    .traffic-reset = Сброс трафика
+    .reset-done = выполнен
+    .discount = Скидка на покупку
+    .no-subscription = нет подписки
 ntf-telegram-subscription-status = { $value ->
         [ACTIVE] Активна
         [LIMITED] Исчерпан трафик
@@ -634,6 +641,9 @@ ntf-subscription-device-added = Клиент: { $user }
     .title = Устройство добавлено!
 ntf-subscription-device-removed = Клиент: { $user }
     .title = Устройство удалено!
+ntf-channel-task-completed = { $user }: { $task_title }
+    .title = Задание выполнено!
+    .emoji = ✅
 ntf-promocode-activated = Клиент: { $user }
     .title = Промокод активирован!
 ntf-customer-referral-attached = Пользователь присоединился по вашей пригласительной ссылке.{ $rewarded ->

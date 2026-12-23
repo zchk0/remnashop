@@ -280,6 +280,19 @@ class Permission(UpperStrEnum):
     AD_LINKS_CREATE = auto()
     AD_LINKS_UPDATE = auto()
     AD_LINKS_DELETE = auto()
+    TASKER_TASKS_VIEW = auto()
+    TASKER_TASKS_DETAIL_VIEW = auto()
+    TASKER_SUMMARY_VIEW = auto()
+    TASKER_CLAIMS_VIEW = auto()
+    TASKER_SETTINGS_VIEW = auto()
+    TASKER_CHANNEL_LOOKUP = auto()
+    TASKER_TASKS_CREATE = auto()
+    TASKER_TASKS_UPDATE = auto()
+    TASKER_TASKS_DELETE = auto()
+    TASKER_COMPLETIONS_RESET = auto()
+    TASKER_CLAIMS_RETRY = auto()
+    TASKER_CLAIMS_CLOSE = auto()
+    TASKER_SETTINGS_UPDATE = auto()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -569,6 +582,19 @@ PERMISSION_METADATA: Final[dict[Permission, PermissionMeta]] = {
     Permission.AD_LINKS_CREATE: PermissionMeta(resource="ad_links", kind="write"),
     Permission.AD_LINKS_UPDATE: PermissionMeta(resource="ad_links", kind="write"),
     Permission.AD_LINKS_DELETE: PermissionMeta(resource="ad_links", kind="write"),
+    Permission.TASKER_TASKS_VIEW: PermissionMeta(resource="tasker", kind="read"),
+    Permission.TASKER_TASKS_DETAIL_VIEW: PermissionMeta(resource="tasker", kind="read"),
+    Permission.TASKER_SUMMARY_VIEW: PermissionMeta(resource="tasker", kind="read"),
+    Permission.TASKER_CLAIMS_VIEW: PermissionMeta(resource="tasker", kind="read"),
+    Permission.TASKER_SETTINGS_VIEW: PermissionMeta(resource="tasker", kind="read"),
+    Permission.TASKER_CHANNEL_LOOKUP: PermissionMeta(resource="tasker", kind="read"),
+    Permission.TASKER_TASKS_CREATE: PermissionMeta(resource="tasker", kind="write"),
+    Permission.TASKER_TASKS_UPDATE: PermissionMeta(resource="tasker", kind="write"),
+    Permission.TASKER_TASKS_DELETE: PermissionMeta(resource="tasker", kind="write"),
+    Permission.TASKER_COMPLETIONS_RESET: PermissionMeta(resource="tasker", kind="write"),
+    Permission.TASKER_CLAIMS_RETRY: PermissionMeta(resource="tasker", kind="write"),
+    Permission.TASKER_CLAIMS_CLOSE: PermissionMeta(resource="tasker", kind="write"),
+    Permission.TASKER_SETTINGS_UPDATE: PermissionMeta(resource="tasker", kind="write"),
     Permission.ANALYTICS_VIEW: PermissionMeta(resource="analytics", kind="read"),
     Permission.ANALYTICS_FUNNEL_VIEW: PermissionMeta(resource="analytics", kind="read"),
     Permission.ANALYTICS_COHORTS_VIEW: PermissionMeta(resource="analytics", kind="read"),
@@ -663,6 +689,9 @@ _TOKEN_EXCLUDED_PERMISSIONS: Final[frozenset[Permission]] = frozenset(
         Permission.TRANSLATIONS_RESET_ALL,
         Permission.DIALOGS_IMPORT,
         Permission.DIALOGS_WINDOWS_RESET_ALL,
+        # irreversible: everyone may take the reward again / loses the rest of it
+        Permission.TASKER_COMPLETIONS_RESET,
+        Permission.TASKER_CLAIMS_CLOSE,
         # reaches every recipient; a deleted broadcast can't be recalled
         Permission.BROADCASTS_SEND,
         Permission.BROADCASTS_RECALL,

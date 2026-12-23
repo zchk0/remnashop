@@ -411,8 +411,8 @@ class PurchaseSubscriptionDto:
     refuse_disabled_target: bool = True
     # False for a reward given under a key of its own: its events name no payment
     is_order: bool = True
-    # False for an admin grant/plan change: the caller publishes its own
-    # actor-and-target event instead of a purchase by the admin
+    # False for an admin grant/plan change or a task's reward: the caller publishes
+    # its own event instead of a purchase
     publish_event: bool = True
     # CHANGE only: keep the target's expire_at instead of now + days + credit
     keep_expire_at: bool = False

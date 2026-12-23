@@ -894,6 +894,10 @@
       "SubscriptionPlanChangedByAdminEvent": "Subscription plan changed by admin",
       "AddOnChangedEvent": "Add-on changed",
       "AdLinkChangedEvent": "Ad link changed",
+      "ChannelTaskCompletedEvent": "Task completed",
+      "ChannelTaskChangedEvent": "Task changed",
+      "ChannelTaskClaimSettledEvent": "Unfinished task reward handled",
+      "TaskerSettingsChangedEvent": "Task settings changed",
       "BannerChangedEvent": "Banner changed",
       "DialogChangedEvent": "Bot window changed",
       "EmojiPackChangedEvent": "Emoji pack changed",
@@ -985,6 +989,16 @@
         "create": "Ad link created",
         "update": "Ad link changed",
         "delete": "Ad link deleted"
+      },
+      "ChannelTaskChangedEvent": {
+        "create": "Task created",
+        "update": "Task changed",
+        "delete": "Task deleted",
+        "reset_completions": "Task completions reset"
+      },
+      "ChannelTaskClaimSettledEvent": {
+        "retry": "Task reward retried",
+        "close": "Task reward closed by hand"
       },
       "BackupChangedEvent": {
         "restore": "S3 backup restore requested",
@@ -1191,7 +1205,8 @@
     "analytics": "Analytics",
     "admins": "Admins",
     "eventLog": "Event log",
-    "broadcasts": "Broadcasts"
+    "broadcasts": "Broadcasts",
+    "tasker": "Tasks"
   },
   "admins": {
     "title": "Admins",
@@ -2744,6 +2759,19 @@
     "AD_LINKS_CREATE": "Create ad links",
     "AD_LINKS_UPDATE": "Edit ad links",
     "AD_LINKS_DELETE": "Delete ad links",
+    "TASKER_TASKS_VIEW": "View tasks",
+    "TASKER_TASKS_DETAIL_VIEW": "View task details",
+    "TASKER_SUMMARY_VIEW": "View the tasks summary",
+    "TASKER_CLAIMS_VIEW": "View task reward history",
+    "TASKER_SETTINGS_VIEW": "View task settings",
+    "TASKER_CHANNEL_LOOKUP": "Look up a channel for a task",
+    "TASKER_TASKS_CREATE": "Create tasks",
+    "TASKER_TASKS_UPDATE": "Edit tasks",
+    "TASKER_TASKS_DELETE": "Delete tasks",
+    "TASKER_COMPLETIONS_RESET": "Reset task completions",
+    "TASKER_CLAIMS_RETRY": "Retry task rewards",
+    "TASKER_CLAIMS_CLOSE": "Close unfinished task rewards",
+    "TASKER_SETTINGS_UPDATE": "Change task settings",
     "ANALYTICS_VIEW": "View analytics",
     "ANALYTICS_FUNNEL_VIEW": "View conversion funnel",
     "ANALYTICS_COHORTS_VIEW": "View cohort retention",
@@ -2818,6 +2846,7 @@
     "backups": "Backups",
     "blacklist": "Blacklist",
     "adLinks": "Advertising links",
+    "tasker": "Tasks",
     "analytics": "Analytics",
     "remnawave": "Remnawave",
     "dialogs": "Bot windows",
@@ -3873,6 +3902,164 @@
     },
     "pause": "Disable",
     "resume": "Enable"
+  },
+  "tasker": {
+    "create": "New task",
+    "enable": "Enable",
+    "disable": "Disable",
+    "noLimit": "No limit",
+    "state": {
+      "active": "Enabled",
+      "full": "No places left",
+      "off": "Disabled"
+    },
+    "reward": {
+      "days_one": "+{{count}} day",
+      "days_other": "+{{count}} days",
+      "discount": "{{percent}}% off",
+      "resetTraffic": "traffic reset"
+    },
+    "summary": {
+      "today": "Completed today",
+      "week": "This week: {{formatted}}",
+      "month": "Completed this month",
+      "total": "All time: {{formatted}}",
+      "active": "Active tasks",
+      "full": "No places left: {{formatted}}",
+      "pending": "Unfinished rewards",
+      "pendingHint": "Not fully given yet"
+    },
+    "list": {
+      "title": "Tasks",
+      "description": "A user subscribes to a channel in the bot and gets a reward once",
+      "descriptionOff": "Tasks are switched off in the settings below: users don’t see them",
+      "empty": "No tasks yet"
+    },
+    "columns": {
+      "task": "Task",
+      "reward": "Reward",
+      "completed": "Completed",
+      "limit": "Limit",
+      "placesLeft": "Left"
+    },
+    "details": {
+      "tabs": {
+        "overview": "Task",
+        "history": "History"
+      },
+      "progress": "Progress",
+      "createdAt": "Created"
+    },
+    "form": {
+      "createTitle": "New task",
+      "created": "Task created.",
+      "updated": "Task saved.",
+      "error": "Failed to save the task.",
+      "editNote": "Users who have completed the task won’t be rewarded again. The new terms apply only to those who haven’t started it.",
+      "titleLabel": "Title",
+      "titleHint": "Users see it on a button in the bot",
+      "titlePlaceholder": "e.g. Subscribe to our channel",
+      "channelSection": "Channel",
+      "referenceLabel": "Find a channel",
+      "referenceHint": "A @username, a t.me link or an ID. The bot must be an admin of the channel.",
+      "referencePlaceholder": "@channel",
+      "lookup": "Check",
+      "found": "Found “{{title}}”, the bot is its admin",
+      "lookupError": "Failed to check the channel.",
+      "privateChannel": "This is a private channel. Paste its invite link yourself.",
+      "channelIdLabel": "Channel ID",
+      "channelIdInvalid": "A channel ID is a negative number, e.g. -1001234567890.",
+      "channelLocked": "Rewards have been given for this task, the channel can’t be changed",
+      "channelUrlLabel": "Channel link",
+      "channelUrlHint": "Opened by the button in the bot",
+      "channelUrlInvalid": "The link must start with https://t.me/ and lead to a channel.",
+      "rewardSection": "Reward",
+      "daysLabel": "Subscription days",
+      "daysSuffix": "days",
+      "discountLabel": "Discount",
+      "discountHint": "Applies to the next purchase. A user who already has a bigger purchase discount keeps it.",
+      "resetTrafficLabel": "Reset traffic",
+      "resetTrafficHint": "Clears the subscription’s used traffic",
+      "plansSection": "Which plan the days go to",
+      "planLabel": "If there’s no subscription",
+      "planHint": "A user without a subscription gets a new one on this plan. With no plan chosen, such users don’t see the task.",
+      "planNone": "Don’t give one",
+      "trialPlanLabel": "If the subscription is a trial",
+      "trialPlanHint": "Replace the trial with the chosen plan or just add the days to it",
+      "trialPlanNone": "Extend the trial",
+      "trialDaysLabel": "Days in place of the trial",
+      "trialDaysHint": "Leave empty to give as many days as in the reward",
+      "maxClaimsLabel": "Completion limit",
+      "maxClaimsHint": "How many people can get the reward. Unfinished rewards take places too.",
+      "activeLabel": "Enable right away",
+      "activeHint": "Users don’t see a disabled task"
+    },
+    "reset": {
+      "button": "Reset completions",
+      "nothing": "Nobody has completed the task yet",
+      "confirmTitle": "Reset completions?",
+      "confirmText": "The completion history of “{{title}}” ({{count}}) will be deleted. Everyone who has completed it will be able to get the reward again. Users keep what they were given, and unfinished rewards aren’t affected.\n\nThis can’t be undone.",
+      "done": "Completions reset.",
+      "error": "Failed to reset the completions."
+    },
+    "delete": {
+      "confirmTitle": "Delete the task?",
+      "confirmText": "“{{title}}” will disappear from the bot and from this list. Users keep the rewards they were given. Unfinished rewards stay, so you can still retry or close them.",
+      "error": "Failed to delete the task."
+    },
+    "claims": {
+      "pendingTitle": "Unfinished rewards",
+      "pendingDescription": "The bot retries them itself. If a reward needs a check, retry or close it.",
+      "pendingEmpty": "All rewards are given",
+      "historyEmpty": "Nobody has done this task yet",
+      "startedAt": "Started {{date}}",
+      "completedAt": "finished {{date}}",
+      "nextAttemptAt": "next attempt {{date}}",
+      "state": {
+        "completed": "Done",
+        "running": "In progress",
+        "waiting": "Will retry",
+        "review": "Needs a check"
+      },
+      "retry": "Retry",
+      "close": "Close",
+      "retryError": "Failed to retry the reward.",
+      "closed": "Reward closed.",
+      "closeError": "Failed to close the reward.",
+      "closeConfirmTitle": "Close the reward?",
+      "closeConfirmText": "User: {{name}}. Reward: {{reward}}.\n\nThe task will count as completed, but closing neither gives nor takes away anything. Check the user’s subscription first and add what’s missing by hand if needed.",
+      "outcome": {
+        "done": "Reward given.",
+        "delayed": "It didn’t work out yet. The bot will try again itself.",
+        "unavailable": "This reward can’t be given, so it was canceled and its place is free again.",
+        "review": "The reward couldn’t be given. Check the user’s subscription and close the reward by hand."
+      }
+    },
+    "settings": {
+      "title": "Task settings",
+      "description": "Applied as soon as you save, no bot restart needed",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "audienceLabel": "Who sees the tasks",
+      "audience": {
+        "admins": "Admins",
+        "selected": "From a list",
+        "all": "Everyone"
+      },
+      "audienceHint": {
+        "admins": "Handy for trying the tasks out before launch",
+        "selected": "Only users with the listed Telegram IDs",
+        "all": "All users of the bot"
+      },
+      "telegramIdsLabel": "Telegram IDs",
+      "telegramIdsEmpty": "The list is empty: nobody will see the tasks",
+      "buttonTextLabel": "Menu button text",
+      "buttonTextHint": "The button in the bot’s main menu opens the task list",
+      "buttonColorLabel": "Button color",
+      "buttonColorDefault": "Default",
+      "subscriberPriceLabel": "Price per subscriber",
+      "subscriberPriceHint": "The bot shows it to those who want their own channel among the tasks"
+    }
   },
   "plans": {
     "title": "Plans",
@@ -5053,6 +5240,17 @@
     "CAPTCHA_NOT_CONFIGURED": "Set the captcha site key and secret key first.",
     "CHANGE_SAME_PLAN": "Changing to the plan you already have is a renewal.",
     "CHANNEL_NOT_ACCESSIBLE": "The bot can’t see this channel — add it as an admin and check the ID.",
+    "CHANNEL_TASK_CHANNEL_INVALID": "Enter the channel ID and its link starting with https://t.me/.",
+    "CHANNEL_TASK_CHANNEL_LOCKED": "Rewards for this task are already being given, so its channel can’t be changed. Create a new task.",
+    "CHANNEL_TASK_CLAIM_COMPLETED": "This reward has already been given.",
+    "CHANNEL_TASK_CLAIM_NOT_FOUND": "Reward not found. It may have been canceled.",
+    "CHANNEL_TASK_CLAIM_NOT_RETRYABLE": "This reward can’t be retried. Check the user’s subscription and close the reward by hand.",
+    "CHANNEL_TASK_CLAIM_RUNNING": "The reward is being given right now. Wait a couple of minutes.",
+    "CHANNEL_TASK_NOT_FOUND": "Task not found.",
+    "CHANNEL_TASK_PLAN_INVALID": "A trial plan can’t be given as a reward.",
+    "CHANNEL_TASK_REWARD_REQUIRED": "Add days, a discount or a traffic reset to the reward.",
+    "CHANNEL_TASK_TELEGRAM_UNAVAILABLE": "Telegram didn’t answer. Try again.",
+    "CHANNEL_TASK_TRIAL_NEEDS_DAYS": "To replace a trial, add days to the reward.",
     "CONNECT_GUIDE_ALREADY_LINKED": "This panel config is already linked to a guide.",
     "CONNECT_GUIDE_NAME_TAKEN": "A connect guide with this name already exists.",
     "CONNECT_GUIDE_PANEL_CONFIG_MISSING": "The guide’s config no longer exists in the panel.",
@@ -5287,6 +5485,7 @@
     "TARGET_SUBSCRIPTION_NOT_ACTIVE": "Choose an active subscription.",
     "TARGET_SUBSCRIPTION_NOT_OWNED": "This subscription belongs to another user.",
     "TARGET_SUBSCRIPTION_REQUIRED": "Choose a subscription.",
+    "TASKER_SETTINGS_MISSING": "Task settings are missing from the database.",
     "STAFF_TELEGRAM_BIND_REFUSED": "An admin links Telegram from their profile by signing in with it.",
     "TELEGRAM_ID_BLACKLISTED": "This Telegram ID is blacklisted.",
     "TELEGRAM_ID_TAKEN": "This Telegram account is already registered.",

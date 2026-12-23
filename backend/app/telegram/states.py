@@ -54,3 +54,9 @@ class Referrals(StatesGroup):
     REDEEM_TARGET = State()
     ABOUT = State()
     CONFIRM_RESET_CODE = State()
+
+
+class Tasks(StatesGroup):
+    LIST = State()
+    TASK = State()
+    ADVERTISE = State()

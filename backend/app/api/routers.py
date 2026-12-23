@@ -62,6 +62,7 @@ from app.modules.subscriptions.api import own_router as subscriptions_own_router
 from app.modules.subscriptions.api import public_router as subscriptions_public_router
 from app.modules.subscriptions.api import router as subscriptions_router
 from app.modules.subscriptions.api import user_router as subscriptions_user_router
+from app.modules.tasker.api import admin_router as tasker_admin_router
 from app.modules.tobevpn.api import router as tobevpn_router
 from app.modules.transactions.api import admin_router as transactions_admin_router
 from app.modules.transactions.api import (
@@ -143,6 +144,7 @@ ROUTERS: Final[tuple[APIRouter, ...]] = (
     advertising_admin_router,
     advertising_public_router,
     advertising_user_router,
+    tasker_admin_router,
     analytics_admin_router,
     overview_admin_router,
 )

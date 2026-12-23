@@ -52,6 +52,7 @@ export const BroadcastDetailsPage = lazy(() =>
 export const BroadcastEditorPage = lazy(() =>
   import("@pages/broadcasts/BroadcastEditorPage").then((m) => ({ default: m.BroadcastEditorPage })),
 );
+export const TaskerPage = lazy(() => import("@pages/tasker/TaskerPage").then((m) => ({ default: m.TaskerPage })));
 export const BotSettingsPage = lazy(() =>
   import("@pages/settings/BotSettingsPage").then((m) => ({ default: m.BotSettingsPage })),
 );

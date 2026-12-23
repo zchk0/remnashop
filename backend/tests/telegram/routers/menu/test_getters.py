@@ -15,6 +15,12 @@ from app.modules.subscriptions.usecases import (
     ListOwnActiveSubscriptionsUseCase,
     ListOwnSubscriptionsUseCase,
 )
+from app.modules.tasker.dto import (
+    AvailableTaskDto,
+    AvailableTasksDto,
+    TaskerSettingsDto,
+    TaskRewardDto,
+)
 from app.modules.translations.repository import TranslationRepository
 from app.telegram.dialogs.rendering import UNAVAILABLE_BUTTONS_KEY
 from app.telegram.routers.menu.getters import menu_getter
@@ -64,6 +70,7 @@ async def _run_menu_getter(
     *,
     referral_enabled: bool = True,
     cabinet_auth: Optional[MagicMock] = None,
+    available: Optional[AvailableTasksDto] = None,
 ) -> dict:
     dialog_manager = MagicMock()
     dialog_manager.middleware_data = {
@@ -112,6 +119,9 @@ async def _run_menu_getter(
             system=AsyncMock(return_value=MagicMock(enabled=referral_enabled))
         ),
         list_visible_legal_documents=MagicMock(execute=AsyncMock(return_value=[])),
+        list_available_tasks=AsyncMock(
+            return_value=available or AvailableTasksDto(settings=TaskerSettingsDto())
+        ),
         i18n=i18n,
         dialog_config_cache=fake_cache,
     )
@@ -209,8 +219,42 @@ async def test_menu_getter_passes_name_variable_to_menu_text(
         get_shop_settings=_shop_settings(),
         get_referral_settings=_referral_settings(),
         list_visible_legal_documents=MagicMock(execute=AsyncMock(return_value=[])),
+        list_available_tasks=AsyncMock(
+            return_value=AvailableTasksDto(settings=TaskerSettingsDto())
+        ),
         i18n=i18n,
         dialog_config_cache=fake_cache,
     )
 
     assert captured_kwargs.get("user_name") == "Test"
+
+
+@pytest.mark.parametrize(
+    ("has_subscription", "has_tasks", "is_shown"),
+    [(True, True, True), (False, True, False), (True, False, False)],
+)
+async def test_the_tasks_button_needs_a_subscription_and_a_task(
+    config,
+    banner_repository,
+    subscription_repository,
+    uow,
+    monkeypatch,
+    has_subscription,
+    has_tasks,
+    is_shown,
+) -> None:
+    task = AvailableTaskDto(id=1, title="t", channel_url="https://t.me/x", reward=TaskRewardDto())
+    data = await _run_menu_getter(
+        config,
+        banner_repository,
+        subscription_repository,
+        uow,
+        monkeypatch,
+        available=AvailableTasksDto(
+            settings=TaskerSettingsDto(enabled=True, button_text="Earn"),
+            is_allowed=True,
+            has_subscription=has_subscription,
+            tasks=(task,) if has_tasks else (),
+        ),
+    )
+    assert data.get("tasks_button") == ({"text": "Earn", "style": "success"} if is_shown else None)

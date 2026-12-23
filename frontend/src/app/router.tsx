@@ -7,6 +7,7 @@ import { AppRouteError, PageRouteError } from "@widgets/route-error/RouteError";
 import {
   AdminsPage,
   AdvertisingPage,
+  TaskerPage,
   AnalyticsFunnelPage,
   AnalyticsLtvPage,
   AnalyticsPromocodesPage,
@@ -119,6 +120,7 @@ export const router = createBrowserRouter([
               { path: "broadcasts/:id", element: <BroadcastDetailsPage /> },
               { path: "referrals", element: <ReferralsListPage /> },
               { path: "advertising", element: <AdvertisingPage /> },
+              { path: "tasks", element: <TaskerPage /> },
               {
                 path: "analytics",
                 element: <AnalyticsPage />,

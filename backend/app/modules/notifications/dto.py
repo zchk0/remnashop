@@ -106,6 +106,7 @@ NOTIFICATION_GROUPS: Final[dict[NotificationGroup, frozenset[str]]] = {
             "SubscriptionFirstConnectedEvent",
             "TorrentBlockerReportEvent",
             "PromocodeActivatedEvent",
+            "ChannelTaskCompletedEvent",
         }
     ),
     NotificationGroup.SUBSCRIPTIONS: frozenset(

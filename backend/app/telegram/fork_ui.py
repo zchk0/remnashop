@@ -2,7 +2,7 @@
 
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Final, Optional
 from urllib.parse import quote
 
 import httpx
@@ -15,7 +15,6 @@ from aiogram_dialog import Dialog, DialogManager, ShowMode, StartMode, Window
 from aiogram_dialog.api.entities import MediaAttachment
 from aiogram_dialog.api.internal import RawKeyboard
 from aiogram_dialog.widgets.kbd import Keyboard
-from aiogram_dialog.widgets.media import DynamicMedia
 from aiogram_dialog.widgets.text import Format
 from dishka.integrations.aiogram_dialog import CONTAINER_NAME
 from loguru import logger
@@ -26,7 +25,11 @@ from app.modules.settings import GetShopSettingsUseCase
 from app.modules.users import UserDto
 from app.telegram.dialogs.keyboard import ConfigKeyboard
 from app.telegram.dialogs.rendering import banner_within_caption
-from app.telegram.states import MainMenu
+from app.telegram.states import MainMenu, Tasks
+
+_OLD_TASK_BUTTONS: Final[frozenset[str]] = frozenset(
+    {"tasks", "advertise", "check", "next", "prev"}
+)
 
 router = Router(name=__name__)
 
@@ -39,9 +42,7 @@ async def ui(user: UserDto, page: str, **options: Any) -> Optional[dict]:
     if not user or not user.telegram_id or user.is_blocked:
         return None
     try:
-        async with httpx.AsyncClient(
-            timeout=35 if page == "check" else 7, trust_env=False
-        ) as client:
+        async with httpx.AsyncClient(timeout=7, trust_env=False) as client:
             response = await client.post(
                 "http://tobevpn:8010/internal/telegram-ui",
                 headers={"Authorization": "Bearer " + os.environ["PILOT_DEVICE_KEY"]},
@@ -110,8 +111,24 @@ def custom_button(item: dict, action: Any) -> Optional[InlineKeyboardButton]:
 class MenuKeyboard(ConfigKeyboard):
     async def _render_keyboard(self, data: dict, manager: Any) -> RawKeyboard:
         extra = data.get("fork")
-        if not extra:
-            return await super()._render_keyboard(data, manager)
+        keyboard = (
+            await self._render_decorated(data, extra, manager)
+            if extra
+            else await super()._render_keyboard(data, manager)
+        )
+        if tasks := data.get("tasks_button"):
+            keyboard.append(
+                [
+                    InlineKeyboardButton(
+                        text=tasks["text"],
+                        style=tasks["style"],
+                        callback_data=self._item_callback_data("tasks"),
+                    )
+                ]
+            )
+        return keyboard
+
+    async def _render_decorated(self, data: dict, extra: dict, manager: Any) -> RawKeyboard:
         # Keep upstream callback IDs, visibility, navigation, pricing and permission checks.
         rows = []
         for row in data["buttons"]:
@@ -137,23 +154,13 @@ class MenuKeyboard(ConfigKeyboard):
             ]
             if buttons := [button for button in links if button]:
                 keyboard.append([*buttons])
-        if extra.get("earning"):
-            keyboard.append(
-                [
-                    InlineKeyboardButton(
-                        text=extra["earning"],
-                        style=extra["color"],
-                        callback_data=self._item_callback_data("tasks"),
-                    )
-                ]
-            )
         return keyboard
 
     async def _process_item_callback(
         self, callback: CallbackQuery, item_id: str, dialog: Any, manager: Any
     ) -> bool:
         if item_id == "tasks":
-            await manager.start(ForkPages.PAGE, data={"page": "tasks"})
+            await manager.start(Tasks.LIST)
             return True
         if item_id.startswith("text:") and item_id[5:] in "123456" and len(item_id) == 6:
             result = await ui(manager.middleware_data[USER_KEY], "text", item=int(item_id[5:]))
@@ -163,7 +170,7 @@ class MenuKeyboard(ConfigKeyboard):
         return await super()._process_item_callback(callback, item_id, dialog, manager)
 
 
-@router.message(Command("tasks", "language", "rules", "help", "paysupport"))
+@router.message(Command("language", "rules", "help", "paysupport"))
 async def command(message: Message, user: UserDto, dialog_manager: DialogManager) -> None:
     page = (message.text or "/help").split()[0].split("@")[0][1:].lower()
     await dialog_manager.start(
@@ -203,12 +210,8 @@ async def page_getter(dialog_manager: DialogManager, **kwargs: Any) -> dict:
             result["text"] = (
                 "Support contact is not configured." if en else "Контакт поддержки ещё не настроен."
             )
-    banner = None
-    if page in ("tasks", "task", "advertise"):
-        banner = photo(await scope.get(AppConfig), "tasks" if not en else "menu")
     result["page"] = page
     result["home"] = "← Menu" if en else "← В меню"
-    result["banner"] = banner_within_caption(banner, result["text"])
     return result
 
 
@@ -223,32 +226,15 @@ class PageKeyboard(Keyboard):
 
         for option in data.get("choices", []):
             action(option["label"], "lang:" + option["locale"])
-        tasks = data.get("tasks", [])
-        offset = min(manager.dialog_data.get("offset", 0), max(0, (len(tasks) - 1) // 7 * 7))
-        for task in tasks[offset : offset + 7]:
-            action(task["label"], "task:" + str(task["id"]))
-        if offset:
-            action("‹", "prev")
-        if len(tasks) > offset + 7:
-            action("›", "next")
-        if data.get("advertise"):
-            action(data["advertise"], "advertise")
-        if data.get("url"):
-            rows.append([InlineKeyboardButton(text=data["open"], url=data["url"])])
-            action(data["check"], "check")
         if data.get("contact"):
             rows.append([InlineKeyboardButton(text=data["support"], url=data["contact"])])
-        if data["page"] in ("task", "advertise"):
-            action(data.get("back", data["home"]), "tasks")
-        else:
-            action(data["home"], "home")
+        action(data["home"], "home")
         return rows
 
     async def _process_item_callback(
         self, callback: CallbackQuery, item_id: str, dialog: Any, manager: Any
     ) -> bool:
         user = manager.middleware_data[USER_KEY]
-        state = manager.dialog_data
         if user.telegram_id != callback.from_user.id or user.is_blocked:
             return False
         if item_id == "home":
@@ -261,44 +247,16 @@ class PageKeyboard(Keyboard):
                 manager.middleware_data[USER_KEY] = user.model_copy(
                     update={"language": type(user.language)(chosen)}
                 )
-        elif item_id in ("tasks", "advertise"):
-            state.update(page=item_id, item=None)
-        elif item_id in ("next", "prev"):
-            state["offset"] = max(0, state.get("offset", 0) + (7 if item_id == "next" else -7))
-        elif item_id.startswith("task:") and item_id[5:].isdecimal():
-            state.update(page="task", item=int(item_id[5:]))
-        elif item_id == "check" and state.get("page") == "task":
-            await check_task(callback, user, state)
+        elif item_id in _OLD_TASK_BUTTONS or item_id.startswith("task:"):
+            # a screen the bot sent before the tasks got a dialog of their own
+            await manager.start(Tasks.LIST, mode=StartMode.RESET_STACK)
         else:
             return False
         return True
 
 
-async def check_task(callback: CallbackQuery, user: UserDto, state: dict) -> None:
-    task = await ui(user, "task", item=state["item"])
-    channel = (task or {}).get("channel")
-    en = user.language.value == "en"
-    if not channel or callback.bot is None:
-        state.update(page="tasks", item=None)
-        return
-    try:
-        member = await callback.bot.get_chat_member(chat_id=channel, user_id=callback.from_user.id)
-    except Exception:
-        await callback.answer("Try again later" if en else "Попробуйте позже", show_alert=True)
-        return
-    verified = channel if member.status in {"member", "creator", "administrator"} else None
-    result = await ui(user, "check", item=state["item"], member_channel=verified)
-    if result and result["ok"]:
-        state.update(page="tasks", item=None)
-    await callback.answer(
-        result["alert"] if result else ("Try again later" if en else "Попробуйте позже"),
-        show_alert=True,
-    )
-
-
 pages = Dialog(
     Window(
-        DynamicMedia("banner"),
         Format("{text}"),
         PageKeyboard(id="forkpage"),
         state=ForkPages.PAGE,

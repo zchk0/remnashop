@@ -542,6 +542,13 @@ ntf-telegram-label =
     .changes = Plan changes
     .report-referrers = Top referrers
     .unnamed-user = User
+    .task = Task
+    .link = Link
+    .term = Subscription term
+    .traffic-reset = Traffic reset
+    .reset-done = done
+    .discount = Purchase discount
+    .no-subscription = no subscription
 ntf-telegram-subscription-status = { $value ->
         [ACTIVE] Active
         [LIMITED] Out of traffic
@@ -628,6 +635,9 @@ ntf-subscription-device-added = { $user } added a new device.
     .title = Device added!
 ntf-subscription-device-removed = { $user } removed a device.
     .title = Device removed!
+ntf-channel-task-completed = { $user }: { $task_title }
+    .title = Task completed!
+    .emoji = ✅
 ntf-promocode-activated = { $user } activated a promocode.
     .title = Promocode activated!
 ntf-customer-referral-attached = Someone joined through your invite link.{ $rewarded ->

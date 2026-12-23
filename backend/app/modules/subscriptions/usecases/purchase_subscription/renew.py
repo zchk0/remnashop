@@ -304,15 +304,16 @@ class RenewPurchase:
                 await self._idempotency.link(
                     data.idempotency_key, subscription.id, data.claim_token
                 )
-            await self._event_publisher.publish(
-                SubscriptionRenewedEvent(
-                    user=actor,
-                    subscription_id=subscription.id,
-                    duration_days=data.duration_days,
-                    added_days=added_days,
-                    payment_key=data.idempotency_key if data.is_order else None,
+            if data.publish_event:
+                await self._event_publisher.publish(
+                    SubscriptionRenewedEvent(
+                        user=actor,
+                        subscription_id=subscription.id,
+                        duration_days=data.duration_days,
+                        added_days=added_days,
+                        payment_key=data.idempotency_key if data.is_order else None,
+                    )
                 )
-            )
 
         await self._push_after_commit(subscription, left_grace, revived=revived)
 

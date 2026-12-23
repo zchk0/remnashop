@@ -33,6 +33,7 @@ import {
   LifeBuoy,
   Link,
   Link2,
+  ListChecks,
   ListMinus,
   ListPlus,
   Lock,
@@ -195,6 +196,10 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   SubscriptionPlanChangedByAdminEvent: ArrowLeftRight,
   AddOnChangedEvent: PackagePlus,
   AdLinkChangedEvent: Link2,
+  ChannelTaskCompletedEvent: Gift,
+  ChannelTaskChangedEvent: ListChecks,
+  ChannelTaskClaimSettledEvent: CheckCircle2,
+  TaskerSettingsChangedEvent: ListChecks,
   BannerChangedEvent: Image,
   DialogChangedEvent: MessagesSquare,
   EmojiPackChangedEvent: Smile,
@@ -257,6 +262,8 @@ const ACTION_ICONS: Record<string, Record<string, LucideIcon>> = {
   TelegramIdChangedEvent: { link: Link, unlink: Unlink },
   BlacklistEntryChangedEvent: { create: ListPlus, delete: ListMinus },
   UserBlockChangedEvent: { block: Lock, unblock: LockOpen },
+  ChannelTaskChangedEvent: { reset_completions: RotateCcw },
+  ChannelTaskClaimSettledEvent: { retry: RefreshCcw },
   BroadcastChangedEvent: { schedule: CalendarClock, cancel: Ban, recall: Undo2 },
 };
 

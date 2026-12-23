@@ -19,6 +19,7 @@ from app.modules.subscriptions import (
     ListOwnSubscriptionsUseCase,
     SubscriptionDto,
 )
+from app.modules.tasker import ListAvailableTasksUseCase
 from app.modules.translations import strip_serializer_escapes
 from app.modules.users import UserDto
 from app.telegram.banners import get_banner_media
@@ -143,6 +144,7 @@ async def menu_getter(
     get_shop_settings: FromDishka[GetShopSettingsUseCase],
     get_referral_settings: FromDishka[GetReferralSettingsUseCase],
     list_visible_legal_documents: FromDishka[ListVisibleLegalDocumentsUseCase],
+    list_available_tasks: FromDishka[ListAvailableTasksUseCase],
     i18n: FromDishka[TranslatorHub],
     dialog_config_cache: FromDishka[DialogConfigCache],
     **kwargs: Any,
@@ -205,4 +207,10 @@ async def menu_getter(
     )
     data["banner"] = banner_within_caption(banner, data["menu_text"])
     data["buttons"] = await render_dialog_buttons("menu.main", dialog_config_cache, runner, data)
+    available = await list_available_tasks(user)
+    if available.tasks and available.has_subscription:
+        data["tasks_button"] = {
+            "text": available.settings.button_text,
+            "style": available.settings.button_color,
+        }
     return await decorate(data, user, config, window, shown, banner)

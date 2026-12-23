@@ -698,6 +698,67 @@ btn-promocode =
     .cancel = Cancel
     .cancel-icon = ❌
 
+msg-tasks-list =
+    <b>Earn free days 🎁</b>
+
+    Choose a channel, check the reward, and join it. Then return to the bot and tap “Check membership” — you will receive your reward once your membership is confirmed.
+
+    Each task can be completed once.
+
+    <blockquote>{ $tasks_count ->
+        [0] No tasks are available right now. Check back later!
+       *[other] Available tasks: <b>{ $tasks_count }</b>
+    }</blockquote>
+msg-tasks-task =
+    <b>📢 { $title }</b>
+
+    🎁 Reward:
+    { $reward }
+
+    <i>Join the channel and tap the check button. If you are already a member, you can check your membership right away.</i>
+msg-tasks-gone = <blockquote>This task is no longer available. Take a look at the others.</blockquote>
+msg-tasks-advertise =
+    <b>📣 Advertise your channel</b>
+
+    Your channel will appear in the tasks, and users will receive a reward for joining.
+
+    💰 Price per subscriber: { $price }
+    👥 Minimum order: 15 subscribers.
+
+    The bot checks channel membership when a task is completed.
+
+    Contact support to arrange placement.
+frg-tasks-reward-days = +{ $days } { $days ->
+        [one] day
+       *[other] days
+    }
+frg-tasks-reward-reset = Reset used traffic
+frg-tasks-reward-discount = { $discount }% off your next purchase
+
+btn-tasks =
+    .advertise = Advertise your channel
+    .advertise-icon = 📣
+    .open-channel = Open channel
+    .open-channel-icon = 📢
+    .check = Check membership
+    .check-icon = ✅
+    .menu = Menu
+    .menu-icon = ⬅️
+
+ntf-tasks =
+    .done = 🎉 Membership confirmed! Your reward has been added.
+    .unavailable = This task is unavailable.
+    .full = All spots are taken. Choose another channel.
+    .already-claimed = You have already received the reward for this task.
+    .not-subscribed = Membership not found. Join the channel and check again. A join request must be approved.
+    .subscription-required = This reward needs a subscription. Choose another task or contact support.
+    .plan-unavailable = The reward plan is unavailable. Contact support.
+    .finish-pending = Please wait for the reward for your previous task first.
+    .check-failed = Failed to check your membership. Try again later.
+    .delayed = Membership confirmed and your reward is reserved. It will arrive automatically within a few minutes.
+    .review-required = Your reward is reserved, but support has to check it. Please contact us.
+    .advertise-request = Hello! I would like to advertise my channel in the “Earn free days” section.
+
 platform-icon =
     .ios = 📱
     .android = 🤖

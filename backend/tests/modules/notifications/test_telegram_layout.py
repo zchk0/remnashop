@@ -155,6 +155,16 @@ _PAYLOAD: dict[str, Any] = {
     "purchase_type": "NEW",
     "is_trial": False,
     "action": "restore_backup",
+    "task_id": 2,
+    "task_title": "Новости",
+    "channel_url": "https://t.me/news",
+    "reset_traffic": True,
+    "discount": 20,
+    "discount_before": 10,
+    "discount_after": 20,
+    "expire_before": "2026-12-01T10:00:00+00:00",
+    "expire_after": "2026-12-08T10:00:00+00:00",
+    "traffic_before": 5 * GB_TO_BYTES,
     "user": {"id": 1042, "name": "Иван", "role": "USER", "telegram_id": 5, "username": "ivan"},
 }
 
@@ -490,3 +500,14 @@ def test_payment_card_names_the_method_the_order_was_paid_with() -> None:
 
     assert "• <b>Способ оплаты</b>: YooKassa · СБП\n" in card
     assert not renderer.missing
+
+
+def test_task_card_shows_the_channel_and_what_the_reward_changed() -> None:
+    card = _card(_renderer(Locale.RU), Locale.RU, "ChannelTaskCompletedEvent")
+
+    assert "Новости" in card
+    assert "<code>-1001234567890</code>" in card
+    assert "1 дек. 2026" in card
+    assert "→ 8 дек. 2026" in card
+    assert "10% → 20%" in card
+    assert "583920117" in card or "<code>5</code>" in card

@@ -29,6 +29,8 @@ class CardSection(UpperStrEnum):
     SUBSCRIPTION = auto()
     PLAN = auto()
     PROMOCODE = auto()
+    # every value is in the payload
+    CHANNEL_TASK = auto()
     DEVICE = auto()
     BUILD = auto()
     ACCESS = auto()

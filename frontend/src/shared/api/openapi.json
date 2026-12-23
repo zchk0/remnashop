@@ -4801,6 +4801,163 @@
         "title": "ChannelRevenueResponse",
         "type": "object"
       },
+      "ChannelTaskListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelTaskResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ChannelTaskListResponse",
+        "type": "object"
+      },
+      "ChannelTaskResponse": {
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "integer"
+          },
+          "channel_url": {
+            "title": "Channel Url",
+            "type": "string"
+          },
+          "claims_count": {
+            "title": "Claims Count",
+            "type": "integer"
+          },
+          "completed_count": {
+            "title": "Completed Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "discount": {
+            "title": "Discount",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_full": {
+            "title": "Is Full",
+            "type": "boolean"
+          },
+          "max_claims": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Claims"
+          },
+          "places_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Places Left"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "reset_traffic": {
+            "title": "Reset Traffic",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "trial_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Days"
+          },
+          "trial_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Plan Id"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "channel_id",
+          "channel_url",
+          "days",
+          "reset_traffic",
+          "discount",
+          "max_claims",
+          "is_active",
+          "is_full",
+          "plan_id",
+          "trial_plan_id",
+          "trial_days",
+          "claims_count",
+          "completed_count",
+          "places_left",
+          "created_at"
+        ],
+        "title": "ChannelTaskResponse",
+        "type": "object"
+      },
       "CheckoutQuoteResponse": {
         "properties": {
           "base_price": {
@@ -5834,6 +5991,106 @@
           "kind"
         ],
         "title": "CreateBackupRunRequest",
+        "type": "object"
+      },
+      "CreateChannelTaskRequest": {
+        "properties": {
+          "channel_id": {
+            "exclusiveMaximum": 0.0,
+            "title": "Channel Id",
+            "type": "integer"
+          },
+          "channel_url": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Channel Url",
+            "type": "string"
+          },
+          "days": {
+            "default": 0,
+            "maximum": 3650.0,
+            "minimum": 0.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "discount": {
+            "default": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Discount",
+            "type": "integer"
+          },
+          "is_active": {
+            "default": false,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "max_claims": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Claims"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "reset_traffic": {
+            "default": false,
+            "title": "Reset Traffic",
+            "type": "boolean"
+          },
+          "title": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "trial_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Days"
+          },
+          "trial_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Plan Id"
+          }
+        },
+        "required": [
+          "title",
+          "channel_id",
+          "channel_url"
+        ],
+        "title": "CreateChannelTaskRequest",
         "type": "object"
       },
       "CreateCheckoutRequest": {
@@ -8116,6 +8373,17 @@
           "CAPTCHA_NOT_CONFIGURED",
           "CHANGE_SAME_PLAN",
           "CHANNEL_NOT_ACCESSIBLE",
+          "CHANNEL_TASK_CHANNEL_INVALID",
+          "CHANNEL_TASK_CHANNEL_LOCKED",
+          "CHANNEL_TASK_CLAIM_COMPLETED",
+          "CHANNEL_TASK_CLAIM_NOT_FOUND",
+          "CHANNEL_TASK_CLAIM_NOT_RETRYABLE",
+          "CHANNEL_TASK_CLAIM_RUNNING",
+          "CHANNEL_TASK_NOT_FOUND",
+          "CHANNEL_TASK_PLAN_INVALID",
+          "CHANNEL_TASK_REWARD_REQUIRED",
+          "CHANNEL_TASK_TELEGRAM_UNAVAILABLE",
+          "CHANNEL_TASK_TRIAL_NEEDS_DAYS",
           "CONNECT_GUIDE_ALREADY_LINKED",
           "CONNECT_GUIDE_NAME_TAKEN",
           "CONNECT_GUIDE_PANEL_CONFIG_MISSING",
@@ -8364,6 +8632,7 @@
           "TARGET_SUBSCRIPTION_NOT_ACTIVE",
           "TARGET_SUBSCRIPTION_NOT_OWNED",
           "TARGET_SUBSCRIPTION_REQUIRED",
+          "TASKER_SETTINGS_MISSING",
           "TELEGRAM_ID_BLACKLISTED",
           "TELEGRAM_ID_TAKEN",
           "TEST_PAYMENT_NOT_FOUND",
@@ -10496,6 +10765,21 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "LookupTaskChannelRequest": {
+        "properties": {
+          "reference": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "title": "LookupTaskChannelRequest",
         "type": "object"
       },
       "LoyaltySettingsRequest": {
@@ -13465,7 +13749,20 @@
           "AD_LINKS_SHARE_VIEW",
           "AD_LINKS_CREATE",
           "AD_LINKS_UPDATE",
-          "AD_LINKS_DELETE"
+          "AD_LINKS_DELETE",
+          "TASKER_TASKS_VIEW",
+          "TASKER_TASKS_DETAIL_VIEW",
+          "TASKER_SUMMARY_VIEW",
+          "TASKER_CLAIMS_VIEW",
+          "TASKER_SETTINGS_VIEW",
+          "TASKER_CHANNEL_LOOKUP",
+          "TASKER_TASKS_CREATE",
+          "TASKER_TASKS_UPDATE",
+          "TASKER_TASKS_DELETE",
+          "TASKER_COMPLETIONS_RESET",
+          "TASKER_CLAIMS_RETRY",
+          "TASKER_CLAIMS_CLOSE",
+          "TASKER_SETTINGS_UPDATE"
         ],
         "title": "Permission",
         "type": "string"
@@ -20059,6 +20356,288 @@
         "title": "SystemMetadataResponse",
         "type": "object"
       },
+      "TaskChannelResponse": {
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "integer"
+          },
+          "channel_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Url"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel_id",
+          "title",
+          "channel_url"
+        ],
+        "title": "TaskChannelResponse",
+        "type": "object"
+      },
+      "TaskClaimOutcome": {
+        "enum": [
+          "done",
+          "unavailable",
+          "full",
+          "already_claimed",
+          "not_subscribed",
+          "subscription_required",
+          "plan_unavailable",
+          "finish_pending",
+          "check_failed",
+          "delayed",
+          "review_required"
+        ],
+        "title": "TaskClaimOutcome",
+        "type": "string"
+      },
+      "TaskClaimOutcomeResponse": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/TaskClaimOutcome"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "TaskClaimOutcomeResponse",
+        "type": "object"
+      },
+      "TaskClaimPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TaskClaimResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "TaskClaimPageResponse",
+        "type": "object"
+      },
+      "TaskClaimResponse": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "discount": {
+            "title": "Discount",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
+          },
+          "reset_traffic": {
+            "title": "Reset Traffic",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskClaimStatus"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "task_title": {
+            "title": "Task Title",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "user_name": {
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "task_title",
+          "user_id",
+          "user_name",
+          "status",
+          "days",
+          "reset_traffic",
+          "discount",
+          "next_attempt_at",
+          "last_error",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "TaskClaimResponse",
+        "type": "object"
+      },
+      "TaskClaimStatus": {
+        "enum": [
+          "pending",
+          "completed"
+        ],
+        "title": "TaskClaimStatus",
+        "type": "string"
+      },
+      "TaskerAudience": {
+        "enum": [
+          "all",
+          "admins",
+          "selected"
+        ],
+        "title": "TaskerAudience",
+        "type": "string"
+      },
+      "TaskerSettingsResponse": {
+        "properties": {
+          "allowed_telegram_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Allowed Telegram Ids",
+            "type": "array"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/TaskerAudience"
+          },
+          "button_color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ButtonStyleKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "button_text": {
+            "title": "Button Text",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "subscriber_price": {
+            "title": "Subscriber Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "audience",
+          "allowed_telegram_ids",
+          "button_text",
+          "button_color",
+          "subscriber_price"
+        ],
+        "title": "TaskerSettingsResponse",
+        "type": "object"
+      },
+      "TaskerSummaryResponse": {
+        "properties": {
+          "active_tasks": {
+            "title": "Active Tasks",
+            "type": "integer"
+          },
+          "completed_month": {
+            "title": "Completed Month",
+            "type": "integer"
+          },
+          "completed_today": {
+            "title": "Completed Today",
+            "type": "integer"
+          },
+          "completed_total": {
+            "title": "Completed Total",
+            "type": "integer"
+          },
+          "completed_week": {
+            "title": "Completed Week",
+            "type": "integer"
+          },
+          "full_tasks": {
+            "title": "Full Tasks",
+            "type": "integer"
+          },
+          "pending_claims": {
+            "title": "Pending Claims",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "completed_today",
+          "completed_week",
+          "completed_month",
+          "completed_total",
+          "pending_claims",
+          "active_tasks",
+          "full_tasks"
+        ],
+        "title": "TaskerSummaryResponse",
+        "type": "object"
+      },
       "TelegramDeeplinkRequest": {
         "properties": {
           "ad": {
@@ -21956,6 +22535,146 @@
         "title": "UpdateCabinetAuthSettingsRequest",
         "type": "object"
       },
+      "UpdateChannelTaskRequest": {
+        "properties": {
+          "channel_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id"
+          },
+          "channel_url": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Url"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "max_claims": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Claims"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "reset_traffic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Traffic"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "trial_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Days"
+          },
+          "trial_plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Plan Id"
+          }
+        },
+        "title": "UpdateChannelTaskRequest",
+        "type": "object"
+      },
       "UpdateConnectGuideRequest": {
         "properties": {
           "catalog": {
@@ -23615,6 +24334,84 @@
           }
         },
         "title": "UpdateSubscriptionRequest",
+        "type": "object"
+      },
+      "UpdateTaskerSettingsRequest": {
+        "properties": {
+          "allowed_telegram_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Telegram Ids"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskerAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "button_color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ButtonStyleKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "button_text": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Button Text"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "subscriber_price": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscriber Price"
+          }
+        },
+        "title": "UpdateTaskerSettingsRequest",
         "type": "object"
       },
       "UpdateTranslationRequest": {

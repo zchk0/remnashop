@@ -10,6 +10,7 @@ from app.telegram.routers import (
     purchase,
     referrals,
     subscriptions,
+    tasks,
 )
 from app.telegram.routers.bot_member import handlers as bot_member_handlers
 from app.telegram.routers.broadcasts import handlers as broadcasts_handlers
@@ -40,6 +41,7 @@ def setup_routers(router: Router) -> None:
         section_links.router,
         legal_handlers.router,
         referral_inline.router,
+        tasks.handlers.router,
         fork_platega_ui.router,
         fork_ui.router,
         fork_ui.pages,
@@ -52,5 +54,6 @@ def setup_routers(router: Router) -> None:
         payment_result.dialog.router,
         promocode.dialog.router,
         referrals.dialog.router,
+        tasks.dialog.router,
         custom.dialog.router,
     )

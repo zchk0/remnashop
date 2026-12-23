@@ -33,6 +33,7 @@ from app.modules.recurring_payments import get_recurring_payments_providers
 from app.modules.referrals import get_referrals_providers
 from app.modules.settings import get_settings_providers
 from app.modules.subscriptions import get_subscriptions_providers
+from app.modules.tasker import get_tasker_providers
 from app.modules.tobevpn import get_tobevpn_providers
 from app.modules.transactions import get_transactions_providers
 from app.modules.translations import get_translations_providers
@@ -67,6 +68,7 @@ def get_module_providers() -> list[Provider]:
         *get_emoji_packs_providers(),
         *get_event_log_providers(),
         *get_gateways_providers(),
+        *get_tasker_providers(),
         *get_tobevpn_providers(),
         *get_transactions_providers(),
         *get_recurring_payments_providers(),

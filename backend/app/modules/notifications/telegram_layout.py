@@ -4,10 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final, Optional, Union
 
+from babel.dates import format_date
 from babel.numbers import format_decimal
 
 from app.core.config.build import BuildConfig
-from app.core.constants import GB_TO_BYTES
+from app.core.constants import GB_TO_BYTES, TIMEZONE
 from app.core.enums import Locale, PromocodeRewardType, Role
 from app.core.utils.money import format_money
 from app.core.utils.time import datetime_now
@@ -19,7 +20,7 @@ from app.modules.notifications.render import (
     telegram_card,
 )
 from app.modules.notifications.telegram_data import CardData, CardSection
-from app.modules.subscriptions import SubscriptionDto
+from app.modules.subscriptions import SubscriptionDto, is_unlimited_expiry
 
 _MB: Final[int] = 1024**2
 _DEFAULT_EMOJI: Final[str] = "🔅"
@@ -73,6 +74,14 @@ class _Card:
         if subscription.is_unlimited:
             return self.unlimited()
         return self.days(_days_left(subscription.expire_at))
+
+    def date(self, value: object) -> str:
+        if not isinstance(value, str):
+            return ""
+        moment = datetime.fromisoformat(value).astimezone(TIMEZONE)
+        if is_unlimited_expiry(moment):
+            return self.unlimited()
+        return format_date(moment, format="medium", locale=self.locale.value)
 
     def unlimited(self) -> str:
         return self.renderer.render_message(self.locale, "ntf-telegram-unlimited", {})
@@ -322,6 +331,15 @@ LAYOUTS: Final[dict[str, CardLayout]] = {
     "SubscriptionDeviceAddedEvent": CardLayout(sections=frozenset({CardSection.DEVICE})),
     "SubscriptionDeviceRemovedEvent": CardLayout(sections=frozenset({CardSection.DEVICE})),
     "PromocodeActivatedEvent": CardLayout(sections=frozenset({CardSection.PROMOCODE})),
+    "ChannelTaskCompletedEvent": CardLayout(
+        details=(
+            ("task", _arg("task_title"), False),
+            ("channel", _arg("channel_id"), True),
+            ("link", _arg("channel_url"), False),
+        ),
+        sections=_SUBSCRIPTION | {CardSection.CHANNEL_TASK},
+        hashtag="TaskCompletedEvent",
+    ),
     "DailyReportEvent": CardLayout(
         sections=frozenset(
             {
@@ -466,6 +484,30 @@ def _promocode(card: _Card) -> Optional[CardBlock]:
     return "🎟", card.label("promocode"), rows
 
 
+def _channel_task(card: _Card) -> Optional[CardBlock]:
+    payload = card.payload
+    discount = payload.get("discount") or 0
+    before = card.date(payload.get("expire_before")) or card.label("no-subscription")
+    after = card.date(payload.get("expire_after"))
+    traffic = payload.get("traffic_before")
+    reset = ""
+    if payload.get("reset_traffic"):
+        reset = card.label("reset-done")
+        if isinstance(traffic, int):
+            reset = f"{card.traffic(traffic)} → {card.traffic(0)}"
+    rows: list[CardRow] = [
+        (card.label("bonus-days"), card.arg("days") if payload.get("days") else "", False),
+        (card.label("term"), f"{before} → {after}" if after else "", False),
+        (card.label("traffic-reset"), reset, False),
+        (
+            card.label("discount"),
+            f"{card.arg('discount_before')}% → {card.arg('discount_after')}%" if discount else "",
+            False,
+        ),
+    ]
+    return "🎁", card.label("reward"), rows
+
+
 def _device(card: _Card) -> Optional[CardBlock]:
     rows: list[CardRow] = [
         (card.label("hwid"), card.arg("hwid"), True),
@@ -554,6 +596,7 @@ def _report_referrers(card: _Card) -> Optional[CardBlock]:
 # in the order they appear on the card
 _SECTIONS: Final[tuple[tuple[CardSection, Callable[[_Card], Optional[CardBlock]]], ...]] = (
     (CardSection.PAYMENT, _payment),
+    (CardSection.CHANNEL_TASK, _channel_task),
     (CardSection.SUBSCRIPTION, _subscription),
     (CardSection.PLAN, _plan),
     (CardSection.PROMOCODE, _promocode),
