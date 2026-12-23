@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronLeft, Image, Languages, Mail, Megaphone, RotateCcw, Send, Tag, Ticket, Trash2, User, Users } from "lucide-react";
+import { CalendarClock, ChevronLeft, Image, Languages, Megaphone, RotateCcw, Tag, Ticket, Trash2, User, Users } from "lucide-react";
 import type { ParseKeys } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,7 @@ import {
   BROADCAST_STATUS_TONE,
   broadcastTitle,
   canRecall,
+  DELIVERY_ICON,
   isRecallRunning,
   isEditable,
 } from "@entities/broadcasts/display";
@@ -53,6 +54,13 @@ const ACTION_REQUEST: Record<Exclude<Action, "delete">, (id: number) => Promise<
   retry: retryBroadcast,
   recall: recallBroadcast,
 };
+
+function messageKey(b: Broadcast, action: Action): ParseKeys {
+  const isApp = b.delivery === "APP" && b.status === "COMPLETED";
+  if (isApp && action === "recall") return "broadcasts.details.actions.recall.messageApp";
+  if (isApp && action === "delete" && b.app_read_count !== null) return "broadcasts.details.actions.delete.messageApp";
+  return `broadcasts.details.actions.${action}.message` as ParseKeys;
+}
 
 function isPolling(b: Broadcast | null, now: number): boolean {
   if (!b) return false;
@@ -263,7 +271,7 @@ function BroadcastDetails({ id }: { id: number }) {
               <Button variant="glassDanger" disabled={isBusy} onClick={() => setPending("recall")}>
                 {t("broadcasts.details.actions.recall.button")}
               </Button>
-              <Tooltip side="bottom-end" text={t("broadcasts.details.actions.recall.hint")} />
+              <Tooltip side="bottom-end" text={t(b.delivery === "APP" ? "broadcasts.details.actions.recall.hintApp" : "broadcasts.details.actions.recall.hint")} />
             </span>
           )}
         </div>
@@ -275,14 +283,16 @@ function BroadcastDetails({ id }: { id: number }) {
             <InfoRow icon={Tag} label={t("broadcasts.details.params.category")}>
               {t(`broadcasts.category.${b.category}`)}
             </InfoRow>
-            <InfoRow icon={b.delivery === "EMAIL" ? Mail : b.delivery === "ALL" ? Megaphone : Send} label={t("broadcasts.editor.delivery.title")}>
+            <InfoRow icon={DELIVERY_ICON[b.delivery]} label={t("broadcasts.editor.delivery.title")}>
               {t(`broadcasts.editor.delivery.option.${b.delivery}`)}
             </InfoRow>
+            {b.delivery !== "APP" && (
             <InfoRow icon={Languages} label={t("broadcasts.details.params.locales")}>
               {Object.keys(b.contents)
                 .map((locale) => (locale === b.default_locale ? `${locale.toUpperCase()} ${t("broadcasts.details.params.main")}` : locale.toUpperCase()))
                 .join(", ")}
             </InfoRow>
+            )}
             <InfoRow icon={Users} label={t("broadcasts.details.params.audience")}>
               <span className="truncate">{audienceSummary(b.audience, t, plans)}</span>
             </InfoRow>
@@ -313,13 +323,14 @@ function BroadcastDetails({ id }: { id: number }) {
           </div>
       </DeliveryProgress>
 
-      {can("BROADCASTS_RECIPIENTS_VIEW") && <RecipientsTable broadcast={b} refreshKey={refreshKey} />}
+      {/* installations are counted, not listed: a guest has no customer behind it */}
+      {can("BROADCASTS_RECIPIENTS_VIEW") && b.audience.app_audience === "CUSTOMERS" && <RecipientsTable broadcast={b} refreshKey={refreshKey} />}
       </div>
 
       {pending && (
         <ConfirmDialog
           title={t(`broadcasts.details.actions.${pending}.title` as ParseKeys)}
-          message={t(`broadcasts.details.actions.${pending}.message` as ParseKeys)}
+          message={t(messageKey(b, pending))}
           confirmLabel={t(`broadcasts.details.actions.${pending}.confirm` as ParseKeys)}
           cancelLabel={t("common.cancel")}
           icon={RotateCcw}

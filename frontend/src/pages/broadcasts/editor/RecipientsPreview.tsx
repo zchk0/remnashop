@@ -1,8 +1,8 @@
-import { Languages, Mail, Send, Users } from "lucide-react";
+import { Languages, Mail, Send, Smartphone, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { AudiencePreview, BroadcastCategory, BroadcastChannel } from "@entities/broadcasts/api";
+import type { AppAudience, AudiencePreview, BroadcastCategory, BroadcastChannel, BroadcastDelivery } from "@entities/broadcasts/api";
 import type { AsyncState } from "@shared/lib/use-async-resource";
 import { KPI_VALUE_CLASS } from "@shared/ui/classes";
 import { IconCircle } from "@shared/ui/glass/IconCircle";
@@ -10,23 +10,26 @@ import { Section } from "@shared/ui/glass/Section";
 import { Spinner } from "@shared/ui/Spinner";
 import { allValues } from "@shared/lib/all-values";
 
-const CHANNELS = allValues<BroadcastChannel>()(["TELEGRAM", "EMAIL"]);
-const CHANNEL_ICON: Record<BroadcastChannel, LucideIcon> = { TELEGRAM: Send, EMAIL: Mail };
+const CHANNELS = allValues<BroadcastChannel>()(["TELEGRAM", "EMAIL", "APP"]);
+const CHANNEL_ICON: Record<BroadcastChannel, LucideIcon> = { TELEGRAM: Send, EMAIL: Mail, APP: Smartphone };
 
 interface RecipientsPreviewProps {
   state: AsyncState<AudiencePreview>;
   category: BroadcastCategory;
+  delivery: BroadcastDelivery;
+  appAudience: AppAudience;
   defaultLocale: string;
   /** locales with their own text; the rest get the default one */
   contentLocales: string[];
 }
 
-export function RecipientsPreview({ state, category, defaultLocale, contentLocales }: RecipientsPreviewProps) {
+export function RecipientsPreview({ state, category, delivery, appAudience, defaultLocale, contentLocales }: RecipientsPreviewProps) {
   const { t, i18n } = useTranslation();
   const format = (n: number) => n.toLocaleString(i18n.language);
 
   let rows: { key: string; label: string; count: number; other: boolean }[] = [];
-  if (state.kind === "ready") {
+  // an app announcement has one text for every language
+  if (state.kind === "ready" && delivery !== "APP") {
     const counts = state.data.by_locale;
     rows = contentLocales.map((locale) => ({
       key: locale,
@@ -50,13 +53,18 @@ export function RecipientsPreview({ state, category, defaultLocale, contentLocal
     state.kind === "ready"
       ? CHANNELS.map((channel) => [channel, state.data.by_channel[channel] ?? 0] as const).filter(([, n]) => n > 0)
       : [];
+  const isInstallations = delivery === "APP" && appAudience !== "CUSTOMERS";
+  const description =
+    delivery === "APP"
+      ? t(`broadcasts.editor.app.recipientsHint.${appAudience}`)
+      : t(category === "MARKETING" ? "broadcasts.editor.recipients.excludedMarketing" : "broadcasts.editor.recipients.excluded");
   const total = state.kind === "ready" ? state.data.total : 0;
 
   return (
     <Section
       icon={Users}
       title={t("broadcasts.editor.recipients.title")}
-      description={t(category === "MARKETING" ? "broadcasts.editor.recipients.excludedMarketing" : "broadcasts.editor.recipients.excluded")}
+      description={description}
     >
       <div className="mt-4 flex flex-col gap-3 px-3.5 pb-2">
       {state.kind === "loading" && <Spinner />}
@@ -67,7 +75,7 @@ export function RecipientsPreview({ state, category, defaultLocale, contentLocal
         <>
           <div className="flex items-baseline gap-2">
             <span className={`${KPI_VALUE_CLASS} text-foreground`}>{format(total)}</span>
-            <span className="text-sm text-muted-foreground">{t("broadcasts.editor.recipients.title").toLowerCase()}</span>
+            <span className="text-sm text-muted-foreground">{t(isInstallations ? "broadcasts.editor.app.installations" : "broadcasts.editor.recipients.title").toLowerCase()}</span>
           </div>
           {/* a share bar each, of the total: one customer can be counted on both channels */}
           {channelCounts.length > 0 && (

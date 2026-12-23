@@ -126,6 +126,31 @@ class BroadcastRecipientRepository:
         )
         return int(total or 0)
 
+    async def mark_all_sent(self, broadcast_id: int, now: datetime) -> None:
+        await self.session.execute(
+            update(BroadcastRecipient)
+            .where(BroadcastRecipient.broadcast_id == broadcast_id)
+            .values(status=BroadcastRecipientStatus.SENT, sent_at=now)
+        )
+
+    async def mark_all_recalled(self, broadcast_id: int) -> None:
+        await self.session.execute(
+            update(BroadcastRecipient)
+            .where(
+                BroadcastRecipient.broadcast_id == broadcast_id,
+                BroadcastRecipient.status == BroadcastRecipientStatus.SENT,
+            )
+            .values(status=BroadcastRecipientStatus.RECALLED)
+        )
+
+    async def list_user_ids(self, broadcast_id: int) -> builtins.list[int]:
+        rows = await self.session.scalars(
+            select(BroadcastRecipient.user_id).where(
+                BroadcastRecipient.broadcast_id == broadcast_id
+            )
+        )
+        return list(rows)
+
     async def _drop_unreachable(
         self, recipient_ids: builtins.list[int], channel: BroadcastChannel, marketing: bool
     ) -> None:

@@ -6,7 +6,7 @@ from sqlalchemy import RowMapping, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.tobevpn.dto import DevicePushDto, ScheduledNotificationDto
+from app.modules.tobevpn.dto import DevicePushDto
 from app.modules.tobevpn.exceptions import PushTokenConflictError
 
 _ACTIVE_SESSION: Final[str] = """
@@ -75,7 +75,9 @@ class DevicePushRepository:
             },
         )
 
-    async def enqueue(self, notification: ScheduledNotificationDto, now: datetime) -> None:
+    async def enqueue(
+        self, notification_id: UUID, *, is_public: bool, guests_only: bool, now: datetime
+    ) -> None:
         may_receive = _may_receive(
             "CAST(:is_public AS boolean)",
             "CAST(:guests_only AS boolean)",
@@ -92,12 +94,28 @@ class DevicePushRepository:
                 ON CONFLICT DO NOTHING
             """),
             {
-                "notification_id": notification.id,
-                "is_public": notification.is_public,
-                "guests_only": notification.guests_only,
+                "notification_id": notification_id,
+                "is_public": is_public,
+                "guests_only": guests_only,
                 "now": now,
             },
         )
+
+    async def count_installations(self, now: datetime, *, guests_only: bool) -> int:
+        """Signed-in devices that show the feed."""
+        count = await self._session.scalar(
+            text(f"""
+                SELECT count(DISTINCT s.device_id) FROM tobevpn.device_sessions AS s
+                  {_DEVICE_OWNER}
+                 WHERE s.revoked_at IS NULL AND s.refresh_expires_at > :now
+                   AND (d.platform IN ('android', 'desktop', 'windows', 'linux', 'macos')
+                        OR d.device_type = 'desktop')
+                   AND u.is_blocked IS NOT TRUE
+                   AND (NOT CAST(:guests_only AS boolean) OR d.telegram_id IS NULL)
+            """),
+            {"now": now, "guests_only": guests_only},
+        )
+        return count or 0
 
     async def claim(self, now: datetime, lease_until: datetime, *, limit: int) -> list[int]:
         """Takes due rows for one sender; an unfinished one is due again after the lease."""

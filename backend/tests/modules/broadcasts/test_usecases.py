@@ -69,6 +69,7 @@ from app.modules.users.repository import UserRepository
 from tests.fakes.dispatch import RecordingDispatch
 from tests.modules.broadcasts.factories import (
     MockTelegram,
+    app_announcements,
     make_customer,
     ok_response,
     set_broadcast,
@@ -459,6 +460,7 @@ async def test_preview_counts_by_locale(
         broadcast_recipient_repository,
         uow,
         SettingsRepository(broadcast_repository.session),
+        app_announcements(broadcast_repository.session),
     )(
         admin,
         PreviewAudienceDto(
@@ -576,6 +578,7 @@ def recall_use_case(
         recall_dispatch,
         uow,
         event_publisher,
+        app_announcements(broadcast_repository.session),
     )
 
 

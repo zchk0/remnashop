@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Final
 
@@ -18,6 +18,7 @@ from app.modules.broadcasts.dto import BroadcastDto
 from app.modules.broadcasts.events import BroadcastChangedEvent
 from app.modules.broadcasts.fork_broadcasts import require_safe_campaign
 from app.modules.broadcasts.lifecycle import cancel_sending
+from app.modules.broadcasts.ports import AppAnnouncements
 from app.modules.broadcasts.recipient_repository import BroadcastRecipientRepository
 from app.modules.broadcasts.repository import BroadcastRepository
 
@@ -39,12 +40,14 @@ class RecallBroadcastUseCase(UseCase[int, BroadcastDto]):
         recall_dispatch: RecallBroadcastDispatch,
         uow: UnitOfWork,
         event_publisher: EventPublisher,
+        app_announcements: AppAnnouncements,
     ) -> None:
         self._broadcast_repository = broadcast_repository
         self._recipient_repository = recipient_repository
         self._recall_dispatch = recall_dispatch
         self._uow = uow
         self._event_publisher = event_publisher
+        self._app_announcements = app_announcements
 
     async def _execute(self, actor: Actor, data: int) -> BroadcastDto:
         now = datetime_now()
@@ -56,6 +59,8 @@ class RecallBroadcastUseCase(UseCase[int, BroadcastDto]):
                     f"Broadcast '{data}' is {broadcast.status}",
                     code=ErrorCode.BROADCAST_INVALID_STATUS,
                 )
+            if broadcast.sends_app:
+                return await self._withdraw(actor, data, now)
             # a repeat picks up deletes Telegram didn't confirm the first time
             if broadcast.recall_requested_at is not None:
                 if now - broadcast.recall_requested_at < RECALL_REPEAT_AFTER:
@@ -87,3 +92,19 @@ class RecallBroadcastUseCase(UseCase[int, BroadcastDto]):
             )
         logger.info(f"{actor.log} Recalling broadcast '{data}'")
         return result
+
+    async def _withdraw(self, actor: Actor, data: int, now: datetime) -> BroadcastDto:
+        # no time limit: an announcement leaves the feed whenever it is still there
+        if not await self._app_announcements.withdraw(data):
+            raise ConflictError(
+                f"Broadcast '{data}' is no longer in the app",
+                code=ErrorCode.BROADCAST_INVALID_STATUS,
+            )
+        await self._recipient_repository.mark_all_recalled(data)
+        await self._broadcast_repository.mark_withdrawn(data, now)
+        await self._event_publisher.publish(
+            BroadcastChangedEvent(actor=actor, action="recall", broadcast_id=data)
+        )
+        logger.info(f"{actor.log} Withdrew broadcast '{data}' from the app")
+        result = await self._broadcast_repository.get_by_id(data)
+        return result.model_copy(update={"recallable_count": 0})

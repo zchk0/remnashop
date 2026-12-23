@@ -4,6 +4,8 @@ import httpx
 from dishka import Provider, Scope, provide, provide_all
 
 from app.core.config import AppConfig
+from app.modules.broadcasts import AppAnnouncements
+from app.modules.tobevpn.app_announcements import DeviceAnnouncements
 from app.modules.tobevpn.avatar_cache import DeviceAvatarCache
 from app.modules.tobevpn.catalogue import DeviceCatalogue
 from app.modules.tobevpn.fcm import FCM_TIMEOUT_S, FcmClient
@@ -53,6 +55,7 @@ class ToBeVpnProvider(Provider):
         DeviceNotificationRepository,
         DevicePushRepository,
     )
+    app_announcements = provide(DeviceAnnouncements, provides=AppAnnouncements)
     device_avatar_cache = provide(DeviceAvatarCache)
     device_catalogue = provide(DeviceCatalogue)
     device_traffic_reset = provide(DeviceTrafficReset)

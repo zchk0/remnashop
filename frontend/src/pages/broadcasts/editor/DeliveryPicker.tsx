@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { EMPTY_AUDIENCE } from "@entities/broadcasts/api";
 import type { BroadcastDelivery } from "@entities/broadcasts/api";
 import { Mail, Megaphone, Send } from "lucide-react";
 
@@ -7,11 +8,12 @@ import { Row } from "@shared/ui/glass/Row";
 import { Switch } from "@shared/ui/glass/Switch";
 import { PillTabs } from "@shared/ui/PillTabs";
 
-import { setDelivery, setEmailFallback } from "@pages/broadcasts/editor/form";
+import { AppAudiencePicker } from "@pages/broadcasts/editor/AppAudiencePicker";
+import { sendsTelegram, setDelivery, setEmailFallback } from "@pages/broadcasts/editor/form";
 import type { EditorForm } from "@pages/broadcasts/editor/form";
 import { allValues } from "@shared/lib/all-values";
 
-const DELIVERIES = allValues<BroadcastDelivery>()(["TELEGRAM", "EMAIL", "ALL"]);
+const DELIVERIES = allValues<BroadcastDelivery>()(["TELEGRAM", "EMAIL", "ALL", "APP"]);
 
 interface DeliveryPickerProps {
   form: EditorForm;
@@ -23,7 +25,7 @@ interface DeliveryPickerProps {
 
 export function DeliveryPicker({ form, onChange, channelName, channelMissing, disabled }: DeliveryPickerProps) {
   const { t } = useTranslation();
-  const canPostToChannel = form.delivery !== "EMAIL";
+  const canPostToChannel = sendsTelegram(form);
   return (
     <>
       <Row
@@ -38,6 +40,14 @@ export function DeliveryPicker({ form, onChange, channelName, channelMissing, di
           disabled={disabled}
         />
       </Row>
+      {form.delivery === "APP" && (
+        <AppAudiencePicker
+          value={form.audience.app_audience}
+          disabled={disabled}
+          // customer filters don't apply to installations
+          onChange={(app_audience) => onChange({ ...form, audience: { ...EMPTY_AUDIENCE, app_audience } })}
+        />
+      )}
       {form.delivery === "TELEGRAM" && (
         <Row
           icon={Mail}

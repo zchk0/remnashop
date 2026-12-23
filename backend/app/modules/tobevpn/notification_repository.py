@@ -86,6 +86,66 @@ class DeviceNotificationRepository:
         read_at: datetime = result.scalar_one()
         return read_at
 
+    async def create(
+        self,
+        notification_id: UUID,
+        *,
+        title: str,
+        body: str,
+        action: Optional[str],
+        is_public: bool,
+        guests_only: bool,
+        published_at: datetime,
+        expires_at: datetime,
+    ) -> None:
+        await self._session.execute(
+            text("""
+                INSERT INTO tobevpn.tobevpn_notifications
+                       (id, title, body, action, is_public, guests_only, published_at, expires_at)
+                VALUES (:id, :title, :body, :action, :is_public, :guests_only,
+                        :published_at, :expires_at)
+            """),
+            {
+                "id": notification_id,
+                "title": title,
+                "body": body,
+                "action": action,
+                "is_public": is_public,
+                "guests_only": guests_only,
+                "published_at": published_at,
+                "expires_at": expires_at,
+            },
+        )
+
+    async def add_customers(self, notification_id: UUID, user_ids: list[int]) -> None:
+        await self._session.execute(
+            text("""
+                INSERT INTO tobevpn.tobevpn_notification_recipients (notification_id, user_id)
+                SELECT CAST(:notification_id AS uuid), unnest(CAST(:user_ids AS integer[]))
+            """),
+            {"notification_id": notification_id, "user_ids": user_ids},
+        )
+
+    async def delete(self, notification_id: UUID) -> bool:
+        deleted = await self._session.scalar(
+            text("DELETE FROM tobevpn.tobevpn_notifications WHERE id = :id RETURNING id"),
+            {"id": notification_id},
+        )
+        return deleted is not None
+
+    async def count_reads(self, notification_id: UUID) -> Optional[int]:
+        """None when the announcement is gone."""
+        reads: Optional[int] = await self._session.scalar(
+            text("""
+                SELECT (SELECT count(*) FROM tobevpn.tobevpn_notification_reads AS r
+                         WHERE r.notification_id = n.id)
+                  FROM tobevpn.tobevpn_notifications AS n
+                 WHERE n.id = :id AND n.expires_at > statement_timestamp()
+            """),
+            {"id": notification_id},
+        )
+        return reads
+
     async def lock_due(self, now: datetime, *, limit: int) -> list[ScheduledNotificationDto]:
         result = await self._session.execute(
             text("""

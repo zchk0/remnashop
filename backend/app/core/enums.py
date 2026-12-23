@@ -270,11 +270,13 @@ class BroadcastDelivery(UpperStrEnum):
     TELEGRAM = auto()
     EMAIL = auto()
     ALL = auto()
+    APP = auto()
 
 
 class BroadcastChannel(UpperStrEnum):
     TELEGRAM = auto()
     EMAIL = auto()
+    APP = auto()
 
 
 class BroadcastRecipientStatus(UpperStrEnum):

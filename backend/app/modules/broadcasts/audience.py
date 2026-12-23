@@ -20,12 +20,15 @@ from app.core.enums import (
     TransactionStatus,
 )
 from app.core.utils.time import range_end_utc, range_start_utc
-from app.modules.broadcasts.channels import sends_telegram
+from app.modules.broadcasts.channels import sends_app, sends_telegram
 from app.modules.broadcasts.dto import (
     BroadcastAudienceDto,
     BroadcastRecipientError,
     BroadcastSubscriptionFilter,
 )
+
+# the TV app has neither the feed nor pushes
+_APP_PLATFORMS: Final[tuple[str, ...]] = ("android", "desktop", "windows", "linux", "macos")
 
 _LIVE: Final[tuple[SubscriptionStatus, ...]] = (
     SubscriptionStatus.ACTIVE,
@@ -171,12 +174,30 @@ def _bot_reachable() -> ColumnElement[bool]:
     return and_(User.telegram_id.is_not(None), User.is_bot_blocked.is_(False))
 
 
+def _has_app() -> ColumnElement[bool]:
+    device = table(
+        "linked_devices",
+        column("telegram_id"),
+        column("platform"),
+        column("device_type"),
+        schema="tobevpn",
+    )
+    return exists(
+        select(device.c.telegram_id).where(
+            device.c.telegram_id == User.telegram_id,
+            or_(device.c.platform.in_(_APP_PLATFORMS), device.c.device_type == "desktop"),
+        )
+    )
+
+
 def channel_condition(
     channel: BroadcastChannel, delivery: BroadcastDelivery, email_fallback: bool
 ) -> Optional[ColumnElement[bool]]:
     # None: the delivery mode never sends on this channel. A customer who blocked the bot is no
     # Telegram recipient (counted or materialized); the fallback email reaches them like one
     # without Telegram, as customer notifications do.
+    if channel is BroadcastChannel.APP or sends_app(delivery):
+        return _has_app() if channel is BroadcastChannel.APP and sends_app(delivery) else None
     if channel is BroadcastChannel.TELEGRAM:
         return _bot_reachable() if sends_telegram(delivery) else None
     if delivery is BroadcastDelivery.TELEGRAM:

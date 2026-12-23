@@ -1,4 +1,3 @@
-from datetime import timedelta
 from typing import Final
 
 from app.core.actor import Actor
@@ -6,10 +5,10 @@ from app.core.config import AppConfig
 from app.core.db.uow import UnitOfWork
 from app.core.usecase import UseCase
 from app.core.utils.time import datetime_now
+from app.modules.tobevpn.dto import NOTIFICATION_LIFETIME
 from app.modules.tobevpn.notification_repository import DeviceNotificationRepository
 from app.modules.tobevpn.push_repository import DevicePushRepository
 
-_NOTIFICATION_LIFETIME: Final[timedelta] = timedelta(days=30)
 _BATCH: Final[int] = 16
 
 
@@ -39,7 +38,12 @@ class PublishDueNotificationsUseCase(UseCase[None, None]):
                 if not (notification.is_public or notification.guests_only):
                     await self._notifications.add_recipients(notification)
                 if notification.queue_push:
-                    await self._pushes.enqueue(notification, now)
+                    await self._pushes.enqueue(
+                        notification.id,
+                        is_public=notification.is_public,
+                        guests_only=notification.guests_only,
+                        now=now,
+                    )
                 await self._notifications.mark_published(
-                    notification, now, now + _NOTIFICATION_LIFETIME
+                    notification, now, now + NOTIFICATION_LIFETIME
                 )

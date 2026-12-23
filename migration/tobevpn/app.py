@@ -126,6 +126,7 @@ async def install(config: AppConfig, *, initialize: bool = False) -> None:
                     "CREATE TABLE revision(version int PRIMARY KEY); INSERT INTO revision VALUES(1)"
                 )
             await upgrade(conn)
+            await conn.execute((HERE / "app_broadcasts.sql").read_text())
         # The enum value becomes usable after upgrade commits.
         async with conn.transaction():
             if await conn.fetchval("SELECT to_regclass('fork_import.gateway_flags') IS NOT NULL"):

@@ -10,7 +10,7 @@ from app.core.utils.telegram_text import (
     validate_telegram_html,
 )
 from app.core.utils.time import datetime_now
-from app.modules.broadcasts.channels import sends_email, sends_telegram
+from app.modules.broadcasts.channels import sends_app, sends_email, sends_telegram
 from app.modules.broadcasts.content import (
     BROADCAST_VARIABLES,
     CHANNEL_VARIABLES,
@@ -18,6 +18,7 @@ from app.modules.broadcasts.content import (
     used_variables,
 )
 from app.modules.broadcasts.dto import (
+    BroadcastAppAudience,
     BroadcastAudienceDto,
     BroadcastButtonDto,
     BroadcastButtonKind,
@@ -37,6 +38,16 @@ MAX_USER_IDS: Final[int] = 10_000
 MAX_FILTER_DAYS: Final[int] = 3650
 MAX_NOT_CONNECTED_DAYS: Final[int] = 30
 MAX_EMAIL_SUBJECT_LENGTH: Final[int] = 200
+# the app's feed stores no more
+MAX_APP_TITLE_LENGTH: Final[int] = 100
+MAX_APP_TEXT_LENGTH: Final[int] = 3000
+_APP_BUTTONS: Final[frozenset[BroadcastButtonKind]] = frozenset(
+    {
+        BroadcastButtonKind.APP_PLANS,
+        BroadcastButtonKind.APP_CHANNEL,
+        BroadcastButtonKind.APP_YEAR_SUMMARY,
+    }
+)
 _URL_SCHEMES: Final[tuple[str, ...]] = ("https://", "http://", "tg://")
 
 
@@ -105,6 +116,8 @@ def validate_broadcast(data: SaveBroadcastDto, *, has_media: bool, images: dict[
             code=ErrorCode.BROADCAST_TITLE_TOO_LONG,
         )
     _validate_delivery(data)
+    if sends_app(data.delivery):
+        _validate_app(data)
     if sends_telegram(data.delivery):
         _validate_telegram(data, has_media=has_media)
     for content in data.email_contents.values():
@@ -123,6 +136,47 @@ def _validate_delivery(data: SaveBroadcastDto) -> None:
         raise ValidationError(
             "A channel post needs Telegram delivery", code=ErrorCode.BROADCAST_DELIVERY_INVALID
         )
+    is_app = sends_app(data.delivery)
+    if is_app and data.promocode_id is not None:
+        raise ValidationError(
+            "An app announcement has no promocode", code=ErrorCode.BROADCAST_DELIVERY_INVALID
+        )
+    if data.audience.app_audience is not BroadcastAppAudience.CUSTOMERS:
+        if not is_app:
+            raise ValidationError(
+                "App audience needs app delivery", code=ErrorCode.BROADCAST_DELIVERY_INVALID
+            )
+        # installations have no customer to filter by: ignoring the filters would send to all
+        if data.audience != BroadcastAudienceDto(app_audience=data.audience.app_audience):
+            raise _audience_invalid("Customer filters don't apply to all installations")
+
+
+def _validate_app(data: SaveBroadcastDto) -> None:
+    title = (data.title or "").strip()
+    if not title or len(title) > MAX_APP_TITLE_LENGTH:
+        raise ValidationError(
+            f"Announcement title must be 1-{MAX_APP_TITLE_LENGTH} characters",
+            code=ErrorCode.BROADCAST_APP_TITLE_INVALID,
+        )
+    # the feed keeps one text for everyone, as it is: no languages, HTML or variables
+    content = data.contents.get(data.default_locale)
+    if content is None or len(data.contents) != 1:
+        raise ValidationError(
+            "An app announcement has one text", code=ErrorCode.BROADCAST_DEFAULT_LOCALE_MISSING
+        )
+    body = content.text.strip()
+    if not body or len(body) > MAX_APP_TEXT_LENGTH:
+        raise ValidationError(
+            f"Announcement text must be 1-{MAX_APP_TEXT_LENGTH} characters",
+            code=ErrorCode.BROADCAST_APP_TEXT_INVALID,
+        )
+    if used_variables(body):
+        raise ValidationError(
+            "An app announcement can't contain variables",
+            code=ErrorCode.BROADCAST_VARIABLE_UNKNOWN,
+        )
+    if len(data.buttons) > 1 or any(b.kind not in _APP_BUTTONS for b in data.buttons):
+        raise _buttons_invalid("An app announcement takes one button that opens an app screen")
 
 
 def _validate_email(data: SaveBroadcastDto, images: dict[int, int]) -> None:
@@ -169,6 +223,8 @@ def _validate_telegram(data: SaveBroadcastDto, *, has_media: bool) -> None:
     if len(data.buttons) > MAX_BUTTONS:
         raise _buttons_invalid(f"{len(data.buttons)} buttons, the limit is {MAX_BUTTONS}")
     for button in data.buttons:
+        if button.kind in _APP_BUTTONS:
+            raise _buttons_invalid("App buttons need app delivery")
         if button.kind is BroadcastButtonKind.URL:
             url = button.url or ""
             _validate_button_url(url)

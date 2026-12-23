@@ -1,3 +1,4 @@
+from datetime import datetime
 from functools import partial
 from typing import Final, Optional
 
@@ -11,8 +12,14 @@ from app.core.ports import EventPublisher
 from app.core.usecase import UseCase
 from app.core.utils.time import datetime_now
 from app.modules.broadcasts.dispatch import DeliverBroadcastDispatch, DeliverBroadcastEmailDispatch
-from app.modules.broadcasts.dto import BroadcastButtonKind
-from app.modules.broadcasts.events import BroadcastStartedEvent
+from app.modules.broadcasts.dto import (
+    AppAnnouncementDto,
+    BroadcastAppAudience,
+    BroadcastButtonKind,
+    BroadcastDto,
+)
+from app.modules.broadcasts.events import BroadcastCompletedEvent, BroadcastStartedEvent
+from app.modules.broadcasts.ports import AppAnnouncements
 from app.modules.broadcasts.recipient_repository import BroadcastRecipientRepository
 from app.modules.broadcasts.render import BroadcastRenderer, outgoing_media
 from app.modules.broadcasts.repository import BroadcastRepository
@@ -56,6 +63,7 @@ class StartBroadcastUseCase(UseCase[int, None]):
         email_dispatch: DeliverBroadcastEmailDispatch,
         uow: UnitOfWork,
         event_publisher: EventPublisher,
+        app_announcements: AppAnnouncements,
     ) -> None:
         self._broadcast_repository = broadcast_repository
         self._recipient_repository = recipient_repository
@@ -67,6 +75,7 @@ class StartBroadcastUseCase(UseCase[int, None]):
         self._email_dispatch = email_dispatch
         self._uow = uow
         self._event_publisher = event_publisher
+        self._app_announcements = app_announcements
 
     async def _execute(self, actor: Actor, data: int) -> None:
         now = datetime_now()
@@ -75,6 +84,9 @@ class StartBroadcastUseCase(UseCase[int, None]):
             await self._broadcast_repository.lock_starts()
             broadcast = await self._broadcast_repository.try_lock(data)
             if broadcast is None or broadcast.status is not BroadcastStatus.SCHEDULED:
+                return
+            if broadcast.sends_app:
+                await self._publish_in_app(broadcast, now)
                 return
             # one broadcast at a time; the next due one is picked up by the tick
             if await self._broadcast_repository.has_sending():
@@ -110,6 +122,45 @@ class StartBroadcastUseCase(UseCase[int, None]):
         # a retry restarts with started_at set, so the channel gets one post only
         if broadcast.post_to_channel and broadcast.started_at is None:
             await self._post_to_channel(data)
+
+    async def _publish_in_app(self, broadcast: BroadcastDto, now: datetime) -> None:
+        audience = broadcast.audience.app_audience
+        user_ids: list[int] = []
+        if audience is BroadcastAppAudience.CUSTOMERS:
+            total = await self._recipient_repository.materialize(
+                broadcast.id,
+                broadcast.audience,
+                broadcast.category,
+                broadcast.delivery,
+                broadcast.email_fallback,
+                now,
+                (await self._settings_repository.get_shop_settings()).zone,
+            )
+            await self._recipient_repository.mark_all_sent(broadcast.id, now)
+            user_ids = await self._recipient_repository.list_user_ids(broadcast.id)
+        else:
+            total = await self._app_announcements.count_installations(
+                now, guests_only=audience is BroadcastAppAudience.GUESTS
+            )
+        await self._app_announcements.publish(
+            AppAnnouncementDto(
+                broadcast_id=broadcast.id,
+                title=broadcast.title or "",
+                body=broadcast.contents[broadcast.default_locale].text.strip(),
+                button=broadcast.buttons[0].kind if broadcast.buttons else None,
+                audience=audience,
+                user_ids=user_ids,
+            ),
+            now,
+        )
+        await self._broadcast_repository.mark_published(broadcast.id, total, now)
+        await self._event_publisher.publish(
+            BroadcastStartedEvent(broadcast_id=broadcast.id, total=total, promocode_dropped=False)
+        )
+        await self._event_publisher.publish(
+            BroadcastCompletedEvent(broadcast_id=broadcast.id, sent=total, failed=0, blocked=0)
+        )
+        logger.info(f"Broadcast '{broadcast.id}' published in the app for {total} recipients")
 
     async def _post_to_channel(self, broadcast_id: int) -> None:
         async with self._uow:

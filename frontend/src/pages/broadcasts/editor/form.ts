@@ -1,7 +1,25 @@
 import { EMPTY_AUDIENCE } from "@entities/broadcasts/api";
-import type { Broadcast, BroadcastButtonKind, BroadcastDelivery, BroadcastInput } from "@entities/broadcasts/api";
+import type {
+  AppButtonKind,
+  BotButtonKind,
+  Broadcast,
+  BroadcastButton,
+  BroadcastButtonKind,
+  BroadcastDelivery,
+  BroadcastInput,
+} from "@entities/broadcasts/api";
 
-export type EditorForm = BroadcastInput;
+type BotButton = BroadcastButton & { kind: BotButtonKind };
+
+export interface EditorForm extends BroadcastInput {
+  buttons: BotButton[];
+  /** the announcement's own text: switching the delivery keeps the bot's message */
+  app: { text: string; button: AppButtonKind | null };
+}
+
+const EMPTY_APP: EditorForm["app"] = { text: "", button: null };
+const isAppButton = (kind: BroadcastButtonKind): kind is AppButtonKind => kind.startsWith("APP_");
+const isBotButton = (button: BroadcastButton): button is BotButton => !isAppButton(button.kind);
 
 // the API returns a datetime; the date pickers work in "YYYY-MM-DD"
 const toDate = (value: string | null) => (value ? value.slice(0, 10) : null);
@@ -20,8 +38,11 @@ export function toForm(b: Broadcast | null, defaultLocale: string): EditorForm {
       buttons: [],
       promocode_id: null,
       post_to_channel: false,
+      app: EMPTY_APP,
     };
   }
+  const isApp = b.delivery === "APP";
+  const appButton = b.buttons.map((button) => button.kind).find(isAppButton) ?? null;
   return {
     title: b.title,
     category: b.category,
@@ -33,24 +54,40 @@ export function toForm(b: Broadcast | null, defaultLocale: string): EditorForm {
     default_locale: b.default_locale,
     delivery: b.delivery,
     email_fallback: b.email_fallback,
-    contents: b.contents,
+    contents: isApp ? { [b.default_locale]: { text: "", button_labels: [] } } : b.contents,
     email_contents: b.email_contents,
-    buttons: b.buttons,
+    buttons: b.buttons.filter(isBotButton),
     promocode_id: b.promocode_id,
     post_to_channel: b.post_to_channel,
+    app: isApp ? { text: b.contents[b.default_locale]?.text ?? "", button: appButton } : EMPTY_APP,
   };
 }
 
-export const sendsTelegram = (f: EditorForm) => f.delivery !== "EMAIL";
-export const sendsEmail = (f: EditorForm) => f.delivery !== "TELEGRAM" || f.email_fallback;
+/** What is saved: only the chosen delivery's content. */
+export function toInput({ app, ...input }: EditorForm): BroadcastInput {
+  if (input.delivery !== "APP") return input;
+  return {
+    ...input,
+    contents: { [input.default_locale]: { text: app.text, button_labels: [] } },
+    email_contents: {},
+    buttons: app.button ? [{ kind: app.button, url: null, icon_custom_emoji_id: null }] : [],
+    promocode_id: null,
+  };
+}
 
-// mirrors the backend: the fallback only exists for Telegram-only delivery, the channel post never for email-only
+export const sendsTelegram = (f: EditorForm) => f.delivery === "TELEGRAM" || f.delivery === "ALL";
+export const sendsEmail = (f: EditorForm) =>
+  f.delivery === "EMAIL" || f.delivery === "ALL" || f.email_fallback;
+
+// mirrors the backend: the fallback only exists for Telegram-only delivery, the channel post needs Telegram,
+// installations without a customer exist only in the app
 export function setDelivery(f: EditorForm, delivery: BroadcastDelivery): EditorForm {
   return {
     ...f,
     delivery,
+    audience: delivery === "APP" ? f.audience : { ...f.audience, app_audience: "CUSTOMERS" },
     email_fallback: delivery === "TELEGRAM" && f.email_fallback,
-    post_to_channel: delivery !== "EMAIL" && f.post_to_channel,
+    post_to_channel: (delivery === "TELEGRAM" || delivery === "ALL") && f.post_to_channel,
   };
 }
 
@@ -71,7 +108,7 @@ export function removeLocale(f: EditorForm, locale: string): EditorForm {
   return { ...f, contents, email_contents };
 }
 
-export function addButton(f: EditorForm, kind: BroadcastButtonKind): EditorForm {
+export function addButton(f: EditorForm, kind: BotButtonKind): EditorForm {
   const contents = Object.fromEntries(
     Object.entries(f.contents).map(([locale, c]) => [locale, { ...c, button_labels: [...c.button_labels, ""] }]),
   );
@@ -113,7 +150,7 @@ export function setButtonLabel(f: EditorForm, locale: string, index: number, lab
   return { ...f, contents: { ...f.contents, [locale]: { ...content, button_labels } } };
 }
 
-export function setButtonKind(f: EditorForm, index: number, kind: BroadcastButtonKind): EditorForm {
+export function setButtonKind(f: EditorForm, index: number, kind: BotButtonKind): EditorForm {
   return { ...f, buttons: f.buttons.map((b, i) => (i === index ? { ...b, kind } : b)) };
 }
 

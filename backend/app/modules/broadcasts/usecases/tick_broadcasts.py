@@ -36,10 +36,9 @@ class TickBroadcastsUseCase(UseCase[None, None]):
         now = datetime_now()
         async with self._uow:
             stalled = await self._broadcast_repository.list_stalled(now - STALL_AFTER)
-            due = (
-                None
-                if await self._broadcast_repository.has_sending()
-                else await self._broadcast_repository.next_due(now)
+            # an app announcement is published at once, so it doesn't wait for the one being sent
+            due = await self._broadcast_repository.next_due(
+                now, app_only=await self._broadcast_repository.has_sending()
             )
         for broadcast_id in stalled:
             # each chain no-ops while its own lock is held or it has nothing left

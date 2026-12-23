@@ -5334,7 +5334,9 @@
     "MERGE_FORK_DATA": "These accounts have ToBeVPN data or Platega automatic renewal. That data needs a separate transfer before the accounts can be merged.",
     "PANEL_USER_DEVICE_TRIAL": "This profile belongs to an anonymous ToBeVPN device. Select the customer's regular subscription.",
     "BROADCAST_IMPORTED_REVIEW": "Create a new broadcast and review its audience before sending. An imported device-task draft can be sent with its original filter.",
-    "BROADCAST_IMPORTED_MEDIA": "Upload the attachment again before sending this imported draft."
+    "BROADCAST_IMPORTED_MEDIA": "Upload the attachment again before sending this imported draft.",
+    "BROADCAST_APP_TITLE_INVALID": "Enter an announcement title, up to 100 characters.",
+    "BROADCAST_APP_TEXT_INVALID": "Enter an announcement text, up to 3000 characters."
   },
   "loyalty": {
     "settings": {
@@ -5439,7 +5441,11 @@
       "withoutEmail": "Without email",
       "filters_one": "{{count}} filter",
       "filters_other": "{{count}} filters",
-      "availableTasks": "Available ToBeVPN tasks"
+      "availableTasks": "Available ToBeVPN tasks",
+      "app": {
+        "EVERYONE": "All app installations",
+        "GUESTS": "App guests"
+      }
     },
     "create": "New broadcast",
     "search": "Search by text",
@@ -5625,12 +5631,14 @@
         "option": {
           "TELEGRAM": "Telegram",
           "EMAIL": "Email only",
-          "ALL": "Telegram and email"
+          "ALL": "Telegram and email",
+          "APP": "App push"
         },
         "hint": {
           "TELEGRAM": "Sent by the bot to customers with Telegram",
           "EMAIL": "Sent as an email to customers’ inboxes",
-          "ALL": "Customers with Telegram get a message, customers with an email get an email"
+          "ALL": "Customers with Telegram get a message, customers with an email get an email",
+          "APP": "The announcement appears in the ToBeVPN app feed, Android also gets a push"
         },
         "fallback": {
           "title": "Email customers without Telegram",
@@ -5658,7 +5666,40 @@
         "title": "Sending",
         "description": "Broadcast type, delivery channels"
       },
-      "unscheduled": "The broadcast is off the schedule and back to a draft."
+      "unscheduled": "The broadcast is off the schedule and back to a draft.",
+      "app": {
+        "section": "Announcement",
+        "sectionHint": "One text for every language, no formatting or variables",
+        "title": "Title",
+        "text": "Text",
+        "button": "Button in the app",
+        "buttonHint": "Opens a screen of the app",
+        "noButton": "No button",
+        "buttonKind": {
+          "APP_PLANS": "Plans",
+          "APP_CHANNEL": "Channel",
+          "APP_YEAR_SUMMARY": "Year in review"
+        },
+        "preview": "Preview in the app",
+        "previewHint": "The push shows the title and the start of the text",
+        "audience": "Show to",
+        "audienceOption": {
+          "EVERYONE": "Everyone",
+          "CUSTOMERS": "Customers",
+          "GUESTS": "Guests"
+        },
+        "audienceHint": {
+          "EVERYONE": "Every installation, signed in or not. Marketing opt-outs don’t apply",
+          "CUSTOMERS": "Customers with the app who match the audience filters",
+          "GUESTS": "Only those who haven’t linked Telegram to the app"
+        },
+        "recipientsHint": {
+          "EVERYONE": "Active app installations",
+          "CUSTOMERS": "Customers who have the app",
+          "GUESTS": "Active installations with no Telegram linked"
+        },
+        "installations": "Installations"
+      }
     },
     "details": {
       "noRecipients": "No recipients",
@@ -5747,22 +5788,28 @@
           "message": "The delivered Telegram messages are deleted from customers’ chats and the channel post is removed. Emails can’t be recalled. This can’t be undone.",
           "confirm": "Recall",
           "done": "Recall started.",
-          "hint": "Deletes the delivered Telegram messages and the channel post. Emails can’t be recalled."
+          "hint": "Deletes the delivered Telegram messages and the channel post. Emails can’t be recalled.",
+          "messageApp": "The announcement disappears from the app feed and unsent pushes won’t go out. Notifications already shown on phones stay. This can’t be undone.",
+          "hintApp": "Removes the announcement from the app feed and stops unsent pushes."
         },
         "delete": {
           "title": "Delete the broadcast?",
           "message": "The broadcast and its delivery history will be deleted. This can’t be undone.",
           "confirm": "Delete",
-          "done": "Broadcast deleted."
+          "done": "Broadcast deleted.",
+          "messageApp": "The broadcast disappears from the list, but the announcement stays in the app feed and can’t be recalled any more. To remove it too, press “Recall” first."
         }
       },
       "sentTelegram": "Message delivered",
       "sentEmail": "Email sent",
-      "recipientsHint": "Delivery status for each customer"
+      "recipientsHint": "Delivery status for each customer",
+      "appRead": "Read",
+      "sentApp": "Published in the app"
     },
     "channel": {
       "TELEGRAM": "Telegram",
-      "EMAIL": "Email"
+      "EMAIL": "Email",
+      "APP": "App"
     },
     "recipients": {
       "channel": "Channel",

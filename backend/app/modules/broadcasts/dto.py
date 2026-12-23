@@ -18,7 +18,7 @@ from app.core.enums import (
     Locale,
     UpperStrEnum,
 )
-from app.modules.broadcasts.channels import sends_email, sends_telegram
+from app.modules.broadcasts.channels import sends_app, sends_email, sends_telegram
 
 
 class BroadcastButtonKind(UpperStrEnum):
@@ -34,6 +34,10 @@ class BroadcastButtonKind(UpperStrEnum):
     REFERRALS = auto()
     ENTER_PROMOCODE = auto()
     LEGAL_DOCUMENTS = auto()
+    # screens of the customer app, only in a broadcast to it
+    APP_PLANS = auto()
+    APP_CHANNEL = auto()
+    APP_YEAR_SUMMARY = auto()
 
 
 # our own reasons in BroadcastRecipient.error, which otherwise holds the provider's text
@@ -59,6 +63,14 @@ class BroadcastSubscriptionFilter(UpperStrEnum):
     NONE = auto()
 
 
+class BroadcastAppAudience(UpperStrEnum):
+    # customers with the app, narrowed by the other filters
+    CUSTOMERS = auto()
+    EVERYONE = auto()
+    # installations without a linked account
+    GUESTS = auto()
+
+
 # also returned by the API: see core.dto.ResponseModel for the schema flag
 class BroadcastAudienceDto(BaseModel):
     model_config = ConfigDict(
@@ -80,6 +92,7 @@ class BroadcastAudienceDto(BaseModel):
     not_connected_within_days: Optional[int] = None
     has_telegram: Optional[bool] = None
     has_email: Optional[bool] = None
+    app_audience: BroadcastAppAudience = BroadcastAppAudience.CUSTOMERS
 
 
 class BroadcastButtonDto(BaseModel):
@@ -144,6 +157,8 @@ class BroadcastDto(BaseDto, TimestampMixin):
     recalled_count: int = 0
     # filled on single-broadcast reads only: a count query per row would be wasted on lists
     recallable_count: Optional[int] = None
+    # app broadcasts only, while the announcement is in the feed
+    app_read_count: Optional[int] = None
 
     @property
     def sends_telegram(self) -> bool:
@@ -152,6 +167,10 @@ class BroadcastDto(BaseDto, TimestampMixin):
     @property
     def sends_email(self) -> bool:
         return sends_email(self.delivery, self.email_fallback)
+
+    @property
+    def sends_app(self) -> bool:
+        return sends_app(self.delivery)
 
     @property
     def has_media(self) -> bool:
@@ -299,6 +318,17 @@ class AudiencePreviewDto:
     total: int
     by_locale: dict[Locale, int]
     by_channel: dict[BroadcastChannel, int]
+
+
+@dataclass(frozen=True, kw_only=True)
+class AppAnnouncementDto:
+    broadcast_id: int
+    title: str
+    body: str
+    button: Optional[BroadcastButtonKind]
+    audience: BroadcastAppAudience
+    # filled for CUSTOMERS only
+    user_ids: list[int]
 
 
 @dataclass(frozen=True, kw_only=True)

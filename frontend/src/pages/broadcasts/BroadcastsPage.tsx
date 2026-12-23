@@ -1,4 +1,4 @@
-import { BellOff, CalendarClock, ChevronRight, CircleAlert, CircleCheck, CircleX, Filter, Mail, Megaphone, PencilLine, Play, Plus, Send } from "lucide-react";
+import { BellOff, CalendarClock, ChevronRight, CircleAlert, CircleCheck, CircleX, Filter, PencilLine, Play, Plus, Send } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ParseKeys } from "i18next";
 import { useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import {
   BROADCAST_STATUS_TONE,
   broadcastMeta,
   broadcastTitle,
+  DELIVERY_ICON,
   isEditable,
   processedCount,
 } from "@entities/broadcasts/display";
@@ -45,9 +46,6 @@ const FILTER_DEBOUNCE_MS = 300;
 
 const ROW_GRID_CLASSNAME =
   "grid grid-cols-[32px_minmax(0,2.6fr)_140px_minmax(0,1.6fr)_minmax(0,1.6fr)_110px_16px] items-center gap-3";
-
-// what the broadcast goes out on: Telegram, email, or both
-const DELIVERY_ICON: Record<Broadcast["delivery"], LucideIcon> = { TELEGRAM: Send, EMAIL: Mail, ALL: Megaphone };
 
 const FILTERS = [
   { key: "all", statuses: undefined },
@@ -327,7 +325,9 @@ export function BroadcastsPage() {
 function AudienceCell({ audience }: { audience: BroadcastAudience }) {
   const { t } = useTranslation();
   const filters = audienceParts(audience, t, []).length;
-  const text = audience.user_ids.length
+  const text = audience.app_audience !== "CUSTOMERS"
+    ? t(`broadcasts.audience.app.${audience.app_audience}`)
+    : audience.user_ids.length
     ? t("broadcasts.audience.users", { count: audience.user_ids.length })
     : filters
       ? t("broadcasts.audience.filters", { count: filters })

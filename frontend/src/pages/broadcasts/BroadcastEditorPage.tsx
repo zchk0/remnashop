@@ -1,4 +1,4 @@
-import { ChevronLeft, Mail, MailOpen, MessageSquareText, Send, Settings2 } from "lucide-react";
+import { ChevronLeft, Mail, MailOpen, MessageSquareText, Send, Settings2, Smartphone } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useBlocker, useNavigate, useParams } from "react-router-dom";
@@ -8,11 +8,12 @@ import {
   createBroadcast,
   deleteBroadcast,
   getBroadcast,
+  MAX_APP_TITLE_LENGTH,
   sendBroadcast,
   sendTestBroadcast,
   updateBroadcast,
 } from "@entities/broadcasts/api";
-import type { Broadcast, BroadcastChannel } from "@entities/broadcasts/api";
+import type { Broadcast } from "@entities/broadcasts/api";
 import { BROADCAST_STATUS_TONE, broadcastTitle, isEditable } from "@entities/broadcasts/display";
 import { listPlans } from "@entities/plans/api";
 import { listPromocodes } from "@entities/promocodes/api";
@@ -35,6 +36,8 @@ import { PillTabs } from "@shared/ui/PillTabs";
 import { Spinner } from "@shared/ui/Spinner";
 
 import { AudienceEditor } from "@pages/broadcasts/editor/AudienceEditor";
+import { AppContentEditor } from "@pages/broadcasts/editor/AppContentEditor";
+import { AppPreview } from "@pages/broadcasts/editor/AppPreview";
 import type { AudienceMode } from "@pages/broadcasts/editor/AudienceEditor";
 import { ButtonsEditor } from "@pages/broadcasts/editor/ButtonsEditor";
 import { CategoryPicker } from "@pages/broadcasts/editor/CategoryPicker";
@@ -42,7 +45,7 @@ import { ContentEditor } from "@pages/broadcasts/editor/ContentEditor";
 import { DeliveryPicker } from "@pages/broadcasts/editor/DeliveryPicker";
 import { EditorActions } from "@pages/broadcasts/editor/EditorActions";
 import { EmailPreview } from "@pages/broadcasts/editor/EmailPreview";
-import { isDirty, sendsEmail, sendsTelegram, toForm } from "@pages/broadcasts/editor/form";
+import { isDirty, sendsEmail, sendsTelegram, toForm, toInput } from "@pages/broadcasts/editor/form";
 import type { EditorForm } from "@pages/broadcasts/editor/form";
 import { MediaField } from "@pages/broadcasts/editor/MediaField";
 import { RecipientsPreview } from "@pages/broadcasts/editor/RecipientsPreview";
@@ -54,9 +57,13 @@ const EmailEditor = lazy(() =>
   import("@pages/broadcasts/editor/EmailEditor").then((m) => ({ default: m.EmailEditor })),
 );
 
+/** the channels one broadcast can mix */
+type MessageChannel = "TELEGRAM" | "EMAIL";
+
 const LIST_PATH = "/dashboard/broadcasts";
 // first page only; a picker with search once a shop has more than this
 const PICKER_PAGE_SIZE = 100;
+const MAX_TITLE_LENGTH = 120;
 const CHANNEL_NAME_RE = /t\.me\/([A-Za-z0-9_]{4,})\/?$/;
 
 // "2026-10-08T18:30" in local time, what <input type="datetime-local"> takes
@@ -117,8 +124,8 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
   const [scheduleAt, setScheduleAt] = useState(initial?.scheduled_at ? toLocalInput(initial.scheduled_at) : "");
   const [isBusy, setIsBusy] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
-  const [contentTab, setContentTab] = useState<"TELEGRAM" | "EMAIL">("TELEGRAM");
-  const [previewTab, setPreviewTab] = useState<"TELEGRAM" | "EMAIL">("TELEGRAM");
+  const [contentTab, setContentTab] = useState<MessageChannel>("TELEGRAM");
+  const [previewTab, setPreviewTab] = useState<MessageChannel>("TELEGRAM");
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
@@ -153,9 +160,10 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
 
   const audience = form.audience;
   const audienceReady =
-    mode === "users"
+    audience.app_audience !== "CUSTOMERS" ||
+    (mode === "users"
       ? audience.user_ids.length > 0
-      : (audience.registered_from === null) === (audience.registered_to === null);
+      : (audience.registered_from === null) === (audience.registered_to === null));
   const { state: previewState, freshTotal: recipients } = useAudiencePreview(
     audience,
     form.category,
@@ -197,7 +205,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
     if (broadcast && !dirty && !(forSend && broadcast.status === "SCHEDULED")) return broadcast;
     const previousAt = broadcast?.status === "SCHEDULED" ? broadcast.scheduled_at : null;
     const submitted = form;
-    const saved = broadcast ? await updateBroadcast(broadcast.id, submitted) : await createBroadcast(submitted);
+    const saved = broadcast ? await updateBroadcast(broadcast.id, toInput(submitted)) : await createBroadcast(toInput(submitted));
     setBroadcast(saved);
     setBaseline(submitted);
     dirtyRef.current = false;
@@ -260,13 +268,14 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
     });
 
   const status = broadcast?.status ?? "DRAFT";
+  const isApp = form.delivery === "APP";
   // both channels: one content card, a switch in its header picks the Telegram text or the email
   const bothChannels = sendsTelegram(form) && sendsEmail(form);
   const showTelegram = sendsTelegram(form) && (!bothChannels || contentTab === "TELEGRAM");
   const showEmail = sendsEmail(form) && (!bothChannels || contentTab === "EMAIL");
   const previewTelegram = sendsTelegram(form) && (!bothChannels || previewTab === "TELEGRAM");
   const previewEmail = sendsEmail(form) && (!bothChannels || previewTab === "EMAIL");
-  const channelTabs = (active: BroadcastChannel, onSelect: (key: BroadcastChannel) => void) =>
+  const channelTabs = (active: MessageChannel, onSelect: (key: MessageChannel) => void) =>
     bothChannels ? (
       <PillTabs
         items={(["TELEGRAM", "EMAIL"] as const).map((key) => ({ key, label: t(`broadcasts.channel.${key}`) }))}
@@ -286,7 +295,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
         <Input
           type="text"
           value={form.title ?? ""}
-          maxLength={120}
+          maxLength={isApp ? MAX_APP_TITLE_LENGTH : MAX_TITLE_LENGTH}
           disabled={!canEdit}
           placeholder={broadcastTitle({ ...form, title: null }, t("broadcasts.untitled"))}
           onChange={(event) => setForm({ ...form, title: event.target.value || null })}
@@ -340,6 +349,15 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
         <div className="flex min-w-0 flex-[999_1_560px] flex-col">
           {/* one card for the content, as a settings Section: switching Telegram | email swaps its body
               and the card eases to the new height */}
+          <Collapse open={isApp} className="pb-5">
+            <Section
+              icon={Smartphone}
+              title={t("broadcasts.editor.app.section")}
+              description={t("broadcasts.editor.app.sectionHint")}
+            >
+              <AppContentEditor form={form} onChange={setForm} disabled={!canEdit} />
+            </Section>
+          </Collapse>
           <Collapse open={sendsTelegram(form) || sendsEmail(form)} className="pb-5">
             <Section
               icon={showEmail ? Mail : MessageSquareText}
@@ -399,11 +417,12 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
           </Collapse>
           {/* one preview card under the buttons, its own Telegram | email switch, apart from the content card's */}
           <Section
-            icon={previewEmail ? MailOpen : Send}
-            title={t(previewEmail ? "broadcasts.editor.emailPreview.title" : "broadcasts.editor.preview.title")}
-            description={t("broadcasts.editor.preview.as", { name: t("broadcasts.editor.preview.sampleName"), locale: activeLocale.toUpperCase() })}
+            icon={isApp ? Smartphone : previewEmail ? MailOpen : Send}
+            title={t(isApp ? "broadcasts.editor.app.preview" : previewEmail ? "broadcasts.editor.emailPreview.title" : "broadcasts.editor.preview.title")}
+            description={isApp ? t("broadcasts.editor.app.previewHint") : t("broadcasts.editor.preview.as", { name: t("broadcasts.editor.preview.sampleName"), locale: activeLocale.toUpperCase() })}
             aside={previewTabs}
           >
+            {isApp && <AppPreview form={form} />}
             {previewTelegram && (
               <TelegramPreview
                   form={form}
@@ -433,7 +452,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
 
         <div className="flex min-w-0 flex-[1_1_360px] flex-col">
           {/* beside the text: who gets it, next to what they get */}
-          <div className="pb-5">
+          <Collapse open={!isApp || audience.app_audience === "CUSTOMERS"} className="pb-5">
           <AudienceEditor
                 audience={audience}
                 onChange={(next) => setForm({ ...form, audience: next })}
@@ -444,11 +463,13 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
                 botLocales={botLocales}
                 disabled={!canEdit}
               />
-          </div>
+          </Collapse>
           {can("BROADCASTS_UPDATE") && (
             <RecipientsPreview
               state={previewState}
               category={form.category}
+              delivery={form.delivery}
+              appAudience={audience.app_audience}
               defaultLocale={form.default_locale}
               contentLocales={Object.keys(form.contents)}
             />

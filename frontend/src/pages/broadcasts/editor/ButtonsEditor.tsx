@@ -19,7 +19,7 @@ import {
 import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { BroadcastButtonKind } from "@entities/broadcasts/api";
+import type { BotButtonKind } from "@entities/broadcasts/api";
 import { EmojiPicker } from "@entities/emoji-packs/EmojiPicker";
 import type { PickedEmoji } from "@entities/emoji-packs/EmojiPicker";
 import type { Promocode } from "@entities/promocodes/api";
@@ -51,7 +51,7 @@ const ROW_GRID_CLASSNAME =
 
 const PROMOCODE_VARIABLE_RE = /\{\s*\$promocode\s*\}/;
 
-const KIND_ICON: Record<BroadcastButtonKind, ComponentType<{ className?: string }>> = {
+const KIND_ICON: Record<BotButtonKind, ComponentType<{ className?: string }>> = {
   URL: Link,
   PROMOCODE: Ticket,
   MENU: Menu,
@@ -66,7 +66,7 @@ const KIND_ICON: Record<BroadcastButtonKind, ComponentType<{ className?: string 
   LEGAL_DOCUMENTS: FileText,
 };
 
-const KINDS = allValues<BroadcastButtonKind>()([
+const KINDS = allValues<BotButtonKind>()([
   "URL",
   "PROMOCODE",
   "MENU",
@@ -81,7 +81,7 @@ const KINDS = allValues<BroadcastButtonKind>()([
   "SHARE_REFERRAL",
 ]);
 // one "Bot section" item in the add menu, the section picked in the row
-type SectionKind = Exclude<BroadcastButtonKind, "URL" | "PROMOCODE" | "CLOSE" | "SHARE_REFERRAL">;
+type SectionKind = Exclude<BotButtonKind, "URL" | "PROMOCODE" | "CLOSE" | "SHARE_REFERRAL">;
 const SECTION_KINDS = allValues<SectionKind>()([
   "MENU",
   "BUY",
@@ -92,8 +92,8 @@ const SECTION_KINDS = allValues<SectionKind>()([
   "ENTER_PROMOCODE",
   "LEGAL_DOCUMENTS",
 ]);
-const isSection = (kind: BroadcastButtonKind): kind is SectionKind =>
-  (SECTION_KINDS as BroadcastButtonKind[]).includes(kind);
+const isSection = (kind: BotButtonKind): kind is SectionKind =>
+  (SECTION_KINDS as BotButtonKind[]).includes(kind);
 const ADD_KINDS = KINDS.filter((kind) => !isSection(kind) || kind === SECTION_KINDS[0]);
 
 interface ButtonsEditorProps {
@@ -175,7 +175,7 @@ export function ButtonsEditor({
             label: t(`broadcasts.editor.buttons.kind.${kind}`),
             icon: KIND_ICON[kind],
           }))}
-          onChange={(value) => onChange(setButtonKind(form, index, value as BroadcastButtonKind))}
+          onChange={(value) => onChange(setButtonKind(form, index, value as BotButtonKind))}
         />
       );
     }

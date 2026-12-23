@@ -28,12 +28,19 @@ from app.core.enums import (
 from app.core.telegram_api import BotApi, BotSession, unwrap_reply
 from app.core.utils.time import datetime_now
 from app.modules.broadcasts.telegram_api import TelegramClientFactory
+from app.modules.tobevpn.app_announcements import DeviceAnnouncements
+from app.modules.tobevpn.notification_repository import DeviceNotificationRepository
+from app.modules.tobevpn.push_repository import DevicePushRepository
 from app.modules.users.dto import CreateUserDto
 from app.modules.users.repository import UserRepository
 from tests.modules.subscriptions.factories import make_plan_snapshot
 
 _remnawave_ids = count(900_000)
 _TX_LIFETIME: Final[timedelta] = timedelta(hours=1)
+
+
+def app_announcements(session: AsyncSession) -> DeviceAnnouncements:
+    return DeviceAnnouncements(DeviceNotificationRepository(session), DevicePushRepository(session))
 
 
 async def make_customer(

@@ -21,6 +21,7 @@ from app.core.db.models.broadcast import Broadcast, BroadcastEmailImage, Broadca
 from app.core.db.models.plan import Plan
 from app.core.db.models.user import User
 from app.core.enums import (
+    BroadcastDelivery,
     BroadcastRecipientStatus,
     BroadcastStatus,
     Locale,
@@ -290,6 +291,29 @@ class BroadcastRepository:
             },
         )
 
+    async def mark_published(self, broadcast_id: int, total_count: int, now: datetime) -> None:
+        # an announcement reaches the feed of all its recipients at once
+        await self._write(
+            broadcast_id,
+            {
+                "status": BroadcastStatus.COMPLETED,
+                "total_count": total_count,
+                "sent_count": total_count,
+                "started_at": now,
+                "completed_at": now,
+            },
+        )
+
+    async def mark_withdrawn(self, broadcast_id: int, now: datetime) -> None:
+        await self._write(
+            broadcast_id,
+            {
+                "recall_requested_at": now,
+                "recalled_count": Broadcast.sent_count,
+                "sent_count": 0,
+            },
+        )
+
     async def finish(
         self, broadcast_id: int, status: BroadcastStatus, completed_at: datetime
     ) -> None:
@@ -374,10 +398,14 @@ class BroadcastRepository:
             )
         )
 
-    async def next_due(self, now: datetime) -> Optional[int]:
+    async def next_due(self, now: datetime, *, app_only: bool = False) -> Optional[int]:
         due: Optional[int] = await self.session.scalar(
             select(Broadcast.id)
-            .where(Broadcast.status == BroadcastStatus.SCHEDULED, Broadcast.scheduled_at <= now)
+            .where(
+                Broadcast.status == BroadcastStatus.SCHEDULED,
+                Broadcast.scheduled_at <= now,
+                *([Broadcast.delivery == BroadcastDelivery.APP] if app_only else []),
+            )
             .order_by(Broadcast.scheduled_at, Broadcast.id)
             .limit(1)
         )

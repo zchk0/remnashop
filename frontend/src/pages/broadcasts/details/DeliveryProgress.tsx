@@ -1,3 +1,4 @@
+import { Eye } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -42,6 +43,9 @@ export function DeliveryProgress({ broadcast: b, now, children }: DeliveryProgre
     { key: finished ? "canceled" : "queued", count: unsent },
   ];
 
+  // an announcement reaches the feed of all its recipients at once
+  const legend = b.delivery === "APP" ? segments.filter(({ key }) => key === "delivered" || key === "recalled") : segments;
+
   const startedMs = b.started_at ? new Date(b.started_at).getTime() : null;
   const speed = startedMs !== null && now > startedMs ? (processed * MS_PER_SECOND) / (now - startedMs) : 0;
   let pace: string | null = null;
@@ -67,7 +71,7 @@ export function DeliveryProgress({ broadcast: b, now, children }: DeliveryProgre
         {startedMs !== null && (
           <span className="text-xs text-muted-foreground sm:ml-auto">
             {t("broadcasts.details.started", { date: formatDateTime(b.started_at!, i18n.language) })}
-            {canRecall(b, now) && (
+            {b.delivery !== "APP" && canRecall(b, now) && (
               <>
                 {" · "}
                 {t("broadcasts.details.recallUntil", {
@@ -87,13 +91,20 @@ export function DeliveryProgress({ broadcast: b, now, children }: DeliveryProgre
       </div>
       {/* every outcome with its count: the numbers the page has */}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground/80">
-        {segments.map(({ key, count }) => (
+        {legend.map(({ key, count }) => (
           <span key={key} className="flex items-center gap-1.5">
             <span className={`size-2 rounded-full ${SEGMENT_CLASS[key]}`} />
             {t(`broadcasts.details.legend.${key}`)}
             <span className="font-semibold tabular-nums text-foreground">{count.toLocaleString(i18n.language)}</span>
           </span>
         ))}
+        {b.app_read_count !== null && (
+          <span className="flex items-center gap-1.5">
+            <Eye className="size-3.5" />
+            {t("broadcasts.details.appRead")}
+            <span className="font-semibold tabular-nums text-foreground">{b.app_read_count.toLocaleString(i18n.language)}</span>
+          </span>
+        )}
       </div>
       {children && (
         // the line runs the panel's width; the rows' pills sit 6px in, their text on the status text's line

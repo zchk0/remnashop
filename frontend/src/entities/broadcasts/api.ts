@@ -10,6 +10,10 @@ export type BroadcastMediaType = ApiSchema<"BroadcastMediaType">;
 export type SubscriptionFilter = ApiSchema<"BroadcastSubscriptionFilter">;
 export type BroadcastDelivery = ApiSchema<"BroadcastDelivery">;
 export type BroadcastChannel = ApiSchema<"BroadcastChannel">;
+export type AppAudience = ApiSchema<"BroadcastAppAudience">;
+/** screens of the customer app: only in a broadcast to it */
+export type AppButtonKind = Extract<BroadcastButtonKind, `APP_${string}`>;
+export type BotButtonKind = Exclude<BroadcastButtonKind, AppButtonKind>;
 
 export interface BroadcastAudience {
   user_ids: number[];
@@ -27,6 +31,7 @@ export interface BroadcastAudience {
   referred: boolean | null;
   has_telegram: boolean | null;
   has_email: boolean | null;
+  app_audience: AppAudience;
 }
 
 export interface BroadcastContent {
@@ -84,9 +89,14 @@ export const EMPTY_AUDIENCE: BroadcastAudience = {
   referred: null,
   has_telegram: null,
   has_email: null,
+  app_audience: "CUSTOMERS",
 };
 
 export const DEFAULT_PAGE_SIZE = 50;
+
+// mirror the backend's limits for an app announcement
+export const MAX_APP_TITLE_LENGTH = 100;
+export const MAX_APP_TEXT_LENGTH = 3000;
 
 // Telegram deletes bot messages only within 48 hours
 export const RECALL_WINDOW_MS = 48 * 3600 * 1000;

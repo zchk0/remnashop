@@ -111,6 +111,7 @@ async def _install_device_schema() -> None:
                 "rivarapay",
                 "platega_checkout",
                 "broadcasts",
+                "app_broadcasts",
             ):
                 await conn.execute((directory / f"{name}.sql").read_text(encoding="utf-8"))
     finally:

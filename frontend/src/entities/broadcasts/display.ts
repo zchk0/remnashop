@@ -1,10 +1,13 @@
 import type { ParseKeys, TFunction } from "i18next";
+import { Mail, Megaphone, Send, Smartphone } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { RECALL_REPEAT_AFTER_MS, RECALL_WINDOW_MS } from "@entities/broadcasts/api";
 import type {
   Broadcast,
   BroadcastInput,
   BroadcastAudience,
+  BroadcastDelivery,
   BroadcastRecipientStatus,
   BroadcastStatus,
 } from "@entities/broadcasts/api";
@@ -29,6 +32,13 @@ export const RECIPIENT_STATUS_TONE: Record<BroadcastRecipientStatus, BadgeTone> 
   BLOCKED: "warning",
   CANCELED: "warning",
   RECALLED: "violet",
+};
+
+export const DELIVERY_ICON: Record<BroadcastDelivery, LucideIcon> = {
+  TELEGRAM: Send,
+  EMAIL: Mail,
+  ALL: Megaphone,
+  APP: Smartphone,
 };
 
 const TITLE_MAX_LENGTH = 80;
@@ -58,6 +68,8 @@ export function broadcastTitle(
 }
 
 export function broadcastMeta(b: Broadcast, t: TFunction): string {
+  // one text for every language
+  if (b.delivery === "APP") return t("broadcasts.channel.APP");
   const parts = [Object.keys(b.contents).map((locale) => locale.toUpperCase()).join(", ")];
   if (b.media_type) parts.push(t(`broadcasts.media.${b.media_type}` as ParseKeys));
   if (b.promocode_id !== null) parts.push(t("broadcasts.meta.promocode"));
@@ -71,6 +83,7 @@ export function audienceParts(
   t: TFunction,
   plans: { id: number; name: string }[],
 ): string[] {
+  if (a.app_audience !== "CUSTOMERS") return [t(`broadcasts.audience.app.${a.app_audience}`)];
   const parts: string[] = [];
   if (a.user_ids.length) parts.push(t("broadcasts.audience.users", { count: a.user_ids.length }));
   if (a.available_tasks) parts.push(t("broadcasts.audience.availableTasks"));
@@ -135,10 +148,14 @@ export function isEditable(b: Broadcast): boolean {
 }
 
 export function isRecallRunning(b: Broadcast, now: number): boolean {
+  // an announcement leaves the app at once
+  if (b.delivery === "APP") return false;
   return !!b.recall_requested_at && now - new Date(b.recall_requested_at).getTime() < RECALL_REPEAT_AFTER_MS;
 }
 
 export function canRecall(b: Broadcast, now: number): boolean {
+  // while it is in the app's feed
+  if (b.delivery === "APP") return b.status === "COMPLETED" && b.app_read_count !== null;
   if (isRecallRunning(b, now)) return false;
   if (!b.started_at || now - new Date(b.started_at).getTime() >= RECALL_WINDOW_MS) return false;
   // only Telegram messages come back: an email-only broadcast has nothing to recall

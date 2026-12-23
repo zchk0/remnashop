@@ -1,5 +1,5 @@
 import type { ParseKeys } from "i18next";
-import { Ban, CircleAlert, CircleCheck, CircleX, Clock, Filter, Mail, Send, Undo2, Users } from "lucide-react";
+import { Ban, CircleAlert, CircleCheck, CircleX, Clock, Filter, Mail, Send, Smartphone, Undo2, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +21,8 @@ import { Spinner } from "@shared/ui/Spinner";
 import { allValues } from "@shared/lib/all-values";
 
 const ROW_GRID_CLASS = "grid grid-cols-[minmax(0,1.6fr)_minmax(0,0.5fr)_minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,0.9fr)] items-center gap-3";
-const CHANNELS = allValues<BroadcastChannel>()(["TELEGRAM", "EMAIL"]);
+// the channels one broadcast can mix
+const CHANNELS = allValues<Exclude<BroadcastChannel, "APP">>()(["TELEGRAM", "EMAIL"]);
 // the backend stores these as fixed English markers (BroadcastRecipientError in broadcasts/dto.py)
 const REASON_KEYS: Record<string, ParseKeys> = {
   stopped: "broadcasts.details.stopped",
@@ -36,6 +37,12 @@ const REASON_KEYS: Record<string, ParseKeys> = {
   // older rows store this fallback as "retry"
   retry: "broadcasts.details.reasons.noDetails",
 };
+const SENT_KEYS: Record<BroadcastChannel, ParseKeys> = {
+  TELEGRAM: "broadcasts.details.sentTelegram",
+  EMAIL: "broadcasts.details.sentEmail",
+  APP: "broadcasts.details.sentApp",
+};
+const CHANNEL_ICON: Record<BroadcastChannel, LucideIcon> = { TELEGRAM: Send, EMAIL: Mail, APP: Smartphone };
 const RECALL_FAILED_PREFIX = "recall failed: ";
 
 // the error is provider text too: an own-key check, so "constructor" isn't found on Object
@@ -141,7 +148,7 @@ export function RecipientsTable({ broadcast, refreshKey }: RecipientsTableProps)
       return r.error;
     }
     if (r.status !== "SENT") return t("common.none");
-    return t(r.channel === "EMAIL" ? "broadcasts.details.sentEmail" : "broadcasts.details.sentTelegram");
+    return t(SENT_KEYS[r.channel]);
   };
 
   // the broadcast's counters span every channel; with a channel picked only the open tab's total is known
@@ -212,7 +219,9 @@ export function RecipientsTable({ broadcast, refreshKey }: RecipientsTableProps)
               <span>{t("broadcasts.details.columns.time")}</span>
             </div>
             <div className={LIST_BODY_CLASS}>
-              {state.items.map((r) => (
+              {state.items.map((r) => {
+                const ChannelIcon = CHANNEL_ICON[r.channel];
+                return (
                 <div key={r.id} className={`${ROW_GRID_CLASS} ${GLASS_LIST_ROW_CLASS}`}>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate text-sm font-medium text-foreground">{nameOrUnnamed(r.user_name, r.user_id, t)}</span>
@@ -226,7 +235,7 @@ export function RecipientsTable({ broadcast, refreshKey }: RecipientsTableProps)
                     </span>
                   </span>
                   <span className="text-muted-foreground">
-                    {r.channel === "EMAIL" ? <Mail className="size-4" /> : <Send className="size-4" />}
+                    <ChannelIcon className="size-4" />
                   </span>
                   <span>
                     <Badge tone={RECIPIENT_STATUS_TONE[r.status]}>{t(`broadcasts.recipientStatus.${r.status}`)}</Badge>
@@ -236,7 +245,8 @@ export function RecipientsTable({ broadcast, refreshKey }: RecipientsTableProps)
                     {r.sent_at ? formatDateTime(r.sent_at, i18n.language) : t("common.none")}
                   </span>
                 </div>
-              ))}
+                );
+              })}
             </div>
             {hasMore && (
               <div className="mx-3 mt-4">

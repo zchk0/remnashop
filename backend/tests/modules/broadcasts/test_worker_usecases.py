@@ -73,6 +73,7 @@ from tests.modules.broadcasts.factories import (
     BOT_USER,
     BotRequest,
     MockTelegram,
+    app_announcements,
     make_customer,
     message_result,
     ok_response,
@@ -170,6 +171,7 @@ def make_start(
             email_dispatch,
             uow,
             publisher,
+            app_announcements(broadcast_repository.session),
         )
 
     return build
@@ -752,6 +754,7 @@ async def test_recall_during_send_rekicks_after_in_flight_group(
         recall_dispatch,
         uow,
         publisher,
+        app_announcements(broadcast_repository.session),
     )
     record = deliver._record
 
@@ -1576,6 +1579,7 @@ async def test_recall_can_be_requested_again_while_messages_remain(
         recall_dispatch,
         uow,
         publisher,
+        app_announcements(broadcast_repository.session),
     )
 
     await recall.system(broadcast_id)
@@ -1617,6 +1621,7 @@ async def test_recall_repeat_is_refused_while_the_last_one_runs(
         recall_dispatch,
         uow,
         publisher,
+        app_announcements(broadcast_repository.session),
     )
 
     with pytest.raises(ConflictError) as error:
@@ -1652,6 +1657,7 @@ async def test_recall_repeat_is_refused_when_no_row_can_be_recalled(
         recall_dispatch,
         uow,
         publisher,
+        app_announcements(broadcast_repository.session),
     )
 
     with pytest.raises(ConflictError) as error:
@@ -1672,7 +1678,10 @@ async def test_get_broadcast_reports_how_many_rows_can_be_recalled(
     await broadcast_recipient_repository.mark_recipient(first.id, BroadcastRecipientStatus.RECALLED)
 
     broadcast = await GetBroadcastUseCase(
-        broadcast_repository, broadcast_recipient_repository, uow
+        broadcast_repository,
+        broadcast_recipient_repository,
+        uow,
+        app_announcements(broadcast_repository.session),
     ).system(broadcast_id)
 
     assert broadcast.recallable_count == 1

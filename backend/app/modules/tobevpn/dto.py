@@ -17,6 +17,7 @@ from app.modules.transactions import MethodQuoteDto
 
 NOTIFICATION_PREVIEW_LENGTH: Final[int] = 180
 PUSH_LIFETIME: Final[timedelta] = timedelta(days=1)
+NOTIFICATION_LIFETIME: Final[timedelta] = timedelta(days=30)
 
 
 class DeviceSessionDto(BaseDto):
