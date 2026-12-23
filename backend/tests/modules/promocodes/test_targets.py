@@ -181,6 +181,7 @@ async def test_targets_list_what_days_leave_active(
         ReferralRepository(promocode_repository.session),
         TransactionRepository(promocode_repository.session),
         PromocodeTargets(
+            promocode_repository,
             PlanRepository(promocode_repository.session),
             AddOnRepository(promocode_repository.session),
             PanelTrafficUsage(remnawave_sdk),

@@ -10,7 +10,14 @@ from remnapy.models import GetSubscriptionInfoResponseDto
 from remnapy.models.hwid import HwidDeviceDto
 
 from app.core.dto import BaseDto
-from app.core.enums import Currency, PlanType, PurchaseType, SubscriptionStatus, UpperStrEnum
+from app.core.enums import (
+    Currency,
+    PlanType,
+    PromocodeRewardType,
+    PurchaseType,
+    SubscriptionStatus,
+    UpperStrEnum,
+)
 from app.modules.plans import PlanDto
 from app.modules.subscriptions import SubscriptionDto
 from app.modules.transactions import MethodQuoteDto
@@ -52,6 +59,70 @@ class ListAppliedPromocodesDto:
 class AppliedPromocodesDto:
     items: list[AppliedPromocodeDto]
     total: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PromocodeFlagsDto:
+    reset_traffic: bool
+    is_yearly: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class ActivateDevicePromocodeDto:
+    telegram_id: int
+    code: str
+    request_id: UUID
+
+
+@dataclass(frozen=True, kw_only=True)
+class CreateDeviceActivationDto:
+    promocode_id: int
+    user_id: int
+    request_id: UUID
+    code: str
+    reward_type: PromocodeRewardType
+    reward: Optional[int]
+    plan_snapshot: Optional[dict[str, Any]]
+    reset_traffic: bool
+    target_subscription_id: Optional[int]
+
+
+class DeviceActivationStatus(UpperStrEnum):
+    APPLIED = auto()
+    # reserved by the old service, which finishes it itself
+    PENDING = auto()
+    FAILED = auto()
+    # reserved here while a retry is due, waiting for a person otherwise
+    REQUIRES_REVIEW = auto()
+
+
+class DeviceActivationDto(BaseDto):
+    promocode_id: int
+    user_id: int
+    request_id: UUID
+    code: str
+    reward_type: PromocodeRewardType
+    reward: Optional[int]
+    plan_snapshot: Optional[dict[str, Any]]
+    reset_traffic: bool
+    status: DeviceActivationStatus
+    target_subscription_id: Optional[int]
+    attempt_count: int
+    next_retry_at: Optional[datetime]
+
+    @property
+    def is_applied(self) -> bool:
+        return self.status is DeviceActivationStatus.APPLIED
+
+    @property
+    def is_unfinished(self) -> bool:
+        return self.status is DeviceActivationStatus.PENDING or (
+            self.status is DeviceActivationStatus.REQUIRES_REVIEW and self.next_retry_at is not None
+        )
+
+    @property
+    def reward_key(self) -> str:
+        return f"device-promocode:{self.id}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -261,3 +332,56 @@ class FcmServiceAccountDto(BaseModel):
     client_email: str = Field(min_length=1)
     private_key: SecretStr
     private_key_id: Optional[str] = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class YearlyStatsDto:
+    invited_count: int
+    referral_rank: Optional[int]
+    invited_with_purchase_count: int
+    referral_bonus_days: int
+    referral_bonus_points: int
+    applied_promocode_count: int
+    completed_task_count: int
+    purchase_count: int
+    renewal_count: int
+    spent_by_currency: dict[Currency, Decimal]
+
+
+class YearlyPromocodeDto(BaseDto):
+    code: str
+    is_active: bool
+    deleted_at: Optional[datetime]
+    reward_type: str
+    reward: Optional[int]
+    reset_traffic: bool
+    expires_at: Optional[datetime]
+    yearly_reward_key: Optional[str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class YearlyRewardDto:
+    code: str
+    title: str
+    description: str
+    expires_at: datetime
+    claimed: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class GetDeviceYearlyStatsDto:
+    telegram_id: int
+    # as requested: only an explicit campaign year brings the reward
+    year: Optional[int]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceYearlyStatsDto:
+    period_start: datetime
+    period_end: datetime
+    registered_at: Optional[datetime]
+    days_since_registration: Optional[int]
+    stats: YearlyStatsDto
+    traffic_lifetime_bytes: Optional[int]
+    traffic_percentile: Optional[int]
+    reward: Optional[YearlyRewardDto]

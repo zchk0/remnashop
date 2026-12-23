@@ -409,6 +409,8 @@ class PurchaseSubscriptionDto:
     # False for a paid order too: a disabled target was refused at checkout,
     # and one disabled after the charge is still owed its renewal
     refuse_disabled_target: bool = True
+    # False for a reward given under a key of its own: its events name no payment
+    is_order: bool = True
     # False for an admin grant/plan change: the caller publishes its own
     # actor-and-target event instead of a purchase by the admin
     publish_event: bool = True
@@ -461,7 +463,10 @@ class RollbackPreviewDto:
 @dataclass(frozen=True, kw_only=True)
 class GrantAddOnDto:
     subscription_id: int
-    addon_id: int
+    # None: no catalog add-on stands behind the grant, the type and amount say what it is
+    addon_id: Optional[int]
+    addon_type: Optional[AddOnType] = None
+    amount: Optional[int] = None
     idempotency_key: Optional[str] = None
 
 

@@ -21,7 +21,13 @@ class PurchaseSubscriptionDispatch(Protocol):
 
 class GrantAddOnDispatch(Protocol):
     async def kiq(
-        self, *, subscription_id: int, addon_id: int, idempotency_key: Optional[str] = None
+        self,
+        *,
+        subscription_id: int,
+        addon_id: Optional[int],
+        idempotency_key: Optional[str] = None,
+        addon_type: Optional[str] = None,
+        amount: Optional[int] = None,
     ) -> object: ...
 
 

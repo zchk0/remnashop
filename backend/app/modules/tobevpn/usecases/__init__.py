@@ -1,3 +1,4 @@
+from app.modules.tobevpn.usecases.activate_device_promocode import ActivateDevicePromocodeUseCase
 from app.modules.tobevpn.usecases.authenticate_device import AuthenticateDeviceUseCase
 from app.modules.tobevpn.usecases.get_current_subscription import GetCurrentSubscriptionUseCase
 from app.modules.tobevpn.usecases.get_device_account import GetDeviceAccountUseCase
@@ -5,6 +6,7 @@ from app.modules.tobevpn.usecases.get_device_avatar import GetDeviceAvatarUseCas
 from app.modules.tobevpn.usecases.get_device_catalogue import GetDeviceCatalogueUseCase
 from app.modules.tobevpn.usecases.get_device_notification import GetDeviceNotificationUseCase
 from app.modules.tobevpn.usecases.get_device_trial_config import GetDeviceTrialConfigUseCase
+from app.modules.tobevpn.usecases.get_device_yearly_stats import GetDeviceYearlyStatsUseCase
 from app.modules.tobevpn.usecases.get_panel_subscription_info import GetPanelSubscriptionInfoUseCase
 from app.modules.tobevpn.usecases.list_applied_promocodes import ListAppliedPromocodesUseCase
 from app.modules.tobevpn.usecases.list_device_notifications import ListDeviceNotificationsUseCase
@@ -16,9 +18,13 @@ from app.modules.tobevpn.usecases.prune_device_notifications import PruneDeviceN
 from app.modules.tobevpn.usecases.publish_due_notifications import PublishDueNotificationsUseCase
 from app.modules.tobevpn.usecases.read_device_notification import ReadDeviceNotificationUseCase
 from app.modules.tobevpn.usecases.register_push_token import RegisterPushTokenUseCase
+from app.modules.tobevpn.usecases.resume_promocode_activations import (
+    ResumePromocodeActivationsUseCase,
+)
 from app.modules.tobevpn.usecases.send_device_pushes import SendDevicePushesUseCase
 
 __all__ = [
+    "ActivateDevicePromocodeUseCase",
     "AuthenticateDeviceUseCase",
     "GetCurrentSubscriptionUseCase",
     "GetDeviceAccountUseCase",
@@ -26,6 +32,7 @@ __all__ = [
     "GetDeviceCatalogueUseCase",
     "GetDeviceNotificationUseCase",
     "GetDeviceTrialConfigUseCase",
+    "GetDeviceYearlyStatsUseCase",
     "GetPanelSubscriptionInfoUseCase",
     "ListAppliedPromocodesUseCase",
     "ListDeviceNotificationsUseCase",
@@ -37,5 +44,6 @@ __all__ = [
     "PublishDueNotificationsUseCase",
     "ReadDeviceNotificationUseCase",
     "RegisterPushTokenUseCase",
+    "ResumePromocodeActivationsUseCase",
     "SendDevicePushesUseCase",
 ]

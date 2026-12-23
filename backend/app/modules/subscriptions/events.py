@@ -75,7 +75,7 @@ class SubscriptionChangedEvent(UserEvent):
 class SubscriptionAddOnGrantedEvent(ActorTargetEvent):
     category: ClassVar[EventCategory] = EventCategory.SUBSCRIPTION
     subscription_id: int
-    addon_id: int
+    addon_id: Optional[int]
     addon_type: AddOnType
     amount: int
 

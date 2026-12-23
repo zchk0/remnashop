@@ -1,8 +1,29 @@
 from datetime import datetime
+from typing import Final, TypedDict
 
+from app.core.enums import AddOnType, PromocodeRewardType
 from app.core.error_codes import ErrorCode
 from app.core.exceptions import NotFoundError, ValidationError
 from app.modules.promocodes.dto import PromocodeDto
+
+_BARE_ADDON_TYPES: Final[dict[PromocodeRewardType, AddOnType]] = {
+    PromocodeRewardType.TRAFFIC: AddOnType.TRAFFIC,
+    PromocodeRewardType.DEVICES: AddOnType.DEVICES,
+}
+
+
+class BareAddOn(TypedDict, total=False):
+    addon_type: str
+    amount: int
+
+
+def bare_addon(promo: PromocodeDto) -> BareAddOn:
+    """The reward of a code carried over from the old shop, which names an amount
+    instead of a catalog add-on; empty for any other."""
+    addon_type = _BARE_ADDON_TYPES.get(promo.reward_type)
+    if promo.reward_addon_id is not None or addon_type is None or promo.reward is None:
+        return {}
+    return {"addon_type": addon_type.value, "amount": promo.reward}
 
 
 def _expired(promo: PromocodeDto, now: datetime) -> bool:

@@ -309,7 +309,7 @@ class NewPurchase:
                 subscription_id=subscription.id,
                 plan_id=data.plan_snapshot.plan_id,
                 purchase_type=data.purchase_type,
-                payment_key=data.idempotency_key,
+                payment_key=data.idempotency_key if data.is_order else None,
                 is_trial=data.plan_snapshot.is_trial,
                 added_days=term_days(now, expire_at, data.duration_days),
             )

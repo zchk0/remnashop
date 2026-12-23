@@ -207,7 +207,7 @@ async def test_trial_and_unlimited(account, bot, add_plan, add_subscription):
     assert data["renewal_url"] is None
 
 
-async def test_add_ons_stay_out_of_the_limits(
+async def test_the_limits_include_add_ons(
     account, add_subscription, session, subscription_repository
 ):
     subscription = await add_subscription(1)
@@ -220,7 +220,7 @@ async def test_add_ons_stay_out_of_the_limits(
     await session.flush()
     assert (await subscription_repository.get_by_id(subscription)).effective_device_limit == 5
     found = (await account())["subscription"]
-    assert (found["traffic_limit"], found["device_limit"]) == (100, 3)
+    assert (found["traffic_limit"], found["device_limit"]) == (150, 5)
 
 
 async def test_no_renewal_link(account, bot, add_plan, add_subscription, session):

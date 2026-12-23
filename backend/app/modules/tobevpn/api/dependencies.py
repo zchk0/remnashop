@@ -17,6 +17,8 @@ _RATE_BUCKET: Final[str] = "device"
 _RATE_LIMIT: Final[int] = 300
 _AVATAR_RATE_BUCKET: Final[str] = "device-avatar"
 _AVATAR_RATE_LIMIT: Final[int] = 20
+_ACTIVATION_RATE_BUCKET: Final[str] = "device-promocode"
+_ACTIVATION_RATE_LIMIT: Final[int] = 10
 
 
 async def limit_by_address(request: Request, redis: Redis) -> None:
@@ -41,6 +43,13 @@ async def limit_avatar(session: DeviceSessionDto, redis: Redis) -> None:
             "Avatar request rate limit exceeded",
             headers=dict(error.headers or {}),
         ) from error
+
+
+async def limit_activation(session: DeviceSessionDto, redis: Redis) -> None:
+    """On top of the device's own quota: keeps codes from being guessed."""
+    await enforce_rate_budget(
+        redis, _ACTIVATION_RATE_BUCKET, _device_identity(session.device_id), _ACTIVATION_RATE_LIMIT
+    )
 
 
 @inject

@@ -8,6 +8,7 @@ from app.core.exceptions import NotFoundError
 from app.core.utils.time import datetime_now
 from app.modules.plans import AddOnRepository, PlanRepository
 from app.modules.promocodes.dto import PromocodeDto
+from app.modules.promocodes.repository import PromocodeRepository
 from app.modules.subscriptions import PanelTrafficUsage, SubscriptionDto, traffic_spent_for_good
 
 
@@ -55,11 +56,13 @@ class PromocodeTargets:
 
     def __init__(
         self,
+        promocode_repository: PromocodeRepository,
         plan_repository: PlanRepository,
         addon_repository: AddOnRepository,
         usage: PanelTrafficUsage,
         uow: UnitOfWork,
     ) -> None:
+        self._promocode_repository = promocode_repository
         self._plan_repository = plan_repository
         self._addon_repository = addon_repository
         self._usage = usage
@@ -73,7 +76,7 @@ class PromocodeTargets:
         return reward_takes_effect(
             subscription,
             promo.reward_type,
-            used_traffic=await self._usage.used_traffic(subscription) if needs_usage else None,
+            used_traffic=await self._used_traffic(promo, subscription) if needs_usage else None,
             extra_traffic_gb=await self._extra_traffic_gb(promo),
             now=datetime_now(),
         )
@@ -89,9 +92,20 @@ class PromocodeTargets:
                 return True  # a deleted plan keeps the defaults: allowed
         return plan.allow_promocodes
 
+    async def _used_traffic(
+        self, promo: PromocodeDto, subscription: SubscriptionDto
+    ) -> Optional[int]:
+        if promo.reward_type is PromocodeRewardType.DURATION:
+            async with self._uow:
+                if await self._promocode_repository.resets_traffic(promo.id):
+                    return 0
+        return await self._usage.used_traffic(subscription)
+
     async def _extra_traffic_gb(self, promo: PromocodeDto) -> int:
-        if promo.reward_type is not PromocodeRewardType.TRAFFIC or promo.reward_addon_id is None:
+        if promo.reward_type is not PromocodeRewardType.TRAFFIC:
             return 0
+        if promo.reward_addon_id is None:
+            return promo.reward or 0
         async with self._uow:
             addon = await self._addon_repository.get_by_id(promo.reward_addon_id)
         return addon.amount

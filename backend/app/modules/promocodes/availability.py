@@ -28,14 +28,11 @@ async def get_usable_promocode(
     return promo
 
 
-async def claim_activation(
-    promocode_repository: PromocodeRepository,
-    promocode_id: int,
-    user_id: int,
-    subscription_id: Optional[int],
-) -> PromocodeActivationDto:
-    """Records an activation, re-checked on the locked row; concurrent claims of
-    one code serialize on that lock."""
+async def assert_claimable(
+    promocode_repository: PromocodeRepository, promocode_id: int, user_id: int
+) -> PromocodeDto:
+    """Locks the code and re-checks it; concurrent claims of one code serialize
+    on that lock."""
     promo = await promocode_repository.get_by_id_for_update(promocode_id)
 
     refusal = await promocode_repository.session.scalar(
@@ -58,6 +55,17 @@ async def claim_activation(
                 f"Promocode '{promo.code}' already activated by this user",
                 code=ErrorCode.PROMOCODE_ALREADY_ACTIVATED,
             )
+    return promo
+
+
+async def claim_activation(
+    promocode_repository: PromocodeRepository,
+    promocode_id: int,
+    user_id: int,
+    subscription_id: Optional[int],
+) -> PromocodeActivationDto:
+    """Records an activation, re-checked on the locked row."""
+    promo = await assert_claimable(promocode_repository, promocode_id, user_id)
     return await promocode_repository.add_activation(promo.id, user_id, subscription_id)
 
 

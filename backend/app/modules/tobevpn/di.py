@@ -2,15 +2,18 @@ from typing import AsyncIterator
 
 import httpx
 from dishka import Provider, Scope, provide, provide_all
+from remnapy import RemnawaveSDK
 
 from app.core.config import AppConfig
 from app.modules.broadcasts import AppAnnouncements
+from app.modules.tobevpn.activation_repository import PromocodeActivationRepository
 from app.modules.tobevpn.app_announcements import DeviceAnnouncements
 from app.modules.tobevpn.avatar_cache import DeviceAvatarCache
 from app.modules.tobevpn.catalogue import DeviceCatalogue
 from app.modules.tobevpn.fcm import FCM_TIMEOUT_S, FcmClient
 from app.modules.tobevpn.notification_reader import NotificationReaders
 from app.modules.tobevpn.notification_repository import DeviceNotificationRepository
+from app.modules.tobevpn.promocode_settlement import PromocodeSettlement
 from app.modules.tobevpn.push_repository import DevicePushRepository
 from app.modules.tobevpn.repository import (
     DevicePlanRepository,
@@ -19,8 +22,10 @@ from app.modules.tobevpn.repository import (
     DeviceSessionRepository,
     DeviceSubscriptionRepository,
 )
+from app.modules.tobevpn.traffic_ranking import LifetimeTrafficRanking
 from app.modules.tobevpn.traffic_reset import DeviceTrafficReset
 from app.modules.tobevpn.usecases import (
+    ActivateDevicePromocodeUseCase,
     AuthenticateDeviceUseCase,
     GetCurrentSubscriptionUseCase,
     GetDeviceAccountUseCase,
@@ -28,6 +33,7 @@ from app.modules.tobevpn.usecases import (
     GetDeviceCatalogueUseCase,
     GetDeviceNotificationUseCase,
     GetDeviceTrialConfigUseCase,
+    GetDeviceYearlyStatsUseCase,
     GetPanelSubscriptionInfoUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceNotificationsUseCase,
@@ -39,8 +45,10 @@ from app.modules.tobevpn.usecases import (
     PublishDueNotificationsUseCase,
     ReadDeviceNotificationUseCase,
     RegisterPushTokenUseCase,
+    ResumePromocodeActivationsUseCase,
     SendDevicePushesUseCase,
 )
+from app.modules.tobevpn.yearly_repository import YearlyStatsRepository
 
 
 class ToBeVpnProvider(Provider):
@@ -49,18 +57,22 @@ class ToBeVpnProvider(Provider):
     repositories = provide_all(
         DeviceSessionRepository,
         DevicePromocodeRepository,
+        PromocodeActivationRepository,
         DeviceReferralRepository,
         DeviceSubscriptionRepository,
         DevicePlanRepository,
         DeviceNotificationRepository,
         DevicePushRepository,
+        YearlyStatsRepository,
     )
     app_announcements = provide(DeviceAnnouncements, provides=AppAnnouncements)
     device_avatar_cache = provide(DeviceAvatarCache)
     device_catalogue = provide(DeviceCatalogue)
     device_traffic_reset = provide(DeviceTrafficReset)
+    promocode_settlement = provide(PromocodeSettlement)
     notification_readers = provide(NotificationReaders)
     usecases = provide_all(
+        ActivateDevicePromocodeUseCase,
         AuthenticateDeviceUseCase,
         GetCurrentSubscriptionUseCase,
         GetDeviceAccountUseCase,
@@ -68,6 +80,7 @@ class ToBeVpnProvider(Provider):
         GetDeviceCatalogueUseCase,
         GetDeviceNotificationUseCase,
         GetDeviceTrialConfigUseCase,
+        GetDeviceYearlyStatsUseCase,
         GetPanelSubscriptionInfoUseCase,
         ListAppliedPromocodesUseCase,
         ListDeviceNotificationsUseCase,
@@ -79,6 +92,7 @@ class ToBeVpnProvider(Provider):
         PublishDueNotificationsUseCase,
         ReadDeviceNotificationUseCase,
         RegisterPushTokenUseCase,
+        ResumePromocodeActivationsUseCase,
         SendDevicePushesUseCase,
     )
 
@@ -86,6 +100,14 @@ class ToBeVpnProvider(Provider):
     async def fcm_client(self, config: AppConfig) -> AsyncIterator[FcmClient]:
         async with httpx.AsyncClient(timeout=FCM_TIMEOUT_S) as http:
             yield FcmClient(http, config)
+
+    @provide(scope=Scope.APP)
+    async def lifetime_traffic_ranking(
+        self, remnawave_sdk: RemnawaveSDK
+    ) -> AsyncIterator[LifetimeTrafficRanking]:
+        ranking = LifetimeTrafficRanking(remnawave_sdk)
+        yield ranking
+        await ranking.aclose()
 
 
 def get_tobevpn_providers() -> list[Provider]:

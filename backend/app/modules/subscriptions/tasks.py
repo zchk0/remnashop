@@ -7,7 +7,7 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from app.core.broker import broker
-from app.core.enums import Currency, PurchaseType
+from app.core.enums import AddOnType, Currency, PurchaseType
 from app.core.utils.lock import cron_lock
 from app.modules.subscriptions.dto import (
     ApplyBlacklistSubscriptionActionDto,
@@ -78,13 +78,19 @@ async def purchase_subscription_task(
 @inject(patch_module=True)
 async def grant_addon_task(
     subscription_id: int,
-    addon_id: int,
+    addon_id: Optional[int],
     use_case: FromDishka[GrantAddOnUseCase],
     idempotency_key: Optional[str] = None,
+    addon_type: Optional[str] = None,
+    amount: Optional[int] = None,
 ) -> None:
     await use_case.system(
         GrantAddOnDto(
-            subscription_id=subscription_id, addon_id=addon_id, idempotency_key=idempotency_key
+            subscription_id=subscription_id,
+            addon_id=addon_id,
+            addon_type=AddOnType(addon_type) if addon_type is not None else None,
+            amount=amount,
+            idempotency_key=idempotency_key,
         )
     )
 

@@ -1,9 +1,10 @@
+from dataclasses import asdict
 from datetime import datetime
 from decimal import Decimal
 from typing import Final, Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import BaseModel, Field, SecretStr, field_serializer, field_validator
+from pydantic import UUID4, BaseModel, Field, SecretStr, field_serializer, field_validator
 from remnapy.enums import TrafficLimitStrategy, UserStatus
 
 from app.core.constants import GB_TO_BYTES, T_ME
@@ -12,6 +13,7 @@ from app.core.enums import (
     Currency,
     PlanAvailability,
     PlanType,
+    PromocodeRewardType,
     PurchaseType,
     SubscriptionStatus,
 )
@@ -21,6 +23,7 @@ from app.modules.tobevpn.dto import (
     DeviceNotificationDto,
     DevicePlanDto,
     DeviceSubscriptionDto,
+    DeviceYearlyStatsDto,
     PanelDevicesDto,
     PanelSubscriptionInfoDto,
 )
@@ -63,6 +66,25 @@ class DevicePromocodePageResponse(ResponseModel):
 class DevicePromocodesResponse(ResponseModel):
     success: Literal[True] = True
     data: DevicePromocodePageResponse
+
+
+class ActivatePromocodeRequest(BaseModel):
+    code: str
+    request_id: UUID4
+
+
+class DeviceActivationResponse(ResponseModel):
+    request_id: UUID
+    code: str
+    reward_type: PromocodeRewardType
+    reward: Optional[int]
+    reset_traffic: bool
+    plan_snapshot: Optional[DevicePromocodePlanResponse]
+
+
+class DeviceActivationResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceActivationResponse
 
 
 class DeviceTrialConfigResponse(ResponseModel):
@@ -298,12 +320,13 @@ def _subscription(current: DeviceSubscriptionDto) -> DeviceSubscriptionResponse:
         is_expired=current.current_status is SubscriptionStatus.EXPIRED,
         is_unlimited=subscription.is_unlimited,
         is_trial=subscription.is_trial,
-        traffic_limit=subscription.traffic_limit,
-        traffic_limit_bytes=subscription.traffic_limit * GB_TO_BYTES,
+        # add-ons included: what the panel enforces
+        traffic_limit=subscription.effective_traffic_limit,
+        traffic_limit_bytes=subscription.effective_traffic_limit * GB_TO_BYTES,
         traffic_limit_strategy=subscription.traffic_limit_strategy,
         next_traffic_reset_at=_isoformat(reset_at),
         next_traffic_reset_at_ts=_timestamp(reset_at),
-        device_limit=subscription.device_limit,
+        device_limit=subscription.effective_device_limit,
         expire_at=_isoformat(subscription.expire_at),
         expire_at_ts=_timestamp(subscription.expire_at),
         created_at=_isoformat(subscription.created_at),
@@ -580,3 +603,54 @@ class DeviceNotificationReadResultResponse(ResponseModel):
 
 class RegisterPushTokenRequest(BaseModel):
     token: SecretStr = Field(min_length=1, max_length=512)
+
+
+class DeviceYearlyRewardResponse(ResponseModel):
+    type: Literal["promocode"] = "promocode"
+    code: str
+    title: str
+    description: str
+    expires_at: datetime
+    claimed: bool
+
+
+class DeviceYearlyStatsResponse(ResponseModel):
+    period_start: datetime
+    period_end: datetime
+    registered_at: Optional[datetime]
+    days_since_registration: Optional[int]
+    invited_count: int
+    referral_rank: Optional[int]
+    invited_with_purchase_count: int
+    referral_bonus_days: int
+    referral_bonus_points: int
+    applied_promocode_count: int
+    completed_task_count: int
+    purchase_count: int
+    renewal_count: int
+    spent_by_currency: dict[Currency, Decimal]
+    traffic_lifetime_bytes: Optional[int]
+    traffic_percentile: Optional[int]
+    reward: Optional[DeviceYearlyRewardResponse]
+
+    @classmethod
+    def from_dto(cls, yearly: DeviceYearlyStatsDto) -> "DeviceYearlyStatsResponse":
+        return cls(
+            **asdict(yearly.stats),
+            period_start=yearly.period_start,
+            period_end=yearly.period_end,
+            registered_at=yearly.registered_at,
+            days_since_registration=yearly.days_since_registration,
+            traffic_lifetime_bytes=yearly.traffic_lifetime_bytes,
+            traffic_percentile=yearly.traffic_percentile,
+            reward=(
+                DeviceYearlyRewardResponse.model_validate(yearly.reward, from_attributes=True)
+                if yearly.reward is not None
+                else None
+            ),
+        )
+
+
+class DeviceYearlyStatsResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceYearlyStatsResponse

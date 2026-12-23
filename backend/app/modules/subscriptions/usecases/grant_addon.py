@@ -40,11 +40,11 @@ class GrantAddOnUseCase(UseCase[GrantAddOnDto, SubscriptionDto]):
 
     async def _execute(self, actor: Actor, data: GrantAddOnDto) -> SubscriptionDto:
         async with self._uow:
-            addon = await self._addon_repository.get_by_id(data.addon_id)
+            addon_type, amount = await self._what(data)
             target = await self._lock_live_target(data.subscription_id)
             if target is None:
                 logger.warning(
-                    f"Addon '{addon.id}' not granted: subscription '{data.subscription_id}' "
+                    f"Addon '{data.addon_id}' not granted: subscription '{data.subscription_id}' "
                     f"and its panel user are gone"
                 )
                 return await self._subscription_repository.get_by_id(data.subscription_id)
@@ -55,14 +55,14 @@ class GrantAddOnUseCase(UseCase[GrantAddOnDto, SubscriptionDto]):
             )
             subscription = await self._subscription_repository.grant_entitlement(
                 subscription_id=target.id,
-                addon_id=addon.id,
-                addon_type=addon.type,
-                amount=addon.amount,
+                addon_id=data.addon_id,
+                addon_type=addon_type,
+                amount=amount,
                 idempotency_key=data.idempotency_key,
             )
             # pushed under the row lock: a plan change locks this row before it
             # commits, so it sees the grant and configures the panel after it
-            if addon.type == AddOnType.TRAFFIC:
+            if addon_type == AddOnType.TRAFFIC:
                 request = UpdateUserRequestDto(
                     id=subscription.remnawave_user_id,
                     traffic_limit_bytes=subscription.effective_traffic_limit * GB_TO_BYTES,
@@ -74,7 +74,7 @@ class GrantAddOnUseCase(UseCase[GrantAddOnDto, SubscriptionDto]):
                 )
             # grace runs on its own traffic cap, the grace end pushes the add-on;
             # devices are the row's in grace too
-            if addon.type != AddOnType.TRAFFIC or subscription.grace_until is None:
+            if addon_type != AddOnType.TRAFFIC or subscription.grace_until is None:
                 await self._remnawave_sdk.users.update_user(request)
             if not repeat:
                 owner = await self._user_repository.find_by_id(subscription.user_id)
@@ -84,17 +84,24 @@ class GrantAddOnUseCase(UseCase[GrantAddOnDto, SubscriptionDto]):
                             actor=actor,
                             target=owner,
                             subscription_id=subscription.id,
-                            addon_id=addon.id,
-                            addon_type=addon.type,
-                            amount=addon.amount,
+                            addon_id=data.addon_id,
+                            addon_type=addon_type,
+                            amount=amount,
                         )
                     )
 
         logger.info(
-            f"Granted addon '{addon.id}' ({addon.amount} {addon.type.value}) "
+            f"Granted addon '{data.addon_id}' ({amount} {addon_type.value}) "
             f"to subscription '{subscription.id}'"
         )
         return subscription
+
+    async def _what(self, data: GrantAddOnDto) -> tuple[AddOnType, int]:
+        if data.addon_id is not None:
+            addon = await self._addon_repository.get_by_id(data.addon_id)
+            return addon.type, addon.amount
+        assert data.addon_type is not None and data.amount is not None
+        return data.addon_type, data.amount
 
     async def _lock_live_target(self, subscription_id: int) -> Optional[SubscriptionDto]:
         target = await self._subscription_repository.get_by_id_for_update(subscription_id)

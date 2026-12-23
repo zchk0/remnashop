@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import ColumnElement, and_, case, func, not_, or_, select, update
+from sqlalchemy import ColumnElement, and_, case, func, not_, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -256,6 +256,14 @@ class PromocodeRepository:
         await self.session.flush()
         await self.session.refresh(row)
         return self._to_activation_dto(row)
+
+    async def resets_traffic(self, promocode_id: int) -> bool:
+        """Whether the days it gives come with a zeroed traffic counter."""
+        flag = await self.session.scalar(
+            text("SELECT reset_traffic FROM tobevpn.promo_flags WHERE promocode_id = :id"),
+            {"id": promocode_id},
+        )
+        return bool(flag)
 
     async def get_activations_count(self, promocode_id: int) -> int:
         result = await self.session.execute(

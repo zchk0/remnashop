@@ -486,6 +486,7 @@ def _activate_use_case(
         event_publisher,
         grant_addon_dispatch or RecordingDispatch(),
         PromocodeTargets(
+            promocode_repository,
             PlanRepository(promocode_repository.session),
             AddOnRepository(promocode_repository.session),
             PanelTrafficUsage(remnawave_sdk),

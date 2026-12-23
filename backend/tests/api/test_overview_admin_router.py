@@ -33,7 +33,7 @@ class _DownNodes:
 
 class _StubSdkProvider(Provider):
     # keeps the router tests off a real panel
-    scope = Scope.REQUEST
+    scope = Scope.APP
 
     @provide(override=True)
     def get_sdk(self) -> RemnawaveSDK:

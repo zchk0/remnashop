@@ -26,6 +26,7 @@ from app.modules.promocodes.dto import ActivatePromocodeDto, PromocodeDto
 from app.modules.promocodes.events import PromocodeActivatedEvent
 from app.modules.promocodes.plan_limits import PLAN_LIMITED_REWARDS
 from app.modules.promocodes.repository import PromocodeRepository
+from app.modules.promocodes.rules import bare_addon
 from app.modules.promocodes.targets import PromocodeTargets
 from app.modules.subscriptions import (
     GrantAddOnDispatch,
@@ -189,6 +190,8 @@ class ActivatePromocodeUseCase(UseCase[ActivatePromocodeDto, PromocodeDto, UserD
         self, actor: UserDto, promo: PromocodeDto, target: SubscriptionDto
     ) -> None:
         assert promo.reward is not None
+        async with self._uow:
+            resets_traffic = await self._promocode_repository.resets_traffic(promo.id)
         await self._purchase_subscription_use_case(
             actor,
             PurchaseSubscriptionDto(
@@ -201,6 +204,7 @@ class ActivatePromocodeUseCase(UseCase[ActivatePromocodeDto, PromocodeDto, UserD
                 currency=Currency.USD,
                 purchase_type=PurchaseType.RENEW,
                 target_subscription_id=target.id,
+                reset_traffic=resets_traffic,
                 # a reward reads as days: +30 is 30 days, not a calendar month
                 exact_days=True,
             ),
@@ -209,7 +213,6 @@ class ActivatePromocodeUseCase(UseCase[ActivatePromocodeDto, PromocodeDto, UserD
     async def _grant_addon(
         self, promo: PromocodeDto, target: SubscriptionDto, activation_id: int
     ) -> None:
-        assert promo.reward_addon_id is not None
         # Dispatched, not applied inline: granting writes the entitlement and
         # then pushes the new limit to the panel, and a panel failure in
         # between leaves the two out of step with the code already spent. The
@@ -218,6 +221,7 @@ class ActivatePromocodeUseCase(UseCase[ActivatePromocodeDto, PromocodeDto, UserD
             subscription_id=target.id,
             addon_id=promo.reward_addon_id,
             idempotency_key=_addon_grant_key(activation_id),
+            **bare_addon(promo),
         )
 
     async def _grant_subscription(self, actor: UserDto, promo: PromocodeDto, plan: PlanDto) -> None:

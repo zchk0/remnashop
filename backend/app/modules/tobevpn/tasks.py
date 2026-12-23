@@ -9,12 +9,15 @@ from app.core.utils.lock import cron_lock
 from app.modules.tobevpn.usecases import (
     PruneDeviceNotificationsUseCase,
     PublishDueNotificationsUseCase,
+    ResumePromocodeActivationsUseCase,
     SendDevicePushesUseCase,
 )
 
 # longer than one run, which stops claiming after 35 seconds
 _DELIVERY_LOCK_TTL_S: Final[int] = 120
 _PRUNE_LOCK_TTL_S: Final[int] = TTL_1H
+# longer than one run: 45 seconds of claiming, then one attempt of up to a minute
+_ACTIVATION_LOCK_TTL_S: Final[int] = 150
 
 
 @broker.task(schedule=[{"cron": "*/1 * * * *"}])
@@ -30,6 +33,18 @@ async def deliver_device_notifications_task(
         if acquired:
             await publish_use_case.system()
             await send_use_case.system()
+
+
+@broker.task(schedule=[{"cron": "*/1 * * * *"}])
+@inject(patch_module=True)
+async def resume_promocode_activations_task(
+    use_case: FromDishka[ResumePromocodeActivationsUseCase], redis: FromDishka[Redis]
+) -> None:
+    async with cron_lock(
+        redis, "resume_promocode_activations", ttl_seconds=_ACTIVATION_LOCK_TTL_S
+    ) as acquired:
+        if acquired:
+            await use_case.system()
 
 
 @broker.task(schedule=[{"cron": "26 3 * * *"}])

@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from app.core.constants import TTL_5M
 from app.modules.tobevpn.api.dependencies import (
     CurrentDevice,
+    limit_activation,
     limit_avatar,
     limit_by_address,
     linked_telegram_id,
@@ -16,7 +17,10 @@ from app.modules.tobevpn.api.dependencies import (
 )
 from app.modules.tobevpn.api.errors import DeviceError, DeviceRoute
 from app.modules.tobevpn.api.schemas import (
+    ActivatePromocodeRequest,
     DeviceAccountResponse,
+    DeviceActivationResponse,
+    DeviceActivationResultResponse,
     DeviceCatalogueResponse,
     DeviceConfigMissingResponse,
     DeviceConfigResponse,
@@ -38,6 +42,8 @@ from app.modules.tobevpn.api.schemas import (
     DeviceTrafficBytesResponse,
     DeviceTrafficResponse,
     DeviceTrialConfigResponse,
+    DeviceYearlyStatsResponse,
+    DeviceYearlyStatsResultResponse,
     LinkedDevicesResponse,
     LinkedDevicesResultResponse,
     PanelNodeResponse,
@@ -50,26 +56,34 @@ from app.modules.tobevpn.api.schemas import (
     RegisterPushTokenRequest,
 )
 from app.modules.tobevpn.dto import (
+    ActivateDevicePromocodeDto,
     DeviceNotificationRefDto,
+    GetDeviceYearlyStatsDto,
     ListAppliedPromocodesDto,
     ListDeviceReferralsDto,
     RegisterPushTokenDto,
 )
 from app.modules.tobevpn.exceptions import (
+    ActivationRequestConflictError,
     AndroidSessionRequiredError,
     DevicePanelError,
     DeviceSessionChangedError,
     DeviceTelegramError,
     DeviceUserBlockedError,
     InvalidPushTokenError,
+    PromocodePendingError,
+    PromocodeRefusedError,
     PushTokenConflictError,
+    StatsYearOutOfRangeError,
 )
 from app.modules.tobevpn.usecases import (
+    ActivateDevicePromocodeUseCase,
     GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
     GetDeviceNotificationUseCase,
     GetDeviceTrialConfigUseCase,
+    GetDeviceYearlyStatsUseCase,
     GetPanelSubscriptionInfoUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceNotificationsUseCase,
@@ -404,3 +418,71 @@ async def list_device_promocodes(
             ],
         )
     )
+
+
+@router.post("/user/promocodes/activate")
+@inject
+async def activate_device_promocode(
+    body: ActivatePromocodeRequest,
+    session: CurrentDevice,
+    redis: FromDishka[Redis],
+    activate_device_promocode_use_case: FromDishka[ActivateDevicePromocodeUseCase],
+) -> DeviceActivationResultResponse:
+    telegram_id = linked_telegram_id(session)
+    await limit_activation(session, redis)
+    try:
+        activation = await activate_device_promocode_use_case.execute(
+            ActivateDevicePromocodeDto(
+                telegram_id=telegram_id, code=body.code, request_id=body.request_id
+            )
+        )
+    except ActivationRequestConflictError as error:
+        raise DeviceError(
+            status.HTTP_409_CONFLICT,
+            {
+                "code": "PROMOCODE_REQUEST_ID_CONFLICT",
+                "message": "request_id was already used for another promocode activation",
+            },
+        ) from error
+    except PromocodeRefusedError as error:
+        raise DeviceError(
+            status.HTTP_400_BAD_REQUEST,
+            {
+                "code": "PROMOCODE_INVALID",
+                "message": "Promocode is invalid, unavailable, or already activated",
+            },
+        ) from error
+    except PromocodePendingError as error:
+        raise DeviceError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Activation not confirmed. Retry with the same request_id.",
+            code="PROMOCODE_TIMEOUT",
+        ) from error
+    if activation is None:
+        raise DeviceError(
+            status.HTTP_404_NOT_FOUND, {"code": "USER_NOT_FOUND", "message": "User not found"}
+        )
+    return DeviceActivationResultResponse(
+        data=DeviceActivationResponse.model_validate(activation, from_attributes=True)
+    )
+
+
+@router.get("/user/stats/yearly")
+@inject
+async def get_device_yearly_stats(
+    session: CurrentDevice,
+    response: Response,
+    get_device_yearly_stats_use_case: FromDishka[GetDeviceYearlyStatsUseCase],
+    year: Annotated[Optional[int], Query()] = None,
+) -> DeviceYearlyStatsResultResponse:
+    telegram_id = linked_telegram_id(session)
+    try:
+        stats = await get_device_yearly_stats_use_case.execute(
+            GetDeviceYearlyStatsDto(telegram_id=telegram_id, year=year)
+        )
+    except StatsYearOutOfRangeError as error:
+        raise DeviceError(status.HTTP_400_BAD_REQUEST, str(error)) from error
+    if stats is None:
+        raise DeviceError(status.HTTP_404_NOT_FOUND, "Current Remnashop user not found")
+    response.headers["Cache-Control"] = _FEED_CACHE_CONTROL
+    return DeviceYearlyStatsResultResponse(data=DeviceYearlyStatsResponse.from_dto(stats))

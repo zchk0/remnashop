@@ -310,7 +310,7 @@ class RenewPurchase:
                     subscription_id=subscription.id,
                     duration_days=data.duration_days,
                     added_days=added_days,
-                    payment_key=data.idempotency_key,
+                    payment_key=data.idempotency_key if data.is_order else None,
                 )
             )
 
