@@ -7,6 +7,7 @@ from app.core.db.uow import UnitOfWork
 from app.core.enums import BroadcastDelivery, BroadcastMediaType, BroadcastStatus, Locale, Role
 from app.core.exceptions import NotFoundError, PermissionDeniedError
 from app.core.ports import EventPublisher
+from app.modules.broadcasts.copying import BroadcastCopier
 from app.modules.broadcasts.dto import (
     BroadcastEmailContentDto,
     BroadcastMediaDto,
@@ -40,7 +41,10 @@ def duplicate_use_case(
     uow: UnitOfWork,
     event_publisher: EventPublisher,
 ) -> DuplicateBroadcastUseCase:
-    return DuplicateBroadcastUseCase(broadcast_repository, media_config, uow, event_publisher)
+    return DuplicateBroadcastUseCase(
+        broadcast_repository,
+        BroadcastCopier(broadcast_repository, media_config, uow, event_publisher),
+    )
 
 
 def _write(path: Path, data: bytes) -> None:

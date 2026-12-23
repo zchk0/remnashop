@@ -3216,6 +3216,17 @@
             "title": "Available Tasks",
             "type": "boolean"
           },
+          "exclude_broadcast_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Broadcast Id"
+          },
           "expired_within_days": {
             "anyOf": [
               {
@@ -3373,6 +3384,17 @@
             "title": "Available Tasks",
             "type": "boolean"
           },
+          "exclude_broadcast_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Broadcast Id"
+          },
           "expired_within_days": {
             "anyOf": [
               {
@@ -3523,7 +3545,8 @@
           "not_connected_within_days",
           "has_telegram",
           "has_email",
-          "app_audience"
+          "app_audience",
+          "exclude_broadcast_id"
         ],
         "title": "BroadcastAudienceDto",
         "type": "object"
@@ -8039,6 +8062,7 @@
           "BROADCAST_INVALID_STATUS",
           "BROADCAST_IMPORTED_REVIEW",
           "BROADCAST_IMPORTED_MEDIA",
+          "BROADCAST_RECIPIENTS_PRUNED",
           "BROADCAST_HTML_INVALID",
           "BROADCAST_TEXT_TOO_LONG",
           "BROADCAST_VARIABLE_UNKNOWN",
@@ -13354,6 +13378,7 @@
           "BROADCASTS_DETAIL_VIEW",
           "BROADCASTS_CREATE",
           "BROADCASTS_DUPLICATE",
+          "BROADCASTS_REPEAT",
           "BROADCASTS_UPDATE",
           "BROADCASTS_DELETE",
           "BROADCASTS_SEND",

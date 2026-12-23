@@ -1,12 +1,13 @@
 from datetime import datetime, timedelta, tzinfo
 from typing import Final, Optional
 
-from sqlalchemy import ColumnElement, and_, column, exists, false, or_, select, table
+from sqlalchemy import ColumnElement, Select, and_, column, exists, false, or_, select, table
 from sqlalchemy.orm import aliased
 
 from app.core.constants import TIMEZONE
 from app.core.db.filters import expired_subscription, in_ids
 from app.core.db.models.ad_link_attribution import AdLinkAttribution
+from app.core.db.models.broadcast import Broadcast, BroadcastRecipient
 from app.core.db.models.referral import Referral
 from app.core.db.models.subscription import Subscription
 from app.core.db.models.transaction import Transaction
@@ -228,6 +229,28 @@ def audience_predicate(
     conditions += _subscription_conditions(audience, now)
     conditions += _profile_conditions(audience, zone)
     return and_(*conditions)
+
+
+def campaign_broadcasts(campaign_id: int) -> ColumnElement[bool]:
+    return or_(
+        Broadcast.id == campaign_id,
+        Broadcast.audience["exclude_broadcast_id"].as_integer() == campaign_id,
+    )
+
+
+def received_campaign(campaign_id: int, *, besides: Optional[int] = None) -> Select[tuple[int]]:
+    # a recalled message was read as well: sending it anew is a new broadcast
+    received = (
+        select(BroadcastRecipient.user_id)
+        .join(Broadcast, Broadcast.id == BroadcastRecipient.broadcast_id)
+        .where(
+            campaign_broadcasts(campaign_id),
+            BroadcastRecipient.status.in_(
+                (BroadcastRecipientStatus.SENT, BroadcastRecipientStatus.RECALLED)
+            ),
+        )
+    )
+    return received if besides is None else received.where(Broadcast.id != besides)
 
 
 _Drop = tuple[BroadcastRecipientStatus, ColumnElement[bool], BroadcastRecipientError]

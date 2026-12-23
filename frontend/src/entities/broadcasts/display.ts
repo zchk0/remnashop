@@ -127,6 +127,9 @@ export function audienceParts(
   if (a.referred !== null) {
     parts.push(t(a.referred ? "broadcasts.audience.referred" : "broadcasts.audience.notReferred"));
   }
+  if (a.exclude_broadcast_id !== null) {
+    parts.push(t("broadcasts.audience.notReceived", { id: a.exclude_broadcast_id }));
+  }
   return parts;
 }
 

@@ -29,6 +29,7 @@ from app.modules.broadcasts.usecases.prune_broadcast_recipients import (
 )
 from app.modules.broadcasts.usecases.recall_broadcast import RecallBroadcastUseCase
 from app.modules.broadcasts.usecases.recall_broadcast_batch import RecallBroadcastBatchUseCase
+from app.modules.broadcasts.usecases.repeat_broadcast import RepeatBroadcastUseCase
 from app.modules.broadcasts.usecases.retry_broadcast import RetryBroadcastUseCase
 from app.modules.broadcasts.usecases.send_broadcast import SendBroadcastUseCase
 from app.modules.broadcasts.usecases.send_test_broadcast import SendTestBroadcastUseCase
@@ -60,6 +61,7 @@ __all__ = [
     "PruneBroadcastRecipientsUseCase",
     "RecallBroadcastBatchUseCase",
     "RecallBroadcastUseCase",
+    "RepeatBroadcastUseCase",
     "RetryBroadcastUseCase",
     "SendBroadcastUseCase",
     "SendTestBroadcastEmailUseCase",

@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronLeft, Image, Languages, Megaphone, RotateCcw, Tag, Ticket, Trash2, User, Users } from "lucide-react";
+import { CalendarClock, ChevronLeft, Image, Languages, Megaphone, RotateCcw, Tag, Ticket, Trash2, User, UserPlus, Users } from "lucide-react";
 import type { ParseKeys } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +10,7 @@ import {
   duplicateBroadcast,
   getBroadcast,
   recallBroadcast,
+  repeatBroadcast,
   retryBroadcast,
 } from "@entities/broadcasts/api";
 import type { Broadcast } from "@entities/broadcasts/api";
@@ -30,6 +31,8 @@ import { formatBytes } from "@shared/lib/format";
 import { formatDateTime } from "@shared/lib/relative-time";
 import { toast } from "@shared/lib/toast";
 import { useAsyncResource } from "@shared/lib/use-async-resource";
+import { ActionMenu } from "@shared/ui/ActionMenu";
+import type { ActionMenuItem } from "@shared/ui/ActionMenu";
 import { Badge } from "@shared/ui/Badge";
 import { Button } from "@shared/ui/Button";
 import { ConfirmDialog } from "@shared/ui/ConfirmDialog";
@@ -169,16 +172,10 @@ function BroadcastDetails({ id }: { id: number }) {
   const none = t("common.none");
 
   const canCancel = (b.status === "SCHEDULED" || b.status === "SENDING") && can("BROADCASTS_CANCEL");
-  const retryable =
-    (b.status === "COMPLETED" || b.status === "CANCELED" || b.status === "FAILED") &&
-    b.failed_count > 0 &&
-    b.recalled_count === 0 &&
-    !b.recall_requested;
+  const isOver = b.status === "COMPLETED" || b.status === "CANCELED" || b.status === "FAILED";
   // only with failed recipients to retry; a recall still shows it, greyed with the reason
-  const showRetry =
-    can("BROADCASTS_RETRY") &&
-    (b.status === "COMPLETED" || b.status === "CANCELED" || b.status === "FAILED") &&
-    b.failed_count > 0;
+  const showRetry = can("BROADCASTS_RETRY") && isOver && b.failed_count > 0;
+  const retryable = b.recalled_count === 0 && !b.recall_requested;
   // only while a recall can run: within 48h, not already running, something left in Telegram
   const showRecall = can("BROADCASTS_RECALL") && canRecall(b, now);
   const canEdit = isEditable(b) && can("BROADCASTS_UPDATE");
@@ -186,11 +183,11 @@ function BroadcastDetails({ id }: { id: number }) {
 
   const canDuplicate = can("BROADCASTS_DUPLICATE");
 
-  const duplicate = async () => {
+  const openDraft = async (action: "duplicate" | "repeat") => {
     setIsBusy(true);
     try {
-      const copy = await duplicateBroadcast(b.id);
-      toast.success(t("broadcasts.details.actions.duplicate.done"));
+      const copy = await (action === "repeat" ? repeatBroadcast : duplicateBroadcast)(b.id);
+      toast.success(t(`broadcasts.details.actions.${action}.done`));
       // without the update permission the editor would be read-only
       navigate(can("BROADCASTS_UPDATE") ? `${LIST_PATH}/${copy.id}/edit` : `${LIST_PATH}/${copy.id}`);
     } catch (err) {
@@ -198,6 +195,30 @@ function BroadcastDetails({ id }: { id: number }) {
       setIsBusy(false);
     }
   };
+
+  const repeatItems: ActionMenuItem[] = [
+    ...(showRetry
+      ? [
+          {
+            label: t("broadcasts.details.actions.retry.button"),
+            icon: RotateCcw,
+            onClick: () => setPending("retry"),
+            disabled: !retryable,
+            hint: retryable ? undefined : t("broadcasts.details.actions.retry.unavailable"),
+          },
+        ]
+      : []),
+    // installations are counted, not listed: nobody to leave out
+    ...(can("BROADCASTS_REPEAT") && isOver && b.audience.app_audience === "CUSTOMERS"
+      ? [
+          {
+            label: t("broadcasts.details.actions.repeat.button"),
+            icon: UserPlus,
+            onClick: () => void openDraft("repeat"),
+          },
+        ]
+      : []),
+  ];
 
   const run = async (action: Action) => {
     setPending(null);
@@ -243,7 +264,7 @@ function BroadcastDetails({ id }: { id: number }) {
             </Button>
           )}
           {canDuplicate && (
-            <Button variant="glass" disabled={isBusy} onClick={() => void duplicate()}>
+            <Button variant="glass" disabled={isBusy} onClick={() => void openDraft("duplicate")}>
               {t("broadcasts.details.actions.duplicate.button")}
             </Button>
           )}
@@ -252,14 +273,10 @@ function BroadcastDetails({ id }: { id: number }) {
               {t("broadcasts.details.actions.cancel.button")}
             </Button>
           )}
-          {showRetry && (
-            <span className="group relative">
-              <Button variant="glass" disabled={isBusy || !retryable} onClick={() => setPending("retry")}>
-                {t("broadcasts.details.actions.retry.button")}
-              </Button>
-              {!retryable && <Tooltip side="bottom" text={t("broadcasts.details.actions.retry.unavailable")} />}
-            </span>
-          )}
+          <ActionMenu
+            items={repeatItems}
+            trigger={{ label: t("broadcasts.details.actions.repeat.menu"), icon: RotateCcw, disabled: isBusy }}
+          />
           {canDelete && (
             <IconButton size="9" tone="glass" disabled={isBusy} onClick={() => setPending("delete")}>
               {/* a glassDanger button's look, square: the bin in the error tone */}

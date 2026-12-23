@@ -27,7 +27,7 @@ export interface ActionMenuItem {
 interface ActionMenuProps {
   items: ActionMenuItem[];
   /** a labelled button instead of the ⋮ icon, e.g. in a dialog footer */
-  trigger?: { label: string; icon: ComponentType<{ className?: string }> };
+  trigger?: { label: string; icon: ComponentType<{ className?: string }>; disabled?: boolean };
   /** the ⋮ in a Section's header, among its 36px glass buttons */
   header?: boolean;
 }
@@ -45,7 +45,7 @@ export function ActionMenu({ items, trigger, header = false }: ActionMenuProps) 
   return (
     <div ref={ref} className="relative">
       {trigger ? (
-        <Button variant="glass" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen}>
+        <Button variant="glass" disabled={trigger.disabled} onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen}>
           <trigger.icon className="size-4" />
           {trigger.label}
           <ChevronDown className={`size-4 transition-transform ${isOpen ? "rotate-180" : ""}`} />

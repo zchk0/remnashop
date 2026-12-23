@@ -209,13 +209,16 @@ async def load_unsubscribe_labels(
 
 
 def outgoing_media(media_dir: Path, broadcast: BroadcastDto) -> Optional[OutgoingMedia]:
-    if broadcast.media_type is None or broadcast.media_extension is None:
+    if broadcast.media_type is None:
         return None
     return OutgoingMedia(
         media_type=broadcast.media_type,
         file_id=broadcast.media_file_id,
-        path=media_path(
-            media_dir, broadcast.id, broadcast.media_version, broadcast.media_extension
+        # no file of its own: an attachment of the old bot, sent by its Telegram id
+        path=(
+            media_path(media_dir, broadcast.id, broadcast.media_version, broadcast.media_extension)
+            if broadcast.media_extension is not None
+            else None
         ),
         content_type=broadcast.media_content_type,
     )

@@ -9,6 +9,7 @@ import {
   Send,
   UserCheck,
   UserPlus,
+  UserX,
   Wallet,
   WifiOff,
 } from "lucide-react";
@@ -35,6 +36,7 @@ import { Field } from "@shared/ui/glass/Field";
 import { Input } from "@shared/ui/glass/Input";
 import { Row } from "@shared/ui/glass/Row";
 import { Section, SectionRows } from "@shared/ui/glass/Section";
+import { Switch } from "@shared/ui/glass/Switch";
 import { PillTabs } from "@shared/ui/PillTabs";
 import { UserRow } from "@shared/ui/UserRow";
 import { allValues } from "@shared/lib/all-values";
@@ -137,6 +139,8 @@ interface AudienceEditorProps {
   plans: Plan[];
   adLinks: AdLink[];
   botLocales: string[];
+  /** set on a repeat: the broadcast whose recipients can be left out */
+  repeatOf: number | null;
   disabled: boolean;
 }
 
@@ -148,6 +152,7 @@ export function AudienceEditor({
   plans,
   adLinks,
   botLocales,
+  repeatOf,
   disabled,
 }: AudienceEditorProps) {
   const { t, i18n } = useTranslation();
@@ -360,6 +365,20 @@ export function AudienceEditor({
     },
   ];
 
+  const exclusion = repeatOf !== null && (
+    <Row
+      icon={UserX}
+      label={t("broadcasts.editor.audience.skipReceived")}
+      description={t("broadcasts.editor.audience.skipReceivedHint", { id: repeatOf })}
+    >
+      <Switch
+        checked={audience.exclude_broadcast_id !== null}
+        disabled={disabled}
+        onChange={(on) => set({ exclude_broadcast_id: on ? repeatOf : null })}
+      />
+    </Row>
+  );
+
   return (
     <Section
       icon={UserCheck}
@@ -375,17 +394,25 @@ export function AudienceEditor({
           disabled={disabled}
           onSelect={(next) => {
             onModeChange(next);
-            onChange(next === "users" ? { ...EMPTY_AUDIENCE, user_ids: audience.user_ids } : EMPTY_AUDIENCE);
+            onChange({
+              ...EMPTY_AUDIENCE,
+              user_ids: next === "users" ? audience.user_ids : [],
+              exclude_broadcast_id: audience.exclude_broadcast_id,
+            });
           }}
         />
       }
     >
       {mode === "users" ? (
-        <div className="mt-5 flex flex-col gap-3 px-3.5 pb-2">
-          <UserPicker userIds={audience.user_ids} onChange={(user_ids) => set({ user_ids })} disabled={disabled} />
-        </div>
+        <>
+          {exclusion && <SectionRows>{exclusion}</SectionRows>}
+          <div className="mt-5 flex flex-col gap-3 px-3.5 pb-2">
+            <UserPicker userIds={audience.user_ids} onChange={(user_ids) => set({ user_ids })} disabled={disabled} />
+          </div>
+        </>
       ) : (
         <SectionRows>
+          {exclusion}
           {filters.map((filter) => (
             <Row
               key={filter.key}

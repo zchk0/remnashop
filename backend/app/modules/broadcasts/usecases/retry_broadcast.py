@@ -51,7 +51,7 @@ class RetryBroadcastUseCase(UseCase[int, BroadcastDto]):
                 broadcast.status not in _RETRYABLE
                 or broadcast.recall_requested_at is not None
                 or (await self._broadcast_repository.refresh_counts(data)).recalled_count > 0
-                or await self._recipient_repository.reset_failed(data) == 0
+                or await self._recipient_repository.reset_failed(data, broadcast.campaign_id) == 0
             ):
                 raise ConflictError(
                     f"Broadcast '{data}' has nothing to retry",

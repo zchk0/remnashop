@@ -11,6 +11,7 @@ _ALL = {
     Permission.BROADCASTS_DETAIL_VIEW,
     Permission.BROADCASTS_CREATE,
     Permission.BROADCASTS_DUPLICATE,
+    Permission.BROADCASTS_REPEAT,
     Permission.BROADCASTS_UPDATE,
     Permission.BROADCASTS_DELETE,
     Permission.BROADCASTS_SEND,

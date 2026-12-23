@@ -93,6 +93,8 @@ class BroadcastAudienceDto(BaseModel):
     has_telegram: Optional[bool] = None
     has_email: Optional[bool] = None
     app_audience: BroadcastAppAudience = BroadcastAppAudience.CUSTOMERS
+    # whoever got this broadcast or a repeat of it
+    exclude_broadcast_id: Optional[int] = None
 
 
 class BroadcastButtonDto(BaseModel):
@@ -159,6 +161,11 @@ class BroadcastDto(BaseDto, TimestampMixin):
     recallable_count: Optional[int] = None
     # app broadcasts only, while the announcement is in the feed
     app_read_count: Optional[int] = None
+
+    @property
+    def campaign_id(self) -> int:
+        # repeats name the first broadcast, not each other
+        return self.audience.exclude_broadcast_id or self.id
 
     @property
     def sends_telegram(self) -> bool:
@@ -265,6 +272,24 @@ class SaveBroadcastDto:
     delivery: BroadcastDelivery = BroadcastDelivery.TELEGRAM
     email_fallback: bool = False
     email_contents: dict[Locale, BroadcastEmailContentDto] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, kw_only=True)
+class RepeatDraftDto:
+    """What a repeat's draft doesn't take over from its source as it is."""
+
+    audience: BroadcastAudienceDto
+    # an attachment known only by its Telegram id
+    media_type: Optional[BroadcastMediaType] = None
+    media_file_id: Optional[str] = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ImportedCampaignDto:
+    first_broadcast_id: int
+    audience: BroadcastAudienceDto
+    media_type: Optional[BroadcastMediaType]
+    media_file_id: Optional[str]
 
 
 @dataclass(frozen=True, kw_only=True)

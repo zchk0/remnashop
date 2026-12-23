@@ -40,6 +40,7 @@ from app.core.utils.time import datetime_now
 from app.modules.broadcasts.audience import (
     audience_predicate,
     channel_condition,
+    received_campaign,
     send_time_drops,
 )
 from app.modules.broadcasts.dto import (
@@ -53,6 +54,7 @@ from app.modules.broadcasts.dto import (
     RecipientContextDto,
     SentRecipientDto,
 )
+from app.modules.broadcasts.imported_receipts import imported_receipts
 
 
 def _channel_conditions(
@@ -69,6 +71,22 @@ class BroadcastRecipientRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def _predicate(
+        self,
+        audience: BroadcastAudienceDto,
+        category: BroadcastCategory,
+        now: datetime,
+        zone: tzinfo,
+    ) -> ColumnElement[bool]:
+        predicate = audience_predicate(audience, category, now, zone)
+        campaign_id = audience.exclude_broadcast_id
+        if campaign_id is None:
+            return predicate
+        predicate = and_(predicate, User.id.not_in(received_campaign(campaign_id)))
+        receipts = await imported_receipts(self.session, campaign_id)
+        # a customer without Telegram makes the test NULL, not false
+        return predicate if receipts is None else and_(predicate, receipts.is_not(True))
+
     async def count_audience(
         self,
         audience: BroadcastAudienceDto,
@@ -78,7 +96,7 @@ class BroadcastRecipientRepository:
         now: datetime,
         zone: tzinfo = TIMEZONE,
     ) -> AudiencePreviewDto:
-        predicate = audience_predicate(audience, category, now, zone)
+        predicate = await self._predicate(audience, category, now, zone)
         channels = _channel_conditions(delivery, email_fallback)
         by_channel: dict[BroadcastChannel, int] = {}
         for channel, condition in channels.items():
@@ -104,7 +122,7 @@ class BroadcastRecipientRepository:
         now: datetime,
         zone: tzinfo = TIMEZONE,
     ) -> int:
-        predicate = audience_predicate(audience, category, now, zone)
+        predicate = await self._predicate(audience, category, now, zone)
         for channel, condition in _channel_conditions(delivery, email_fallback).items():
             source = (
                 select(
@@ -361,16 +379,21 @@ class BroadcastRecipientRepository:
             .values(status=BroadcastRecipientStatus.FAILED, error=error, claimed_until=None)
         )
 
-    async def reset_failed(self, broadcast_id: int) -> int:
+    async def reset_failed(self, broadcast_id: int, campaign_id: int) -> int:
+        # whoever a repeat has reached since then keeps the failure
         result = await self.session.execute(
             update(BroadcastRecipient)
             .where(
                 BroadcastRecipient.broadcast_id == broadcast_id,
                 BroadcastRecipient.status == BroadcastRecipientStatus.FAILED,
+                BroadcastRecipient.user_id.not_in(
+                    received_campaign(campaign_id, besides=broadcast_id).correlate(None)
+                ),
             )
             .values(
                 status=BroadcastRecipientStatus.PENDING, attempts=0, error=None, claimed_until=None
             )
+            .execution_options(synchronize_session=False)
         )
         return typing_cast(CursorResult[Any], result).rowcount
 

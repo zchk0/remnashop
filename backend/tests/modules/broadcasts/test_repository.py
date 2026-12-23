@@ -267,7 +267,7 @@ async def test_counts_and_attempts(
     assert not await broadcast_recipient_repository.has_pending(created.id)
     recallable = await broadcast_recipient_repository.list_recallable(created.id, 10)
     assert [(r.telegram_id, r.telegram_message_id) for r in recallable] == [(8200, 11)]
-    assert await broadcast_recipient_repository.reset_failed(created.id) == 1
+    assert await broadcast_recipient_repository.reset_failed(created.id, created.id) == 1
     assert await broadcast_recipient_repository.has_pending(created.id)
 
 

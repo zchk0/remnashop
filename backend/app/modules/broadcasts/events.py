@@ -15,13 +15,14 @@ class BroadcastChangedEvent(ActorEvent):
         "delete_media",
         "duplicate",
         "recall",
+        "repeat",
         "retry",
         "schedule",
         "set_media",
         "update",
     ]
     broadcast_id: int
-    # set on a duplicate: the broadcast it was copied from
+    # set on a duplicate and a repeat: the broadcast it was copied from
     source_broadcast_id: Optional[int] = None
     # set on a schedule, ISO 8601
     scheduled_at: Optional[str] = None

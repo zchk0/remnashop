@@ -1019,6 +1019,7 @@
         "delete_media": "Broadcast media removed",
         "add_email_image": "Email image added",
         "duplicate": "Broadcast copied",
+        "repeat": "Repeat created for those who haven’t received the broadcast",
         "schedule": "Broadcast scheduled",
         "cancel": "Broadcast canceled",
         "recall": "Broadcast recalled"
@@ -2665,6 +2666,7 @@
     "BROADCASTS_DETAIL_VIEW": "View broadcast details",
     "BROADCASTS_CREATE": "Create broadcasts",
     "BROADCASTS_DUPLICATE": "Copy broadcasts",
+    "BROADCASTS_REPEAT": "Repeat broadcasts for those who missed them",
     "BROADCASTS_UPDATE": "Edit broadcasts",
     "BROADCASTS_DELETE": "Delete broadcasts",
     "BROADCASTS_SEND": "Send broadcasts",
@@ -5333,7 +5335,8 @@
     "TRANSLATION_TOO_LONG": "The text is too long: the bot can’t show it in one message.",
     "MERGE_FORK_DATA": "These accounts have ToBeVPN data or Platega automatic renewal. That data needs a separate transfer before the accounts can be merged.",
     "PANEL_USER_DEVICE_TRIAL": "This profile belongs to an anonymous ToBeVPN device. Select the customer's regular subscription.",
-    "BROADCAST_IMPORTED_REVIEW": "Create a new broadcast and review its audience before sending. An imported device-task draft can be sent with its original filter.",
+    "BROADCAST_IMPORTED_REVIEW": "This broadcast came from the old bot. To send it again, open “Repeat” → “Send to those who missed it”. An imported draft can only be sent with its original task filter; for another audience, create a new broadcast.",
+    "BROADCAST_RECIPIENTS_PRUNED": "The list of who received it is kept for 90 days and is already deleted, so they can’t be skipped. To send it to everyone, make a copy.",
     "BROADCAST_IMPORTED_MEDIA": "Upload the attachment again before sending this imported draft.",
     "BROADCAST_APP_TITLE_INVALID": "Enter an announcement title, up to 100 characters.",
     "BROADCAST_APP_TEXT_INVALID": "Enter an announcement text, up to 3000 characters."
@@ -5429,6 +5432,7 @@
       "registered": "Registered {{from}} – {{to}}",
       "referred": "Invited",
       "notReferred": "Not invited",
+      "notReceived": "Haven’t received #{{id}}",
       "users_one": "{{count}} customer",
       "users_other": "{{count}} customers",
       "adLinks_one": "{{count}} ad link",
@@ -5545,6 +5549,8 @@
         "description": "Who the broadcast goes to",
         "byFilters": "By filters",
         "byUsers": "Selected customers",
+        "skipReceived": "Skip those who got it",
+        "skipReceivedHint": "Without anyone who received broadcast #{{id}} or a repeat of it",
         "search": "Find a customer",
         "searchPlaceholder": "Name, @username or Telegram ID",
         "userIds": "Customers",
@@ -5773,6 +5779,11 @@
         "duplicate": {
           "button": "Make a copy",
           "done": "Copy saved as a draft."
+        },
+        "repeat": {
+          "menu": "Repeat",
+          "button": "Send to those who missed it",
+          "done": "Repeat saved as a draft. Check the recipients and send it."
         },
         "retry": {
           "button": "Retry failed",

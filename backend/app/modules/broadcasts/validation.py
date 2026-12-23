@@ -2,7 +2,7 @@ from typing import Final, Optional, Union
 
 from app.core.enums import BroadcastDelivery, Locale
 from app.core.error_codes import ErrorCode
-from app.core.exceptions import ValidationError
+from app.core.exceptions import ConflictError, ValidationError
 from app.core.utils.telegram_text import (
     TELEGRAM_CAPTION_LIMIT,
     TELEGRAM_TEXT_LIMIT,
@@ -265,6 +265,8 @@ def validate_audience(audience: BroadcastAudienceDto) -> None:
     for ids in (audience.user_ids, audience.plan_ids, audience.ad_link_ids):
         if any(value <= 0 for value in ids):
             raise _audience_invalid("Ids must be positive")
+    if audience.exclude_broadcast_id is not None and audience.exclude_broadcast_id <= 0:
+        raise _audience_invalid("Ids must be positive")
     for days in (audience.expires_within_days, audience.expired_within_days):
         if days is not None and not 0 < days <= MAX_FILTER_DAYS:
             raise _audience_invalid(f"Days must be between 1 and {MAX_FILTER_DAYS}")
@@ -293,6 +295,16 @@ async def promocode_is_usable(
     return promo.code
 
 
+async def assert_recipients_known(
+    broadcast_repository: BroadcastRepository, campaign_id: int
+) -> None:
+    if await broadcast_repository.has_pruned_recipients(campaign_id):
+        raise ConflictError(
+            f"Who got broadcast '{campaign_id}' is no longer known",
+            code=ErrorCode.BROADCAST_RECIPIENTS_PRUNED,
+        )
+
+
 async def assert_references(
     data: Union[SaveBroadcastDto, BroadcastDto],
     broadcast_repository: BroadcastRepository,
@@ -300,9 +312,12 @@ async def assert_references(
 ) -> None:
     if await broadcast_repository.has_missing_references(data.audience):
         raise ValidationError(
-            "Audience references a missing plan, ad link or user",
+            "Audience references a missing plan, ad link, user or broadcast",
             code=ErrorCode.BROADCAST_AUDIENCE_INVALID,
         )
+    excluded = data.audience.exclude_broadcast_id
+    if excluded is not None:
+        await assert_recipients_known(broadcast_repository, excluded)
     if data.promocode_id is not None and not await promocode_is_usable(
         promocode_repository, data.promocode_id
     ):

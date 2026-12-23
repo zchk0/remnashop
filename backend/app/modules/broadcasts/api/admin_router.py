@@ -69,6 +69,7 @@ from app.modules.broadcasts.usecases import (
     PreviewBroadcastAudienceUseCase,
     PreviewBroadcastEmailUseCase,
     RecallBroadcastUseCase,
+    RepeatBroadcastUseCase,
     RetryBroadcastUseCase,
     SendBroadcastUseCase,
     SendTestBroadcastEmailUseCase,
@@ -156,7 +157,7 @@ async def list_broadcasts(
     "",
     response_model=BroadcastResponse,
     status_code=status.HTTP_201_CREATED,
-    responses=error_responses(400, 404),
+    responses=error_responses(400, 404, 409),
 )
 @inject
 async def create_broadcast(
@@ -498,6 +499,23 @@ async def retry_broadcast(
 async def duplicate_broadcast(
     broadcast_id: int,
     use_case: FromDishka[DuplicateBroadcastUseCase],
+    actor: Actor = Depends(require_admin),
+) -> BroadcastResponse:
+    return BroadcastResponse.model_validate(
+        await use_case(actor, broadcast_id), from_attributes=True
+    )
+
+
+@router.post(
+    "/{broadcast_id:int}/actions/repeat",
+    response_model=BroadcastResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(404, 409),
+)
+@inject
+async def repeat_broadcast(
+    broadcast_id: int,
+    use_case: FromDishka[RepeatBroadcastUseCase],
     actor: Actor = Depends(require_admin),
 ) -> BroadcastResponse:
     return BroadcastResponse.model_validate(

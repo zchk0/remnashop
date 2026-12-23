@@ -120,6 +120,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
   const [baseline, setBaseline] = useState(form);
   const [activeLocale, setActiveLocale] = useState(form.default_locale);
   const [mode, setMode] = useState<AudienceMode>(form.audience.user_ids.length > 0 ? "users" : "filters");
+  const repeatOf = initial?.audience.exclude_broadcast_id ?? null;
   const [mediaName, setMediaName] = useState<string | null>(null);
   const [scheduleAt, setScheduleAt] = useState(initial?.scheduled_at ? toLocalInput(initial.scheduled_at) : "");
   const [isBusy, setIsBusy] = useState(false);
@@ -336,7 +337,11 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
           />
           <DeliveryPicker
             form={form}
-            onChange={setForm}
+            onChange={(next) => {
+              // installations can't leave anyone out; back on customers, a repeat skips its recipients again
+              const isBack = form.audience.app_audience !== "CUSTOMERS" && next.audience.app_audience === "CUSTOMERS";
+              setForm(isBack ? { ...next, audience: { ...next.audience, exclude_broadcast_id: repeatOf } } : next);
+            }}
             channelName={channelName}
             channelMissing={channelMissing}
             disabled={!canEdit}
@@ -461,6 +466,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
                 plans={plans}
                 adLinks={adLinks}
                 botLocales={botLocales}
+                repeatOf={repeatOf}
                 disabled={!canEdit}
               />
           </Collapse>

@@ -2,6 +2,7 @@ from typing import cast
 
 from dishka import Provider, Scope, provide, provide_all
 
+from app.modules.broadcasts.copying import BroadcastCopier
 from app.modules.broadcasts.dispatch import (
     DeliverBroadcastDispatch,
     DeliverBroadcastEmailDispatch,
@@ -37,6 +38,7 @@ from app.modules.broadcasts.usecases import (
     PruneBroadcastRecipientsUseCase,
     RecallBroadcastBatchUseCase,
     RecallBroadcastUseCase,
+    RepeatBroadcastUseCase,
     RetryBroadcastUseCase,
     SendBroadcastUseCase,
     SendTestBroadcastEmailUseCase,
@@ -53,10 +55,12 @@ class BroadcastsProvider(Provider):
 
     broadcast_repository = provide(BroadcastRepository)
     broadcast_recipient_repository = provide(BroadcastRecipientRepository)
+    broadcast_copier = provide(BroadcastCopier)
     telegram_client_factory = provide(TelegramClientFactory, scope=Scope.APP)
     use_cases = provide_all(
         CreateBroadcastUseCase,
         DuplicateBroadcastUseCase,
+        RepeatBroadcastUseCase,
         UpdateBroadcastUseCase,
         DeleteBroadcastUseCase,
         GetBroadcastUseCase,

@@ -7,6 +7,7 @@ from sqlalchemy import (
     Text,
     cast,
     delete,
+    exists,
     func,
     or_,
     select,
@@ -30,6 +31,7 @@ from app.core.error_codes import ErrorCode
 from app.core.exceptions import NotFoundError
 from app.core.utils.time import datetime_now, range_end_utc, range_start_utc
 from app.modules.broadcasts.audience import (
+    campaign_broadcasts,
     deliverable_email,
 )
 from app.modules.broadcasts.dto import (
@@ -40,8 +42,10 @@ from app.modules.broadcasts.dto import (
     BroadcastSummaryDto,
     EmailImageDto,
     ListBroadcastsDto,
+    RepeatDraftDto,
     SaveBroadcastDto,
 )
+from app.modules.broadcasts.imported_receipts import imported_receipts
 
 SUMMARY_WINDOW: Final[timedelta] = timedelta(days=30)
 # only the message texts, so a search for "text" or "_" doesn't hit the JSON keys
@@ -135,13 +139,25 @@ class BroadcastRepository:
         await self.session.refresh(row)
         return await self._with_creator(row)
 
-    async def duplicate(self, source_id: int, created_by: Optional[int]) -> BroadcastDto:
+    async def duplicate(
+        self, source_id: int, created_by: Optional[int], repeat: Optional[RepeatDraftDto] = None
+    ) -> BroadcastDto:
         source = await self._get_row(source_id)
         row = Broadcast(
             status=BroadcastStatus.DRAFT,
             created_by=created_by,
             **{column: getattr(source, column) for column in _DUPLICATED_COLUMNS},
         )
+        if source.media_type is not None and source.media_extension is None:
+            # no file to upload anew: the Telegram id is all there is
+            row.media_file_id = source.media_file_id
+        if repeat is not None:
+            row.audience = repeat.audience.model_dump(mode="json")
+            # the channel has its post already
+            row.post_to_channel = False
+            if repeat.media_type is not None:
+                row.media_type = repeat.media_type
+                row.media_file_id = repeat.media_file_id
         self.session.add(row)
         await self.session.flush()
         await self.session.refresh(row)
@@ -173,6 +189,7 @@ class BroadcastRepository:
             (Plan, audience.plan_ids),
             (AdLink, audience.ad_link_ids),
             (User, audience.user_ids),
+            (Broadcast, [audience.exclude_broadcast_id] if audience.exclude_broadcast_id else []),
         ):
             unique = set(ids)
             if not unique:
@@ -183,6 +200,28 @@ class BroadcastRepository:
             if (found or 0) != len(unique):
                 return True
         return False
+
+    async def has_pruned_recipients(self, campaign_id: int) -> bool:
+        receipts = await imported_receipts(self.session, campaign_id)
+        return bool(
+            await self.session.scalar(
+                select(
+                    select(Broadcast.id)
+                    .where(
+                        campaign_broadcasts(campaign_id),
+                        # the old bot's receipts stay
+                        *([Broadcast.id != campaign_id] if receipts is not None else []),
+                        Broadcast.sent_count + Broadcast.recalled_count > 0,
+                        ~exists(
+                            select(BroadcastRecipient.id).where(
+                                BroadcastRecipient.broadcast_id == Broadcast.id
+                            )
+                        ),
+                    )
+                    .exists()
+                )
+            )
+        )
 
     async def get_by_id_for_update(self, broadcast_id: int) -> BroadcastDto:
         row = await self.session.scalar(

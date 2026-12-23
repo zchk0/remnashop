@@ -32,6 +32,8 @@ export interface BroadcastAudience {
   has_telegram: boolean | null;
   has_email: boolean | null;
   app_audience: AppAudience;
+  /** leaves out whoever already got this broadcast or a repeat of it */
+  exclude_broadcast_id: number | null;
 }
 
 export interface BroadcastContent {
@@ -90,6 +92,7 @@ export const EMPTY_AUDIENCE: BroadcastAudience = {
   has_telegram: null,
   has_email: null,
   app_audience: "CUSTOMERS",
+  exclude_broadcast_id: null,
 };
 
 export const DEFAULT_PAGE_SIZE = 50;
@@ -203,6 +206,11 @@ export function retryBroadcast(id: number): Promise<Broadcast> {
 
 export function duplicateBroadcast(id: number): Promise<Broadcast> {
   return apiPost<Broadcast, Record<string, never>>(`/broadcasts/${id}/actions/duplicate`, {});
+}
+
+/** A draft of the same message for whoever hasn't got it yet. */
+export function repeatBroadcast(id: number): Promise<Broadcast> {
+  return apiPost<Broadcast, Record<string, never>>(`/broadcasts/${id}/actions/repeat`, {});
 }
 
 export function recallBroadcast(id: number): Promise<Broadcast> {
