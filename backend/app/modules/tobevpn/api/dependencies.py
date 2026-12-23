@@ -26,6 +26,7 @@ _ACTIVATION_RATE_BUCKET: Final[str] = "device-promocode"
 _ACTIVATION_RATE_LIMIT: Final[int] = 10
 _TRIAL_RATE_BUCKET: Final[str] = "device-trial"
 _TRIAL_RATE_LIMIT: Final[int] = 30
+_SIGN_IN_RATE_LIMIT: Final[int] = 20
 _REFERRER_RATE_BUCKET: Final[str] = "device-referrer"
 _REFERRER_ERROR_LIMIT: Final[int] = 20
 
@@ -58,6 +59,13 @@ async def limit_activation(session: DeviceSessionDto, redis: Redis) -> None:
     """On top of the device's own quota: keeps codes from being guessed."""
     await enforce_rate_budget(
         redis, _ACTIVATION_RATE_BUCKET, _device_identity(session.device_id), _ACTIVATION_RATE_LIMIT
+    )
+
+
+async def limit_sign_in(session: DeviceSessionDto, redis: Redis, step: str) -> None:
+    """On top of the device's own quota: every call leaves a row or tries a code."""
+    await enforce_rate_budget(
+        redis, f"device-{step}", _device_identity(session.device_id), _SIGN_IN_RATE_LIMIT
     )
 
 

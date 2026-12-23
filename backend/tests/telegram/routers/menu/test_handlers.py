@@ -168,7 +168,12 @@ async def test_start_takes_away_an_old_bot_s_keyboard_only_when_enabled(
     manager = _manager()
 
     await on_start_command(
-        message, MagicMock(), manager, remove_reply_keyboard=enabled, i18n=MagicMock()
+        message,
+        MagicMock(),
+        manager,
+        remove_reply_keyboard=enabled,
+        i18n=MagicMock(),
+        confirm_device_sign_in=MagicMock(),
     )
 
     if enabled:

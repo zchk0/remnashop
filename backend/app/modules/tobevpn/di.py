@@ -10,8 +10,10 @@ from app.modules.tobevpn.activation_repository import PromocodeActivationReposit
 from app.modules.tobevpn.app_announcements import DeviceAnnouncements
 from app.modules.tobevpn.avatar_cache import DeviceAvatarCache
 from app.modules.tobevpn.catalogue import DeviceCatalogue
+from app.modules.tobevpn.device_binder import DeviceBinder
 from app.modules.tobevpn.device_subscriptions import DeviceSubscriptions
 from app.modules.tobevpn.fcm import FCM_TIMEOUT_S, FcmClient
+from app.modules.tobevpn.guest_transfer import GuestTransfer
 from app.modules.tobevpn.linked_device_repository import LinkedDeviceRepository
 from app.modules.tobevpn.notification_reader import NotificationReaders
 from app.modules.tobevpn.notification_repository import DeviceNotificationRepository
@@ -24,6 +26,7 @@ from app.modules.tobevpn.repository import (
     DeviceSessionRepository,
     DeviceSubscriptionRepository,
 )
+from app.modules.tobevpn.sign_in_repository import DeviceSignInRepository, TvPairingRepository
 from app.modules.tobevpn.traffic_ranking import LifetimeTrafficRanking
 from app.modules.tobevpn.traffic_reset import DeviceTrafficReset
 from app.modules.tobevpn.usecases import (
@@ -32,15 +35,20 @@ from app.modules.tobevpn.usecases import (
     AuthenticateDeviceUseCase,
     BootstrapDeviceUseCase,
     CloseDeviceSessionUseCase,
+    ConfirmDeviceSignInUseCase,
+    ConfirmTvPairingUseCase,
+    CreateTvPairingUseCase,
     EnsureDeviceUserUseCase,
     GetCurrentSubscriptionUseCase,
     GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
     GetDeviceNotificationUseCase,
+    GetDeviceSignInUseCase,
     GetDeviceTrialConfigUseCase,
     GetDeviceYearlyStatsUseCase,
     GetPanelSubscriptionInfoUseCase,
+    GetTvPairingUseCase,
     HasDeviceReferrerUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceNotificationsUseCase,
@@ -49,11 +57,13 @@ from app.modules.tobevpn.usecases import (
     ListPanelNodesUseCase,
     ListPanelUsersUseCase,
     PruneDeviceNotificationsUseCase,
+    PruneDeviceSignInsUseCase,
     PublishDueNotificationsUseCase,
     ReadDeviceNotificationUseCase,
     RefreshDeviceSessionUseCase,
     RegisterDeviceUseCase,
     RegisterPushTokenUseCase,
+    RequestDeviceSignInUseCase,
     ResumePromocodeActivationsUseCase,
     SaveDeviceEmailUseCase,
     SendDevicePushesUseCase,
@@ -68,6 +78,8 @@ class ToBeVpnProvider(Provider):
     repositories = provide_all(
         DeviceSessionRepository,
         LinkedDeviceRepository,
+        DeviceSignInRepository,
+        TvPairingRepository,
         DevicePromocodeRepository,
         PromocodeActivationRepository,
         DeviceReferralRepository,
@@ -79,12 +91,21 @@ class ToBeVpnProvider(Provider):
     )
     app_announcements = provide(DeviceAnnouncements, provides=AppAnnouncements)
     device_avatar_cache = provide(DeviceAvatarCache)
+    device_binder = provide(DeviceBinder)
+    guest_transfer = provide(GuestTransfer)
     device_catalogue = provide(DeviceCatalogue)
     device_subscriptions = provide(DeviceSubscriptions)
     device_traffic_reset = provide(DeviceTrafficReset)
     promocode_settlement = provide(PromocodeSettlement)
     notification_readers = provide(NotificationReaders)
     usecases = provide_all(
+        ConfirmDeviceSignInUseCase,
+        ConfirmTvPairingUseCase,
+        CreateTvPairingUseCase,
+        GetDeviceSignInUseCase,
+        GetTvPairingUseCase,
+        PruneDeviceSignInsUseCase,
+        RequestDeviceSignInUseCase,
         AssignDeviceReferrerUseCase,
         BootstrapDeviceUseCase,
         CloseDeviceSessionUseCase,

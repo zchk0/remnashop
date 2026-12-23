@@ -85,6 +85,23 @@ frg-subscription-traffic-limit = { $traffic_limit } ГБ
 msg-window-gone = Этот экран больше недоступен.
 msg-start-welcome = Добро пожаловать!
 msg-paysupport = Чтобы запросить возврат средств, напишите в поддержку.
+msg-device-sign-in-done =
+    🧩 Авторизация прошла успешно!
+
+    Вернитесь в приложение ToBeVPN.
+    Самостоятельно или используя DeepLink:
+    tobevpn.meowbot.ru
+msg-device-sign-in-already-used = Вы уже авторизованы.
+msg-device-sign-in-limit =
+    Достигнут лимит устройств для вашей подписки: { $device_limit }.
+    Удалите одно из устройств или измените подписку.
+msg-device-sign-in-trial-used = Пробный период недоступен для этого Telegram-аккаунта.
+msg-device-sign-in-no-trial-plan = Пробный тариф сейчас недоступен.
+msg-device-sign-in-trial-failed = Не удалось создать пробную подписку. Попробуйте позже.
+msg-device-sign-in-captcha = Чтобы получить пробный период, пройдите проверку ниже, а затем снова откройте ссылку из приложения.
+msg-device-sign-in-failed =
+    Не удалось завершить привязку аккаунта.
+    Попробуйте ещё раз через несколько секунд.
 msg-menu-devices = Ваши устройства ({ $devices_max ->
     [0] { $devices_current }
    *[other] { $devices_current }/{ $devices_max }

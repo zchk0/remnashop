@@ -112,6 +112,28 @@ class DeviceSessionRepository:
             {"device_id": device_id, "session_id": session_id, "now": now},
         )
 
+    async def verify_telegram(self, device_id: str, session_id: UUID, telegram_id: int) -> bool:
+        """False when that very session is over."""
+        row_id = await self._session.scalar(
+            text("""
+                UPDATE tobevpn.device_sessions
+                   SET verified_telegram_id = :telegram_id, updated_at = now()
+                 WHERE device_id = :device_id AND session_id = :session_id AND revoked_at IS NULL
+                RETURNING id
+            """),
+            {"device_id": device_id, "session_id": session_id, "telegram_id": telegram_id},
+        )
+        return row_id is not None
+
+    async def delete_expired(self, now: datetime) -> int:
+        result = await self._session.execute(
+            text("""
+                DELETE FROM tobevpn.device_sessions WHERE refresh_expires_at < :now RETURNING id
+            """),
+            {"now": now},
+        )
+        return len(result.all())
+
     def _to_dto(self, row: RowMapping) -> DeviceSessionDto:
         return DeviceSessionDto.model_validate(dict(row))
 

@@ -32,11 +32,14 @@ from app.modules.tobevpn.dto import (
     DeviceNotificationDto,
     DevicePanelUserDto,
     DevicePlanDto,
+    DeviceSignInStatus,
     DeviceSubscriptionDto,
     DeviceYearlyStatsDto,
     IssuedDeviceSessionDto,
     PanelDevicesDto,
     PanelSubscriptionInfoDto,
+    TvPairingStateDto,
+    TvPairingStatus,
     UnlinkedDeviceDto,
 )
 from app.modules.transactions import DeviceMethodResponse, device_methods
@@ -669,12 +672,12 @@ class DeviceYearlyStatsResultResponse(ResponseModel):
 
 
 # Postgres refuses NUL in a text
-_NO_NUL: Final[str] = r"^[^\x00]*$"
+NO_NUL: Final[str] = r"^[^\x00]*$"
 
 
 class BootstrapDeviceRequest(BaseModel):
-    device_id: Annotated[str, StringConstraints(max_length=128, pattern=_NO_NUL)]
-    platform: Annotated[Optional[str], Field(max_length=64, pattern=_NO_NUL)] = None
+    device_id: Annotated[str, StringConstraints(max_length=128, pattern=NO_NUL)]
+    platform: Annotated[Optional[str], Field(max_length=64, pattern=NO_NUL)] = None
     integrity_token: Optional[SecretStr] = None
 
 
@@ -736,14 +739,14 @@ class DeviceRegistrationClosedResponse(DeviceRefusalResponse):
 class RegisterDeviceRequest(BaseModel):
     device_id: Optional[str] = None
     telegram_id: Optional[int] = None
-    device_name: Annotated[Optional[str], Field(max_length=256, pattern=_NO_NUL)] = None
-    device_type: Annotated[Optional[str], Field(max_length=32, pattern=_NO_NUL)] = None
-    platform: Annotated[Optional[str], Field(max_length=64, pattern=_NO_NUL)] = None
+    device_name: Annotated[Optional[str], Field(max_length=256, pattern=NO_NUL)] = None
+    device_type: Annotated[Optional[str], Field(max_length=32, pattern=NO_NUL)] = None
+    platform: Annotated[Optional[str], Field(max_length=64, pattern=NO_NUL)] = None
 
 
 class UnlinkDeviceRequest(BaseModel):
     # any client's HWID, longer than the apps' own ids at times
-    device_id: Annotated[Optional[str], Field(pattern=_NO_NUL)] = None
+    device_id: Annotated[Optional[str], Field(pattern=NO_NUL)] = None
     telegram_id: Optional[int] = None
     reset_subscription: bool = True
 
@@ -836,3 +839,80 @@ class DeviceReferrerResponse(ResponseModel):
 class DeviceReferrerResultResponse(ResponseModel):
     success: Literal[True] = True
     data: DeviceReferrerResponse
+
+
+class RequestDeviceSignInRequest(BaseModel):
+    device_id: Optional[str] = None
+    auth_token: Annotated[Optional[str], Field(max_length=256, pattern=NO_NUL)] = None
+    panel_user_uuid: Optional[str] = None
+    panel_user_id: Optional[int] = None
+
+
+class DeviceSignInTokenResponse(ResponseModel):
+    auth_token: str
+
+
+class DeviceSignInTokenResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceSignInTokenResponse
+
+
+class DeviceSignInStatusResponse(ResponseModel):
+    status: DeviceSignInStatus
+    telegram_id: Optional[int]
+    short_uuid: Optional[str]
+
+
+class DeviceSignInStatusResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceSignInStatusResponse
+
+
+class CreateTvPairingRequest(BaseModel):
+    device_id: Optional[str] = None
+
+
+class TvPairingCodeResponse(ResponseModel):
+    code: str
+    expires_in: int
+
+
+class TvPairingCodeResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: TvPairingCodeResponse
+
+
+class ConfirmTvPairingRequest(BaseModel):
+    code: Annotated[str, Field(pattern=NO_NUL)]
+    telegram_id: Optional[int] = None
+
+
+class TvPairingWaitingResponse(ResponseModel):
+    status: Literal[TvPairingStatus.PENDING, TvPairingStatus.EXPIRED]
+    telegram_id: None = None
+
+
+class TvPairingCompletedResponse(ResponseModel):
+    status: Literal[TvPairingStatus.COMPLETED] = TvPairingStatus.COMPLETED
+    telegram_id: Optional[int]
+    short_uuid: Optional[str]
+    # the panel has none any more; the apps still read the field
+    panel_user_uuid: None = None
+    panel_user_id: Optional[int]
+
+
+class TvPairingStateResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: Union[TvPairingWaitingResponse, TvPairingCompletedResponse]
+
+    @classmethod
+    def from_dto(cls, state: TvPairingStateDto) -> "TvPairingStateResultResponse":
+        if state.status is TvPairingStatus.COMPLETED:
+            return cls(
+                data=TvPairingCompletedResponse(
+                    telegram_id=state.telegram_id,
+                    short_uuid=state.short_uuid,
+                    panel_user_id=state.panel_user_id,
+                )
+            )
+        return cls(data=TvPairingWaitingResponse(status=state.status))

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from enum import auto
+from enum import StrEnum, auto
 from typing import Any, Final, Optional
 from uuid import UUID
 
@@ -384,6 +384,85 @@ class UnlinkedDeviceDto:
     link_reset: Optional[DeviceLinkResetDto]
     subscription_url: Optional[str]
     subscription: Optional[DeviceSubscriptionDto]
+
+
+class DeviceSignInStatus(StrEnum):
+    """Stored in lower case; the apps read the same words."""
+
+    PENDING = auto()
+    COMPLETED = auto()
+
+
+class TvPairingStatus(StrEnum):
+    """`expired` is only ever answered, never stored."""
+
+    PENDING = auto()
+    COMPLETED = auto()
+    EXPIRED = auto()
+
+
+class DeviceSignInOutcome(UpperStrEnum):
+    UNKNOWN_TOKEN = auto()
+    DONE = auto()
+    ALREADY_USED = auto()
+    DEVICE_LIMIT = auto()
+    TRIAL_USED = auto()
+    NO_TRIAL_PLAN = auto()
+    TRIAL_FAILED = auto()
+    CAPTCHA_REQUIRED = auto()
+    FAILED = auto()
+
+
+class DeviceSignInRequestDto(BaseDto):
+    device_id: str
+    device_session_id: Optional[UUID]
+    status: DeviceSignInStatus
+    telegram_id: Optional[int]
+    short_uuid: Optional[str]
+    created_at: datetime
+
+
+class TvPairingDto(BaseDto):
+    device_id: str
+    # codes of the first app versions have none
+    device_session_id: Optional[UUID]
+    status: TvPairingStatus
+    telegram_id: Optional[int]
+    created_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class RequestDeviceSignInDto:
+    session: DeviceSessionDto
+    token: Optional[str]
+    panel_user_uuid: Optional[str]
+    panel_user_id: Optional[int]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConfirmDeviceSignInDto:
+    token: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceSignInDto:
+    outcome: DeviceSignInOutcome
+    device_limit: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class ConfirmTvPairingDto:
+    session: DeviceSessionDto
+    telegram_id: int
+    code: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class TvPairingStateDto:
+    status: TvPairingStatus
+    telegram_id: Optional[int] = None
+    short_uuid: Optional[str] = None
+    panel_user_id: Optional[int] = None
 
 
 @dataclass(frozen=True, kw_only=True)

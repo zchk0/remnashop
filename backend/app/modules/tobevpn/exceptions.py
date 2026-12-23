@@ -1,4 +1,4 @@
-from app.modules.tobevpn.dto import DeviceTrialRefusal, ReferrerRefusal
+from app.modules.tobevpn.dto import DeviceSignInOutcome, DeviceTrialRefusal, ReferrerRefusal
 
 
 class DeviceTelegramError(Exception):
@@ -16,6 +16,7 @@ class DeviceProfileMissingError(Exception):
 class DeviceLimitReachedError(Exception):
     def __init__(self, limit: int) -> None:
         super().__init__(f"Device limit reached. Maximum is {limit}.")
+        self.limit = limit
 
 
 class DeviceNotLinkedError(Exception):
@@ -91,3 +92,31 @@ class StatsYearOutOfRangeError(Exception):
 
     def __init__(self, first_year: int, last_year: int) -> None:
         super().__init__(f"year must be between {first_year} and {last_year}")
+
+
+class SignInTokenTakenError(Exception):
+    """The token was opened by another session."""
+
+
+class SignInUsedError(Exception):
+    """Another confirmation of the same sign-in came first."""
+
+
+class DeviceTrialUnavailableError(Exception):
+    """A newcomer can't sign in: there is no trial to connect with."""
+
+    def __init__(self, outcome: DeviceSignInOutcome) -> None:
+        super().__init__(outcome)
+        self.outcome = outcome
+
+
+class PairingCodeNotFoundError(Exception):
+    """No TV shows this code."""
+
+
+class PairingCodeUsedError(Exception):
+    """The TV is paired already."""
+
+
+class PairingCodeExpiredError(Exception):
+    """The TV has to show a new code."""

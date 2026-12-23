@@ -25,6 +25,7 @@ from app.modules.subscriptions import (
     ListOwnSubscriptionsUseCase,
     next_traffic_reset,
 )
+from app.modules.tobevpn import ConfirmDeviceSignInUseCase
 from app.modules.users import UserDto
 from app.telegram.device_start import device_start
 from app.telegram.dialogs.context import SELECTED_SUBSCRIPTION_KEY
@@ -45,15 +46,17 @@ async def on_start_command(
     dialog_manager: DialogManager,
     remove_reply_keyboard: bool,
     i18n: FromDishka[TranslatorHub],
+    confirm_device_sign_in: FromDishka[ConfirmDeviceSignInUseCase],
 ) -> None:
-    if await device_start(message, user):
+    runner = get_translator(i18n, user)
+    if await device_start(message, user, dialog_manager, confirm_device_sign_in, runner):
         return
     logger.info(f"{user.log} Started menu dialog")
     if remove_reply_keyboard:
         # stays in the chat: a client rebuilding its cache takes the keyboard
         # from the latest message that set one, and an old bot's would win again
         await message.answer(
-            render_window_text(get_translator(i18n, user), "msg-start-welcome"),
+            render_window_text(runner, "msg-start-welcome"),
             parse_mode=ParseMode.HTML,
             reply_markup=ReplyKeyboardRemove(),
         )

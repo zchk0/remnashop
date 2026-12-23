@@ -14,15 +14,19 @@ from app.modules.tobevpn.api.dependencies import (
     limit_avatar,
     limit_by_address,
     limit_referrer_errors,
+    limit_sign_in,
     limit_trial,
     linked_telegram_id,
     own_telegram_id,
 )
 from app.modules.tobevpn.api.errors import DeviceError, DeviceRoute
 from app.modules.tobevpn.api.schemas import (
+    NO_NUL,
     ActivatePromocodeRequest,
     AssignReferrerRequest,
     BootstrapDeviceRequest,
+    ConfirmTvPairingRequest,
+    CreateTvPairingRequest,
     DeviceAccountResponse,
     DeviceActivationResponse,
     DeviceActivationResultResponse,
@@ -53,6 +57,10 @@ from app.modules.tobevpn.api.schemas import (
     DeviceRegistrationClosedResponse,
     DeviceSessionResponse,
     DeviceSessionResultResponse,
+    DeviceSignInStatusResponse,
+    DeviceSignInStatusResultResponse,
+    DeviceSignInTokenResponse,
+    DeviceSignInTokenResultResponse,
     DeviceTrafficBytesResponse,
     DeviceTrafficResponse,
     DeviceTrialConfigResponse,
@@ -73,12 +81,17 @@ from app.modules.tobevpn.api.schemas import (
     RefreshDeviceRequest,
     RegisterDeviceRequest,
     RegisterPushTokenRequest,
+    RequestDeviceSignInRequest,
     SaveDeviceEmailRequest,
+    TvPairingCodeResponse,
+    TvPairingCodeResultResponse,
+    TvPairingStateResultResponse,
     UnlinkDeviceRequest,
 )
 from app.modules.tobevpn.dto import (
     ActivateDevicePromocodeDto,
     BootstrapDeviceDto,
+    ConfirmTvPairingDto,
     DeviceNotificationRefDto,
     DeviceReferrerDto,
     DeviceTrialRefusal,
@@ -88,6 +101,7 @@ from app.modules.tobevpn.dto import (
     ReferrerRefusal,
     RegisterDeviceDto,
     RegisterPushTokenDto,
+    RequestDeviceSignInDto,
     SaveDeviceEmailDto,
     UnlinkDeviceDto,
 )
@@ -105,27 +119,36 @@ from app.modules.tobevpn.exceptions import (
     DeviceTrialRefusedError,
     DeviceUserBlockedError,
     InvalidPushTokenError,
+    PairingCodeExpiredError,
+    PairingCodeNotFoundError,
+    PairingCodeUsedError,
     PanelUserMismatchError,
     PromocodePendingError,
     PromocodeRefusedError,
     PushTokenConflictError,
     ReferrerRefusedError,
     RefreshTokenInvalidError,
+    SignInTokenTakenError,
     StatsYearOutOfRangeError,
 )
+from app.modules.tobevpn.sign_in_codes import PAIRING_LIFETIME
 from app.modules.tobevpn.usecases import (
     ActivateDevicePromocodeUseCase,
     AssignDeviceReferrerUseCase,
     BootstrapDeviceUseCase,
     CloseDeviceSessionUseCase,
+    ConfirmTvPairingUseCase,
+    CreateTvPairingUseCase,
     EnsureDeviceUserUseCase,
     GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
     GetDeviceNotificationUseCase,
+    GetDeviceSignInUseCase,
     GetDeviceTrialConfigUseCase,
     GetDeviceYearlyStatsUseCase,
     GetPanelSubscriptionInfoUseCase,
+    GetTvPairingUseCase,
     HasDeviceReferrerUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceNotificationsUseCase,
@@ -137,6 +160,7 @@ from app.modules.tobevpn.usecases import (
     RefreshDeviceSessionUseCase,
     RegisterDeviceUseCase,
     RegisterPushTokenUseCase,
+    RequestDeviceSignInUseCase,
     SaveDeviceEmailUseCase,
     UnlinkDeviceUseCase,
 )
@@ -293,6 +317,119 @@ async def register_push_token(
         raise DeviceError(status.HTTP_409_CONFLICT, "Firebase registration changed") from error
     except DeviceSessionChangedError as error:
         raise DeviceError(status.HTTP_401_UNAUTHORIZED, "Device session changed") from error
+
+
+@router.post("/auth/request")
+@inject
+async def request_device_sign_in(
+    body: RequestDeviceSignInRequest,
+    session: CurrentDevice,
+    redis: FromDishka[Redis],
+    request_device_sign_in_use_case: FromDishka[RequestDeviceSignInUseCase],
+) -> DeviceSignInTokenResultResponse:
+    await limit_sign_in(session, redis, "sign-in")
+    check_own_device(session, body.device_id)
+    try:
+        token = await request_device_sign_in_use_case.execute(
+            RequestDeviceSignInDto(
+                session=session,
+                token=body.auth_token,
+                panel_user_uuid=body.panel_user_uuid,
+                panel_user_id=body.panel_user_id,
+            )
+        )
+    except DevicePanelError as error:
+        raise _panel_silent() from error
+    except PanelUserMismatchError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Panel user does not belong to this device"
+        ) from error
+    except SignInTokenTakenError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Auth token belongs to a different session"
+        ) from error
+    return DeviceSignInTokenResultResponse(data=DeviceSignInTokenResponse(auth_token=token))
+
+
+@router.get("/auth/status")
+@inject
+async def get_device_sign_in(
+    request: Request,
+    redis: FromDishka[Redis],
+    get_device_sign_in_use_case: FromDishka[GetDeviceSignInUseCase],
+    token: Annotated[str, Query(pattern=NO_NUL)],
+) -> Union[DeviceSignInStatusResultResponse, DeviceRefusalResponse]:
+    await limit_by_address(request, redis)
+    sign_in = await get_device_sign_in_use_case.execute(token)
+    if sign_in is None:
+        return DeviceRefusalResponse(message="Token not found")
+    return DeviceSignInStatusResultResponse(
+        data=DeviceSignInStatusResponse.model_validate(sign_in, from_attributes=True)
+    )
+
+
+@router.post("/tv/pair/create")
+@inject
+async def create_tv_pairing(
+    body: CreateTvPairingRequest,
+    session: CurrentDevice,
+    redis: FromDishka[Redis],
+    create_tv_pairing_use_case: FromDishka[CreateTvPairingUseCase],
+) -> TvPairingCodeResultResponse:
+    await limit_sign_in(session, redis, "tv-create")
+    check_own_device(session, body.device_id)
+    code = await create_tv_pairing_use_case.execute(session)
+    return TvPairingCodeResultResponse(
+        data=TvPairingCodeResponse(code=code, expires_in=int(PAIRING_LIFETIME.total_seconds()))
+    )
+
+
+@router.post("/tv/pair/confirm")
+@inject
+async def confirm_tv_pairing(
+    body: ConfirmTvPairingRequest,
+    session: CurrentDevice,
+    redis: FromDishka[Redis],
+    confirm_tv_pairing_use_case: FromDishka[ConfirmTvPairingUseCase],
+) -> Union[DeviceDoneResponse, DeviceRefusalResponse]:
+    await limit_sign_in(session, redis, "tv-confirm")
+    telegram_id = own_telegram_id(session, body.telegram_id)
+    try:
+        await confirm_tv_pairing_use_case.execute(
+            ConfirmTvPairingDto(session=session, telegram_id=telegram_id, code=body.code)
+        )
+    except DevicePanelError as error:
+        raise _panel_silent() from error
+    except DeviceProfileMissingError as error:
+        raise DeviceError(status.HTTP_403_FORBIDDEN, "telegram_id not authenticated") from error
+    except DeviceNotLinkedError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Current device session is not linked to a Telegram user"
+        ) from error
+    except PairingCodeNotFoundError as error:
+        raise DeviceError(status.HTTP_404_NOT_FOUND, "Pairing code not found") from error
+    except PairingCodeUsedError as error:
+        raise DeviceError(status.HTTP_409_CONFLICT, "Pairing code already used") from error
+    except PairingCodeExpiredError as error:
+        raise DeviceError(status.HTTP_410_GONE, "Pairing code expired") from error
+    except DeviceLimitReachedError as error:
+        return DeviceRefusalResponse(message=str(error))
+    return DeviceDoneResponse()
+
+
+@router.get("/tv/pair/status")
+@inject
+async def get_tv_pairing(
+    request: Request,
+    redis: FromDishka[Redis],
+    get_tv_pairing_use_case: FromDishka[GetTvPairingUseCase],
+    code: Annotated[str, Query(pattern=NO_NUL)],
+) -> Union[TvPairingStateResultResponse, DeviceRefusalResponse]:
+    await limit_by_address(request, redis)
+    state = await get_tv_pairing_use_case.execute(code)
+    if state is None:
+        return DeviceRefusalResponse(message="Pairing code not found")
+    return TvPairingStateResultResponse.from_dto(state)
 
 
 @router.post("/device/bootstrap")

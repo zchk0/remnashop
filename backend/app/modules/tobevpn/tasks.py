@@ -8,6 +8,7 @@ from app.core.constants import TTL_1H
 from app.core.utils.lock import cron_lock
 from app.modules.tobevpn.usecases import (
     PruneDeviceNotificationsUseCase,
+    PruneDeviceSignInsUseCase,
     PublishDueNotificationsUseCase,
     ResumePromocodeActivationsUseCase,
     SendDevicePushesUseCase,
@@ -55,5 +56,15 @@ async def prune_device_notifications_task(
     async with cron_lock(
         redis, "prune_device_notifications", ttl_seconds=_PRUNE_LOCK_TTL_S
     ) as acquired:
+        if acquired:
+            await use_case.system()
+
+
+@broker.task(schedule=[{"cron": "8 * * * *"}])
+@inject(patch_module=True)
+async def prune_device_sign_ins_task(
+    use_case: FromDishka[PruneDeviceSignInsUseCase], redis: FromDishka[Redis]
+) -> None:
+    async with cron_lock(redis, "prune_device_sign_ins", ttl_seconds=_PRUNE_LOCK_TTL_S) as acquired:
         if acquired:
             await use_case.system()

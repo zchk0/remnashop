@@ -73,6 +73,48 @@ class LinkedDeviceRepository:
             },
         )
 
+    async def link(
+        self, device_id: str, *, telegram_id: int, panel_user_id: int, short_uuid: str
+    ) -> None:
+        await self._session.execute(
+            text("""
+                UPDATE tobevpn.linked_devices
+                   SET telegram_id = :telegram_id,
+                       panel_user_uuid = CASE WHEN panel_user_id = :panel_user_id
+                                              THEN panel_user_uuid END,
+                       panel_user_id = :panel_user_id, short_uuid = :short_uuid,
+                       updated_at = now()
+                 WHERE device_id = :device_id
+            """),
+            {
+                "device_id": device_id,
+                "telegram_id": telegram_id,
+                "panel_user_id": panel_user_id,
+                "short_uuid": short_uuid,
+            },
+        )
+
+    async def count_linked(self, telegram_id: int, *, except_device_id: str) -> int:
+        count = await self._session.scalar(
+            text("""
+                SELECT count(*) FROM tobevpn.linked_devices
+                 WHERE telegram_id = :telegram_id AND device_id <> :except_device_id
+            """),
+            {"telegram_id": telegram_id, "except_device_id": except_device_id},
+        )
+        return count or 0
+
+    async def add_saved_traffic(self, device_id: str, used_bytes: int) -> None:
+        await self._session.execute(
+            text("""
+                UPDATE tobevpn.linked_devices
+                   SET anon_traffic_bytes = COALESCE(anon_traffic_bytes, 0) + :used_bytes,
+                       updated_at = now()
+                 WHERE device_id = :device_id
+            """),
+            {"device_id": device_id, "used_bytes": used_bytes},
+        )
+
     async def move_account(
         self, telegram_id: int, *, panel_user_id: int, short_uuid: str, except_device_id: str
     ) -> int:

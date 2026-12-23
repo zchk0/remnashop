@@ -1,12 +1,11 @@
 from remnapy import RemnawaveSDK
-from remnapy.models import UserResponseDto
 
 from app.core.db.uow import UnitOfWork
+from app.modules.tobevpn.device_binder import DeviceBinder
 from app.modules.tobevpn.dto import BindDeviceDto, RegisterDeviceDto
 from app.modules.tobevpn.exceptions import (
     DeviceLimitReachedError,
     DeviceNotLinkedError,
-    DevicePanelError,
     DeviceProfileMissingError,
 )
 from app.modules.tobevpn.linked_device_repository import LinkedDeviceRepository
@@ -20,10 +19,12 @@ class RegisterDeviceUseCase:
         self,
         remnawave_sdk: RemnawaveSDK,
         linked_devices: LinkedDeviceRepository,
+        device_binder: DeviceBinder,
         uow: UnitOfWork,
     ) -> None:
         self._remnawave_sdk = remnawave_sdk
         self._linked_devices = linked_devices
+        self._device_binder = device_binder
         self._uow = uow
 
     async def execute(self, data: RegisterDeviceDto) -> None:
@@ -32,7 +33,11 @@ class RegisterDeviceUseCase:
             profile = await find_profile(self._remnawave_sdk, data.telegram_id)
         if profile is None:
             raise DeviceProfileMissingError
-        await self._check_limit(profile, device_id)
+        limit = profile.hwid_device_limit or 0
+        others = await self._device_binder.count_others(profile, device_id)
+        # None: the device is linked already and the panel enforces the limit itself
+        if limit > 0 and others is not None and others >= limit:
+            raise DeviceLimitReachedError(limit)
 
         async with self._uow:
             await self._linked_devices.lock_account(data.telegram_id)
@@ -60,16 +65,3 @@ class RegisterDeviceUseCase:
             )
             if wanted != current:
                 await self._linked_devices.bind(wanted)
-
-    async def _check_limit(self, profile: UserResponseDto, device_id: str) -> None:
-        limit = profile.hwid_device_limit or 0
-        if limit <= 0:
-            return
-        try:
-            async with panel_call("devices", share=0.4):
-                listed = await self._remnawave_sdk.hwid.get_hwid_user(profile.id)
-        except DevicePanelError:
-            # the device is linked already and the panel enforces the limit itself
-            return
-        if sum(device.hwid != device_id for device in listed.devices) >= limit:
-            raise DeviceLimitReachedError(limit)
