@@ -1,5 +1,5 @@
 from hashlib import sha256
-from typing import Annotated, Final
+from typing import Annotated, Final, Optional
 
 from dishka import FromDishka
 from dishka.integrations.fastapi import inject
@@ -71,3 +71,13 @@ def linked_telegram_id(session: DeviceSessionDto) -> int:
             status.HTTP_403_FORBIDDEN, "Current device session is not linked to a Telegram user"
         )
     return session.telegram_id
+
+
+def own_telegram_id(session: DeviceSessionDto, requested: Optional[int]) -> int:
+    """The binding decides; an id from the request may only repeat it."""
+    own_id = linked_telegram_id(session)
+    if requested is not None and requested != own_id:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "telegram_id does not match current device session"
+        )
+    return own_id

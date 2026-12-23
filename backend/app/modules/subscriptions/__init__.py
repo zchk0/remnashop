@@ -1,4 +1,5 @@
 from app.modules.subscriptions.change_credit import ChangeCreditCalculator
+from app.modules.subscriptions.device_name_repository import DeviceNameRepository
 from app.modules.subscriptions.di import get_subscriptions_providers
 from app.modules.subscriptions.dispatch import GrantAddOnDispatch, PurchaseSubscriptionDispatch
 from app.modules.subscriptions.dto import (
@@ -93,6 +94,7 @@ from app.modules.subscriptions.usecases import (
     RenameDeviceUseCase,
     RevokeBlockedTrialUseCase,
 )
+from app.modules.subscriptions.usecases._panel_candidates import panel_users_where
 
 __all__ = [
     "CHALLENGE_TTL_S",
@@ -113,6 +115,7 @@ __all__ = [
     "DeleteDeviceDto",
     "DeleteDeviceUseCase",
     "DeviceDto",
+    "DeviceNameRepository",
     "GetAvailableTrialUseCase",
     "GetTrafficResetAnchorUseCase",
     "GrantAddOnDispatch",
@@ -176,6 +179,7 @@ __all__ = [
     "is_unlimited_expiry",
     "missing_squads",
     "next_traffic_reset",
+    "panel_users_where",
     "read_panel_sync_status",
     "traffic_spent_for_good",
     "with_current_plan_labels",

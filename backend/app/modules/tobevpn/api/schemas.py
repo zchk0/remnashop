@@ -1,10 +1,10 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import Field, field_serializer
-from remnapy.enums import TrafficLimitStrategy
+from pydantic import Field, field_serializer, field_validator
+from remnapy.enums import TrafficLimitStrategy, UserStatus
 
 from app.core.constants import GB_TO_BYTES
 from app.core.dto import ResponseModel
@@ -15,7 +15,13 @@ from app.core.enums import (
     PurchaseType,
     SubscriptionStatus,
 )
-from app.modules.tobevpn.dto import DeviceAccountDto, DevicePlanDto, DeviceSubscriptionDto
+from app.modules.tobevpn.dto import (
+    DeviceAccountDto,
+    DevicePlanDto,
+    DeviceSubscriptionDto,
+    PanelDevicesDto,
+    PanelSubscriptionInfoDto,
+)
 from app.modules.transactions import DeviceMethodResponse, device_methods
 
 
@@ -299,3 +305,212 @@ def _subscription(current: DeviceSubscriptionDto) -> DeviceSubscriptionResponse:
         updated_at_ts=_timestamp(subscription.updated_at),
         url=subscription.url,
     )
+
+
+class DeviceTrafficBytesResponse(ResponseModel):
+    anon_traffic_bytes: int
+
+
+class DeviceTrafficResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceTrafficBytesResponse
+
+
+class LinkedDeviceResponse(ResponseModel):
+    device_id: str
+    hwid: str
+    device_name: Optional[str]
+    name: Optional[str]
+    device_type: Literal["hwid"] = "hwid"
+    platform: Optional[str]
+    device_model: Optional[str]
+    user_agent: Optional[str]
+    linked_at: None = None
+    last_seen_at: None = None
+    created_at: datetime
+    last_fetched_at: datetime
+
+
+class LinkedDevicesResponse(ResponseModel):
+    current_count: int
+    max_devices: int
+    devices: list[LinkedDeviceResponse]
+
+    @classmethod
+    def from_dto(cls, devices: PanelDevicesDto) -> "LinkedDevicesResponse":
+        return cls(
+            current_count=len(devices.items),
+            max_devices=devices.limit,
+            devices=[
+                LinkedDeviceResponse(
+                    device_id=item.device.hwid,
+                    hwid=item.device.hwid,
+                    device_name=item.name or item.device.device_model,
+                    name=item.name,
+                    platform=item.device.platform,
+                    device_model=item.device.device_model,
+                    user_agent=item.device.user_agent,
+                    created_at=item.device.created_at,
+                    last_fetched_at=item.device.updated_at,
+                )
+                for item in devices.items
+            ],
+        )
+
+
+class LinkedDevicesResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: LinkedDevicesResponse
+
+
+# The panel's own objects carry credentials: only what is listed here reaches the apps.
+class PanelSquadResponse(ResponseModel):
+    uuid: UUID
+    name: str
+
+
+class PanelUserTrafficResponse(ResponseModel):
+    used_traffic_bytes: int
+    lifetime_used_traffic_bytes: int
+    online_at: Optional[datetime]
+    first_connected_at: Optional[datetime]
+    last_connected_node_uuid: Optional[UUID]
+
+
+class PanelUserResponse(ResponseModel):
+    id: int
+    short_uuid: str
+    username: str
+    status: UserStatus
+    expire_at: datetime
+    subscription_url: str
+    traffic_limit_bytes: int
+    traffic_limit_strategy: TrafficLimitStrategy
+    user_traffic: PanelUserTrafficResponse
+    created_at: datetime
+    updated_at: datetime
+    telegram_id: Optional[int]
+    email: Optional[str]
+    description: Optional[str]
+    tag: Optional[str]
+    hwid_device_limit: Optional[int]
+    external_squad_uuid: Optional[UUID]
+    active_internal_squads: list[PanelSquadResponse]
+    last_traffic_reset_at: Optional[datetime]
+
+
+class PanelUsersResponse(ResponseModel):
+    response: list[PanelUserResponse]
+
+
+class PanelInboundResponse(ResponseModel):
+    uuid: UUID
+    profile_uuid: UUID
+    tag: str
+    type: str
+    network: Optional[str]
+    security: Optional[str]
+    port: Optional[float]
+    raw_inbound: None
+
+    # the server's config with its private keys, no app reads it
+    @field_validator("raw_inbound", mode="before")
+    def _withhold(cls, value: object) -> None:
+        return None
+
+
+class PanelNodeProfileResponse(ResponseModel):
+    active_config_profile_uuid: Optional[UUID]
+    active_inbounds: list[PanelInboundResponse]
+
+
+class PanelNodeProviderResponse(ResponseModel):
+    uuid: UUID
+    name: str
+    favicon_link: Optional[str]
+    login_url: Optional[str]
+    created_at: datetime
+    updated_at: datetime
+
+
+class PanelNodeResponse(ResponseModel):
+    uuid: UUID
+    name: str
+    address: str
+    port: Optional[int]
+    is_connected: bool
+    is_disabled: bool
+    is_connecting: bool
+    last_status_change: Optional[datetime]
+    last_status_message: Optional[str]
+    xray_uptime: float
+    is_traffic_tracking_active: bool
+    traffic_reset_day: Optional[int]
+    traffic_limit_bytes: Optional[float]
+    traffic_used_bytes: Optional[float]
+    notify_percent: Optional[int]
+    users_online: Optional[int]
+    view_position: int
+    country_code: str
+    consumption_multiplier: float
+    created_at: datetime
+    updated_at: datetime
+    config_profile: PanelNodeProfileResponse
+    provider_uuid: Optional[UUID]
+    provider: Optional[PanelNodeProviderResponse]
+    tags: list[str]
+    active_plugin_uuid: Optional[UUID]
+    # gone from the panel since 3.0, the released apps were built with them
+    xray_version: None = None
+    node_version: None = None
+    cpu_count: None = None
+    cpu_model: None = None
+    total_ram: None = None
+
+
+class PanelNodesResponse(ResponseModel):
+    response: list[PanelNodeResponse]
+
+
+class PanelSubscriptionUserResponse(ResponseModel):
+    short_uuid: str
+    username: str
+    days_left: float
+    traffic_used: str
+    traffic_limit: str
+    lifetime_traffic_used: str
+    traffic_used_bytes: str
+    traffic_limit_bytes: str
+    lifetime_traffic_used_bytes: str
+    traffic_limit_strategy: TrafficLimitStrategy
+    expires_at: datetime
+    user_status: UserStatus
+    is_active: bool
+    next_traffic_reset_at: Optional[str] = None
+    next_traffic_reset_at_ts: Optional[int] = None
+
+
+class PanelSubscriptionResponse(ResponseModel):
+    is_found: bool
+    user: PanelSubscriptionUserResponse
+    links: list[str]
+    ss_conf_links: dict[str, str]
+    subscription_url: str
+
+    @classmethod
+    def from_dto(cls, found: PanelSubscriptionInfoDto) -> "PanelSubscriptionResponse":
+        response = cls.model_validate(found.info, from_attributes=True)
+        response.user.next_traffic_reset_at = _isoformat(found.next_traffic_reset_at)
+        response.user.next_traffic_reset_at_ts = _timestamp(found.next_traffic_reset_at)
+        return response
+
+
+class PanelSubscriptionMissingResponse(ResponseModel):
+    is_found: Literal[False] = False
+    user: None = None
+    links: None = None
+    subscription_url: None = None
+
+
+class PanelSubscriptionInfoResponse(ResponseModel):
+    response: Union[PanelSubscriptionResponse, PanelSubscriptionMissingResponse]

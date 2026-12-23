@@ -26,7 +26,7 @@ class DeviceSessionRepository:
             text("""
                 SELECT s.session_id, s.device_id, s.verified_telegram_id,
                        d.telegram_id, d.panel_user_uuid, d.panel_user_id, d.short_uuid,
-                       s.platform
+                       s.platform, d.anon_traffic_bytes
                   FROM tobevpn.device_sessions AS s
                   LEFT JOIN tobevpn.linked_devices AS d ON d.device_id = s.device_id
                  WHERE s.access_token_hash = :digest
@@ -140,7 +140,7 @@ class DeviceSubscriptionRepository:
         """The one the apps show: the chosen one, else the newest active, else the newest."""
         result = await self._session.execute(
             text("""
-                SELECT s.id, e.user_remna_id
+                SELECT s.id, s.remnawave_user_id, e.user_remna_id
                   FROM public.subscriptions AS s
                   LEFT JOIN tobevpn.profile AS p ON p.user_id = s.user_id
                   LEFT JOIN tobevpn.subscription_extra AS e

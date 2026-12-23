@@ -1,5 +1,7 @@
 """Select a healthy panel before applying the shared circuit breaker."""
 
+import asyncio
+
 import httpx
 
 
@@ -44,6 +46,10 @@ class PanelFailover(httpx.AsyncBaseTransport):
             last = offset + 1 == count
             try:
                 response = await self.inner.handle_async_request(current)
+            except asyncio.CancelledError:
+                # a caller with a deadline shorter than ours: the next call tries the other host
+                self.preferred = (index + 1) % count
+                raise
             except (
                 httpx.NetworkError,
                 httpx.TimeoutException,

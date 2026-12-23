@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -41,3 +43,23 @@ async def test_panel_selection(method, problem, retry):
         assert calls == (["one.example.org", "two.example.org"] if retry else ["one.example.org"])
         await client.request("GET", "https://one.example.org/api/users?x=1", content=b"sample")
         assert calls[-1] == ("one.example.org" if problem == 403 else "two.example.org")
+
+
+async def test_silent_panel_is_left_after_the_callers_deadline():
+    calls = []
+
+    async def handler(req):
+        calls.append(req.headers["host"])
+        if req.headers["host"] == "one.example.org":
+            await asyncio.sleep(30)
+        return httpx.Response(200)
+
+    transport = PanelFailover(
+        httpx.MockTransport(handler), ["https://one.example.org", "https://two.example.org"]
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.05):
+                await client.get("https://one.example.org/api/users")
+        assert (await client.get("https://one.example.org/api/users")).status_code == 200
+    assert calls == ["one.example.org", "two.example.org"]

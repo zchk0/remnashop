@@ -4,6 +4,9 @@ from decimal import Decimal
 from typing import Any, Optional
 from uuid import UUID
 
+from remnapy.models import GetSubscriptionInfoResponseDto
+from remnapy.models.hwid import HwidDeviceDto
+
 from app.core.dto import BaseDto
 from app.core.enums import Currency, PlanType, PurchaseType, SubscriptionStatus
 from app.modules.plans import PlanDto
@@ -20,6 +23,7 @@ class DeviceSessionDto(BaseDto):
     panel_user_id: Optional[int]
     short_uuid: Optional[str]
     platform: Optional[str]
+    anon_traffic_bytes: Optional[int]
 
 
 class AppliedPromocodeDto(BaseDto):
@@ -85,8 +89,27 @@ class DeviceReferralsDto:
 
 
 class DeviceSubscriptionRefDto(BaseDto):
+    remnawave_user_id: int
     # the panel's old uuid, kept for the apps released before numeric ids
     user_remna_id: Optional[UUID]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PanelDeviceDto:
+    device: HwidDeviceDto
+    name: Optional[str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PanelDevicesDto:
+    limit: int
+    items: list[PanelDeviceDto]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PanelSubscriptionInfoDto:
+    info: GetSubscriptionInfoResponseDto
+    next_traffic_reset_at: Optional[datetime]
 
 
 @dataclass(frozen=True, kw_only=True)

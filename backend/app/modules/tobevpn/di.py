@@ -17,8 +17,12 @@ from app.modules.tobevpn.usecases import (
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
     GetDeviceTrialConfigUseCase,
+    GetPanelSubscriptionInfoUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceReferralsUseCase,
+    ListPanelDevicesUseCase,
+    ListPanelNodesUseCase,
+    ListPanelUsersUseCase,
 )
 
 
@@ -42,8 +46,12 @@ class ToBeVpnProvider(Provider):
         GetDeviceAvatarUseCase,
         GetDeviceCatalogueUseCase,
         GetDeviceTrialConfigUseCase,
+        GetPanelSubscriptionInfoUseCase,
         ListAppliedPromocodesUseCase,
         ListDeviceReferralsUseCase,
+        ListPanelDevicesUseCase,
+        ListPanelNodesUseCase,
+        ListPanelUsersUseCase,
     )
 
 

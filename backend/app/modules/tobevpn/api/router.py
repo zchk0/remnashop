@@ -11,6 +11,7 @@ from app.modules.tobevpn.api.dependencies import (
     limit_avatar,
     limit_by_address,
     linked_telegram_id,
+    own_telegram_id,
 )
 from app.modules.tobevpn.api.errors import DeviceError, DeviceRoute
 from app.modules.tobevpn.api.schemas import (
@@ -28,22 +29,38 @@ from app.modules.tobevpn.api.schemas import (
     DeviceReferralResponse,
     DeviceReferralsResponse,
     DeviceReferralUserResponse,
+    DeviceTrafficBytesResponse,
+    DeviceTrafficResponse,
     DeviceTrialConfigResponse,
+    LinkedDevicesResponse,
+    LinkedDevicesResultResponse,
+    PanelNodeResponse,
+    PanelNodesResponse,
+    PanelSubscriptionInfoResponse,
+    PanelSubscriptionMissingResponse,
+    PanelSubscriptionResponse,
+    PanelUserResponse,
+    PanelUsersResponse,
 )
 from app.modules.tobevpn.dto import ListAppliedPromocodesDto, ListDeviceReferralsDto
-from app.modules.tobevpn.exceptions import DeviceTelegramError
+from app.modules.tobevpn.exceptions import DevicePanelError, DeviceTelegramError
 from app.modules.tobevpn.usecases import (
     GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
     GetDeviceTrialConfigUseCase,
+    GetPanelSubscriptionInfoUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceReferralsUseCase,
+    ListPanelDevicesUseCase,
+    ListPanelNodesUseCase,
+    ListPanelUsersUseCase,
 )
 
 # fixed by the released apps, apart from the dashboard's page sizes
 _PAGE_LIMIT: Final[int] = 100
 _REFERRALS_LIMIT: Final[int] = 20
+_PANEL_RETRY_AFTER_S: Final[str] = "5"
 
 router = APIRouter(prefix="/api", route_class=DeviceRoute, include_in_schema=False)
 
@@ -64,6 +81,89 @@ async def get_device_config(
     )
 
 
+@router.get("/device/traffic")
+async def get_device_traffic(
+    session: CurrentDevice, device_id: Annotated[Optional[str], Query()] = None
+) -> DeviceTrafficResponse:
+    if device_id is not None and device_id != session.device_id:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "device_id does not match current device session"
+        )
+    return DeviceTrafficResponse(
+        data=DeviceTrafficBytesResponse(anon_traffic_bytes=session.anon_traffic_bytes or 0)
+    )
+
+
+@router.get("/devices")
+@inject
+async def list_linked_devices(
+    session: CurrentDevice,
+    list_panel_devices_use_case: FromDishka[ListPanelDevicesUseCase],
+    telegram_id: Annotated[Optional[int], Query()] = None,
+) -> LinkedDevicesResultResponse:
+    own_id = own_telegram_id(session, telegram_id)
+    try:
+        devices = await list_panel_devices_use_case.execute(own_id)
+    except DevicePanelError as error:
+        raise DeviceError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Remnawave panel is temporarily unavailable",
+            headers={"Retry-After": _PANEL_RETRY_AFTER_S},
+        ) from error
+    if devices is None:
+        raise DeviceError(status.HTTP_403_FORBIDDEN, "telegram_id not authenticated")
+    return LinkedDevicesResultResponse(data=LinkedDevicesResponse.from_dto(devices))
+
+
+@router.get("/panel/nodes")
+@inject
+async def list_panel_nodes(
+    _session: CurrentDevice, list_panel_nodes_use_case: FromDishka[ListPanelNodesUseCase]
+) -> PanelNodesResponse:
+    nodes = await list_panel_nodes_use_case.execute()
+    return PanelNodesResponse(
+        response=[PanelNodeResponse.model_validate(node, from_attributes=True) for node in nodes]
+    )
+
+
+@router.get("/panel/sub/{short_uuid}/info", deprecated=True)
+@inject
+async def get_panel_subscription_info(
+    short_uuid: str,
+    session: CurrentDevice,
+    get_panel_subscription_info_use_case: FromDishka[GetPanelSubscriptionInfoUseCase],
+) -> PanelSubscriptionInfoResponse:
+    if session.short_uuid is None:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Current device session is not linked to a subscription"
+        )
+    if short_uuid != session.short_uuid:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "short_uuid does not match current device session"
+        )
+    found = await get_panel_subscription_info_use_case.execute(short_uuid)
+    return PanelSubscriptionInfoResponse(
+        response=(
+            PanelSubscriptionResponse.from_dto(found)
+            if found is not None
+            else PanelSubscriptionMissingResponse()
+        )
+    )
+
+
+@router.get("/panel/user-by-telegram/{telegram_id}")
+@inject
+async def list_panel_users(
+    telegram_id: int,
+    session: CurrentDevice,
+    list_panel_users_use_case: FromDishka[ListPanelUsersUseCase],
+) -> PanelUsersResponse:
+    users = await list_panel_users_use_case.execute(own_telegram_id(session, telegram_id))
+    return PanelUsersResponse(
+        response=[PanelUserResponse.model_validate(user, from_attributes=True) for user in users]
+    )
+
+
 @router.get("/purchase/plans")
 @inject
 async def list_device_plans(
@@ -71,11 +171,7 @@ async def list_device_plans(
     get_device_catalogue_use_case: FromDishka[GetDeviceCatalogueUseCase],
     telegram_id: Annotated[Optional[int], Query()] = None,
 ) -> DevicePlansResponse:
-    own_id = linked_telegram_id(session)
-    if telegram_id is not None and telegram_id != own_id:
-        raise DeviceError(
-            status.HTTP_403_FORBIDDEN, "telegram_id does not match current device session"
-        )
+    own_id = own_telegram_id(session, telegram_id)
     catalogue = await get_device_catalogue_use_case.execute(own_id)
     if catalogue is None:
         raise DeviceError(status.HTTP_404_NOT_FOUND, "User not found")
