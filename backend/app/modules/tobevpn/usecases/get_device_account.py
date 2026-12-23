@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from app.core.constants import T_ME
+from app.core.constants import BUY_LINK_START_PREFIX, T_ME
 from app.core.db.uow import UnitOfWork
 from app.core.enums import PlanType, SubscriptionStatus
 from app.core.utils.time import datetime_now
@@ -84,7 +84,7 @@ class GetDeviceAccountUseCase:
                 user_remna_id=ref.user_remna_id,
                 next_traffic_reset_at=await self._traffic_reset.next_at(subscription, status, now),
                 renewal_url=(
-                    f"{T_ME}{username}?start=buy_{snapshot.plan_id}_{snapshot.duration_days}"
+                    f"{T_ME}{username}?start={BUY_LINK_START_PREFIX}{snapshot.plan_id}_{snapshot.duration_days}"
                     if username
                     else None
                 ),

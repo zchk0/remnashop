@@ -101,6 +101,9 @@ class DeviceDurationDto:
     id: int
     days: int
     order_index: int
+    start_param: str
+    # empty when the plan can't be bought in the bot right now
+    payment_url: str
     prices: list[DevicePriceDto]
     methods: list[MethodQuoteDto]
 
@@ -109,9 +112,6 @@ class DeviceDurationDto:
 class DevicePlanDto:
     plan: PlanDto
     purchase_type: PurchaseType
-    start_param: str
-    # empty when the plan can't be bought in the bot right now
-    payment_url: str
     durations: list[DeviceDurationDto]
 
 

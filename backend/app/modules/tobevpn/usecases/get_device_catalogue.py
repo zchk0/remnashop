@@ -1,12 +1,11 @@
 import asyncio
-import re
 from typing import Final, Optional
 
 import httpx
 from loguru import logger
 from remnapy.exceptions import ApiError
 
-from app.core.constants import BUY_START_PAYLOAD, PLAN_START_PREFIX, T_ME
+from app.core.constants import BUY_LINK_START_PREFIX, T_ME
 from app.core.db.uow import UnitOfWork
 from app.core.enums import PurchaseType
 from app.modules.plans import PlanDto, PlanRepository
@@ -20,8 +19,6 @@ from app.modules.users import UserDto, UserRepository
 
 # a change credit asks the panel once per price: past this the apps get the plans without prices
 _PRICING_TIMEOUT_S: Final[float] = 8.0
-# what fits Telegram's 64 characters of a start payload after the prefix
-_LINKED_CODE: Final[re.Pattern[str]] = re.compile(r"[a-zA-Z0-9_-]{1,59}")
 
 
 def _purchase_type(plan: PlanDto, current: Optional[SubscriptionDto]) -> PurchaseType:
@@ -32,11 +29,9 @@ def _purchase_type(plan: PlanDto, current: Optional[SubscriptionDto]) -> Purchas
     return PurchaseType.CHANGE
 
 
-def _start_param(plan: PlanDto, purchase: PurchaseType) -> str:
-    # a renewal and a change start from the bot's list, where the subscription is picked
-    if purchase is PurchaseType.NEW and _LINKED_CODE.fullmatch(plan.public_code):
-        return f"{PLAN_START_PREFIX}{plan.public_code}"
-    return BUY_START_PAYLOAD
+def _start_param(plan: PlanDto, days: int) -> str:
+    # the bot itself settles whether it is a purchase, a renewal or a change
+    return f"{BUY_LINK_START_PREFIX}{plan.id}_{days}"
 
 
 class GetDeviceCatalogueUseCase:
@@ -80,19 +75,20 @@ class GetDeviceCatalogueUseCase:
         for plan in plans:
             quoted = quotes.get(plan.id)
             sold = username if quoted is not None and quoted.is_sold else None
-            param = _start_param(plan, purchases[plan.id])
             prices = list_prices(plan, anchor, show_discount=plan.id in discounted)
             listed.append(
                 DevicePlanDto(
                     plan=plan,
                     purchase_type=purchases[plan.id],
-                    start_param=param,
-                    payment_url=f"{T_ME}{sold}?start={param}" if sold else "",
                     durations=[
                         DeviceDurationDto(
                             id=duration.id,
                             days=duration.days,
                             order_index=duration.order_index,
+                            start_param=_start_param(plan, duration.days),
+                            payment_url=f"{T_ME}{sold}?start={_start_param(plan, duration.days)}"
+                            if sold
+                            else "",
                             prices=prices[duration.id],
                             methods=quoted.durations.get(duration.days, []) if quoted else [],
                         )

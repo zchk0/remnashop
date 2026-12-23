@@ -85,8 +85,12 @@ async def test_answer(catalogue, shop, add_plan, owner):
         "external_squad_uuid": None,
     }
     assert first["days"] == 30 and second["days"] == 90
-    assert first["bot_start_param"] == "plan_pro_1"
-    assert first["bot_payment_url"] == "https://t.me/shop_bot?start=plan_pro_1"
+    # each period opens its own payment
+    for duration in (first, second):
+        assert duration["bot_start_param"] == f"buy_{plan}_{duration['days']}"
+        assert duration["bot_payment_url"] == (
+            f"https://t.me/shop_bot?start=buy_{plan}_{duration['days']}"
+        )
     assert [(p["currency"], p["discount_percent"]) for p in first["prices"]] == [
         # the anchor currency of a fresh shop
         ("USD", 0)
@@ -130,7 +134,7 @@ async def test_purchase_types(catalogue, shop, add_plan, subscribe, session):
         plans = (await catalogue())["plans"]
         for plan in plans:
             for duration in plan["durations"]:
-                assert duration["bot_start_param"] == "buy"
+                assert duration["bot_start_param"] == f"buy_{plan['id']}_{duration['days']}"
         return {
             plan["id"]: (
                 plan["purchase_type"],
@@ -182,12 +186,6 @@ async def test_a_failing_panel_leaves_the_plans(
     (duration,) = plan["durations"]
     assert duration["prices"] and duration["payment_methods"] == []
     assert duration["bot_payment_url"] == ""
-
-
-async def test_a_code_telegram_cannot_carry(catalogue, shop, add_plan, owner):
-    await add_plan("про 1")
-    (plan,) = (await catalogue())["plans"]
-    assert plan["durations"][0]["bot_payment_url"] == "https://t.me/shop_bot?start=buy"
 
 
 async def test_a_longer_period_shows_what_it_saves(catalogue, shop, add_plan, owner, session):

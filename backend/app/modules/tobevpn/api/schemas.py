@@ -155,8 +155,8 @@ class DevicePlanResponse(ResponseModel):
                     id=duration.id,
                     days=duration.days,
                     order_index=duration.order_index,
-                    bot_start_param=item.start_param,
-                    bot_payment_url=item.payment_url,
+                    bot_start_param=duration.start_param,
+                    bot_payment_url=duration.payment_url,
                     prices=[
                         DevicePriceResponse.model_validate(price, from_attributes=True)
                         for price in duration.prices
