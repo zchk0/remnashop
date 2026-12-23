@@ -43,6 +43,7 @@ from app.modules.transactions.usecases import (
     NotifyPaymentWaitlistUseCase,
     PreviewRefundUseCase,
     PruneExpiredTransactionsUseCase,
+    QuoteCatalogueUseCase,
     QuoteCheckoutUseCase,
     RateUnratedAnchorAmountsUseCase,
     ReconcilePaidTransactionsUseCase,
@@ -69,6 +70,7 @@ class TransactionsProvider(Provider):
     plan_discount_usage = alias(source=TransactionRepository, provides=PlanDiscountUsage)
     use_cases = provide_all(
         CreateCheckoutUseCase,
+        QuoteCatalogueUseCase,
         QuoteCheckoutUseCase,
         RateUnratedAnchorAmountsUseCase,
         CreateTestPaymentUseCase,

@@ -15,26 +15,6 @@ AT = datetime(2026, 12, 1, 10, 30, 15, 120000, tzinfo=timezone.utc)
 
 
 @pytest.fixture
-async def bot(session) -> None:
-    settings = SettingsRepository(session)
-    await settings.update_bot_settings(UpdateBotSettingsDto(token="1:secret"))
-    await settings.set_bot_username("shop_bot")
-
-
-@pytest.fixture
-def add_user(user_repository):
-    async def add(telegram_id, name):
-        return await user_repository.create(CreateUserDto(name=name, telegram_id=telegram_id))
-
-    return add
-
-
-@pytest.fixture
-async def owner(add_user):
-    return await add_user(123, "owner")
-
-
-@pytest.fixture
 def link(session, referral_repository):
     async def add(referrer, referred, level=1):
         edge = await referral_repository.create_referral(

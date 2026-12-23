@@ -1,14 +1,20 @@
 import hmac
 from decimal import Decimal
-from typing import Optional
+from typing import Optional, Union
 
 from loguru import logger
 
 from app.core.constants import ZERO_AMOUNT
 from app.core.db.uow import UnitOfWork
-from app.core.enums import Currency, PaymentGatewayType, PaymentMethodKind, PlanAvailability
+from app.core.enums import (
+    Currency,
+    PaymentGatewayType,
+    PaymentMethodKind,
+    PlanAvailability,
+    PurchaseType,
+)
 from app.core.error_codes import ErrorCode
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import AppError, NotFoundError
 from app.core.utils.time import datetime_now
 from app.modules.gateways import GatewayRepository, gateway_min_amount, markup_method
 from app.modules.plans import PlanDto, PlanRepository
@@ -20,7 +26,7 @@ from app.modules.subscriptions import (
     SubscriptionRepository,
     get_owned_target,
 )
-from app.modules.transactions.dto import PriceQuote
+from app.modules.transactions.dto import CataloguePlanDto, PriceQuote
 from app.modules.transactions.gateways.registry import gateway_currency
 from app.modules.transactions.ports import PromocodeLiveness
 from app.modules.transactions.pricing import min_amount_on_step, quote_price
@@ -35,6 +41,12 @@ def link_code_matches(plan: PlanDto, plan_code: Optional[str]) -> bool:
     return plan_code is not None and hmac.compare_digest(
         plan_code.encode(), plan.public_code.encode()
     )
+
+
+def _plan_not_found(plan_id: int) -> NotFoundError:
+    # Same answer as a missing plan: a distinct one would let anyone
+    # walk plan ids and learn which hidden plans exist.
+    return NotFoundError(f"Plan '{plan_id}' not found", code=ErrorCode.PLAN_NOT_FOUND)
 
 
 class CheckoutPricer:
@@ -87,10 +99,46 @@ class CheckoutPricer:
                 plan, plan_code
             )
         if not allowed:
-            # Same answer as a missing plan: a distinct one would let anyone
-            # walk plan ids and learn which hidden plans exist.
-            raise NotFoundError(f"Plan '{plan_id}' not found", code=ErrorCode.PLAN_NOT_FOUND)
+            raise _plan_not_found(plan_id)
         return plan, user
+
+    async def load_purchasable_plans(
+        self, user_id: int, items: list[CataloguePlanDto]
+    ) -> tuple[dict[int, Union[PlanDto, AppError]], UserDto]:
+        """load_purchasable_plan for a whole catalogue, each refusal in its plan's place."""
+        user = await self._user_repository.find_by_id(user_id)
+        if user is None:
+            raise NotFoundError(f"User '{user_id}' not found", code=ErrorCode.USER_NOT_FOUND)
+        plans = {
+            plan.id: plan
+            for plan in await self._plan_repository.list_by_ids([item.plan_id for item in items])
+        }
+        sold = [
+            plans[item.plan_id]
+            for item in items
+            if item.purchase is not PurchaseType.RENEW
+            and item.plan_id in plans
+            and link_code_matches(plans[item.plan_id], item.code)
+        ]
+        allowed = {plan.id for plan in await self._eligibility.purchasable(sold, user)}
+        loaded: dict[int, Union[PlanDto, AppError]] = {}
+        for item in items:
+            plan = plans.get(item.plan_id)
+            if (
+                plan is not None
+                and item.purchase is PurchaseType.RENEW
+                and item.target_id is not None
+            ):
+                try:
+                    renewable = await self._eligibility.renewable([plan], user.id, item.target_id)
+                except AppError as error:
+                    loaded[item.plan_id] = error
+                    continue
+                allowed.update(found.id for found in renewable)
+            loaded[item.plan_id] = (
+                plan if plan is not None and plan.id in allowed else _plan_not_found(item.plan_id)
+            )
+        return loaded, user
 
     async def drop_dead_promocode_discounts(self, user: UserDto) -> UserDto:
         sources = {

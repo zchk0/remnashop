@@ -1,14 +1,20 @@
 from dishka import Provider, Scope, provide, provide_all
 
 from app.modules.tobevpn.avatar_cache import DeviceAvatarCache
+from app.modules.tobevpn.catalogue import DeviceCatalogue
 from app.modules.tobevpn.repository import (
+    DevicePlanRepository,
     DevicePromocodeRepository,
     DeviceReferralRepository,
     DeviceSessionRepository,
+    DeviceSubscriptionRepository,
 )
+from app.modules.tobevpn.traffic_reset import DeviceTrafficReset
 from app.modules.tobevpn.usecases import (
     AuthenticateDeviceUseCase,
+    GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
+    GetDeviceCatalogueUseCase,
     GetDeviceTrialConfigUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceReferralsUseCase,
@@ -22,11 +28,17 @@ class ToBeVpnProvider(Provider):
         DeviceSessionRepository,
         DevicePromocodeRepository,
         DeviceReferralRepository,
+        DeviceSubscriptionRepository,
+        DevicePlanRepository,
     )
     device_avatar_cache = provide(DeviceAvatarCache)
+    device_catalogue = provide(DeviceCatalogue)
+    device_traffic_reset = provide(DeviceTrafficReset)
     usecases = provide_all(
         AuthenticateDeviceUseCase,
+        GetDeviceAccountUseCase,
         GetDeviceAvatarUseCase,
+        GetDeviceCatalogueUseCase,
         GetDeviceTrialConfigUseCase,
         ListAppliedPromocodesUseCase,
         ListDeviceReferralsUseCase,

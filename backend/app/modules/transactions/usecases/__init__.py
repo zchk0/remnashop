@@ -29,6 +29,7 @@ from app.modules.transactions.usecases.preview_refund import PreviewRefundUseCas
 from app.modules.transactions.usecases.prune_expired_transactions import (
     PruneExpiredTransactionsUseCase,
 )
+from app.modules.transactions.usecases.quote_catalogue import QuoteCatalogueUseCase
 from app.modules.transactions.usecases.quote_checkout import QuoteCheckoutUseCase
 from app.modules.transactions.usecases.rate_unrated_anchor_amounts import (
     RateUnratedAnchorAmountsUseCase,
@@ -63,6 +64,7 @@ __all__ = [
     "NotifyPaymentWaitlistUseCase",
     "PreviewRefundUseCase",
     "PruneExpiredTransactionsUseCase",
+    "QuoteCatalogueUseCase",
     "QuoteCheckoutUseCase",
     "RateUnratedAnchorAmountsUseCase",
     "ReconcilePaidTransactionsUseCase",

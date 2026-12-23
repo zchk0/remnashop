@@ -11,6 +11,7 @@ from app.modules.tobevpn.dto import (
     DeviceReferralDto,
     DeviceReferralUserDto,
     DeviceSessionDto,
+    DeviceSubscriptionRefDto,
 )
 
 
@@ -129,3 +130,42 @@ class DeviceReferralRepository:
 
     def _to_dto(self, row: RowMapping) -> DeviceReferralDto:
         return DeviceReferralDto.model_validate(dict(row))
+
+
+class DeviceSubscriptionRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def find_current(self, user_id: int) -> Optional[DeviceSubscriptionRefDto]:
+        """The one the apps show: the chosen one, else the newest active, else the newest."""
+        result = await self._session.execute(
+            text("""
+                SELECT s.id, e.user_remna_id
+                  FROM public.subscriptions AS s
+                  LEFT JOIN tobevpn.profile AS p ON p.user_id = s.user_id
+                  LEFT JOIN tobevpn.subscription_extra AS e
+                    ON e.subscription_id = s.id AND e.panel_user_id = s.remnawave_user_id
+                 WHERE s.user_id = :user_id AND s.status <> 'DELETED'
+                 ORDER BY (s.id = p.current_subscription_id) DESC NULLS LAST,
+                          (s.status = 'ACTIVE') DESC, s.created_at DESC, s.id DESC
+                 LIMIT 1
+            """),
+            {"user_id": user_id},
+        )
+        row = result.mappings().one_or_none()
+        return self._to_dto(row) if row is not None else None
+
+    def _to_dto(self, row: RowMapping) -> DeviceSubscriptionRefDto:
+        return DeviceSubscriptionRefDto.model_validate(dict(row))
+
+
+class DevicePlanRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def list_showing_discount(self) -> set[int]:
+        """Ids of the plans whose longer periods are labelled with what they save."""
+        result = await self._session.scalars(
+            text("SELECT plan_id FROM tobevpn.plan_flags WHERE show_duration_discount")
+        )
+        return set(result)

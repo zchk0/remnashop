@@ -1,4 +1,4 @@
-from typing import Annotated, Final, Union
+from typing import Annotated, Final, Optional, Union
 
 from dishka import FromDishka
 from dishka.integrations.fastapi import inject
@@ -14,8 +14,13 @@ from app.modules.tobevpn.api.dependencies import (
 )
 from app.modules.tobevpn.api.errors import DeviceError, DeviceRoute
 from app.modules.tobevpn.api.schemas import (
+    DeviceAccountResponse,
+    DeviceCatalogueResponse,
     DeviceConfigMissingResponse,
     DeviceConfigResponse,
+    DeviceCurrentAccountResponse,
+    DevicePlanResponse,
+    DevicePlansResponse,
     DevicePromocodePageResponse,
     DevicePromocodeResponse,
     DevicePromocodesResponse,
@@ -28,7 +33,9 @@ from app.modules.tobevpn.api.schemas import (
 from app.modules.tobevpn.dto import ListAppliedPromocodesDto, ListDeviceReferralsDto
 from app.modules.tobevpn.exceptions import DeviceTelegramError
 from app.modules.tobevpn.usecases import (
+    GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
+    GetDeviceCatalogueUseCase,
     GetDeviceTrialConfigUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceReferralsUseCase,
@@ -54,6 +61,30 @@ async def get_device_config(
         return DeviceConfigMissingResponse()
     return DeviceConfigResponse(
         data=DeviceTrialConfigResponse.model_validate(config, from_attributes=True)
+    )
+
+
+@router.get("/purchase/plans")
+@inject
+async def list_device_plans(
+    session: CurrentDevice,
+    get_device_catalogue_use_case: FromDishka[GetDeviceCatalogueUseCase],
+    telegram_id: Annotated[Optional[int], Query()] = None,
+) -> DevicePlansResponse:
+    own_id = linked_telegram_id(session)
+    if telegram_id is not None and telegram_id != own_id:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "telegram_id does not match current device session"
+        )
+    catalogue = await get_device_catalogue_use_case.execute(own_id)
+    if catalogue is None:
+        raise DeviceError(status.HTTP_404_NOT_FOUND, "User not found")
+    return DevicePlansResponse(
+        data=DeviceCatalogueResponse(
+            telegram_id=own_id,
+            effective_discount_percent=catalogue.discount_percent,
+            plans=[DevicePlanResponse.from_dto(plan) for plan in catalogue.plans],
+        )
     )
 
 
@@ -94,6 +125,19 @@ async def list_device_referrals(
             offset=offset,
         )
     )
+
+
+@router.get("/subscription/current-plan")
+@inject
+async def get_device_account(
+    session: CurrentDevice,
+    get_device_account_use_case: FromDishka[GetDeviceAccountUseCase],
+) -> DeviceCurrentAccountResponse:
+    telegram_id = linked_telegram_id(session)
+    account = await get_device_account_use_case.execute(telegram_id)
+    if account is None:
+        raise DeviceError(status.HTTP_404_NOT_FOUND, "User not found")
+    return DeviceCurrentAccountResponse(data=DeviceAccountResponse.from_dto(telegram_id, account))
 
 
 @router.get("/user/avatar", response_class=Response)

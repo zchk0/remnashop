@@ -157,14 +157,14 @@ async def test_device_quote_batch(
                 plan_id=plan.id if purchase == "RENEW" else plan.id + 100,
             )
     calls = 0
-    original = CheckoutPricer.load_purchasable_plan
+    original = CheckoutPricer.load_purchasable_plans
 
     async def counted(*args, **kwargs):
         nonlocal calls
         calls += 1
         return await original(*args, **kwargs)
 
-    monkeypatch.setattr(CheckoutPricer, "load_purchasable_plan", counted)
+    monkeypatch.setattr(CheckoutPricer, "load_purchasable_plans", counted)
     endpoint = "/internal/device-quotes"
     payload = {
         "user_id": user_id,

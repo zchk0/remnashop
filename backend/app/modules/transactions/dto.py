@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum, auto
@@ -19,6 +19,7 @@ from app.core.enums import (
     PurchaseType,
     TransactionStatus,
 )
+from app.core.exceptions import AppError
 from app.modules.subscriptions import PlanSnapshot, RollbackPreviewDto
 from app.modules.users import UserDto
 
@@ -246,6 +247,44 @@ class QuoteCheckoutDto:
     renew_subscription_id: Optional[int] = None
     # a CHANGE quote: the subscription being changed, for its credit
     change_subscription_id: Optional[int] = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class CataloguePlanDto:
+    plan_id: int
+    days: list[int]
+    purchase: PurchaseType
+    # the subscription renewed or changed
+    target_id: Optional[int] = None
+    code: Optional[str] = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class MethodQuoteDto:
+    method: PaymentMethodDto
+    price: PriceQuote
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanQuotesDto:
+    durations: dict[int, list[MethodQuoteDto]] = field(default_factory=dict)
+    # why checkout would refuse the plan
+    refusal: Optional[AppError] = None
+    # a change to the plan the subscription already has
+    is_current: bool = False
+
+    @property
+    def is_sold(self) -> bool:
+        return self.refusal is None and not self.is_current
+
+
+@dataclass(frozen=True, kw_only=True)
+class CatalogueQuotesDto:
+    # None until the telegram process has reported it: no links and no methods then
+    bot_username: Optional[str]
+    plans: dict[int, PlanQuotesDto]
+    # a change credit follows the traffic spent, so these prices don't keep
+    depends_on_usage: bool
 
 
 @dataclass(frozen=True, kw_only=True)
