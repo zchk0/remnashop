@@ -1,17 +1,22 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, Optional
+from enum import auto
+from typing import Any, Final, Optional
 from uuid import UUID
 
+from pydantic import BaseModel, Field, SecretStr
 from remnapy.models import GetSubscriptionInfoResponseDto
 from remnapy.models.hwid import HwidDeviceDto
 
 from app.core.dto import BaseDto
-from app.core.enums import Currency, PlanType, PurchaseType, SubscriptionStatus
+from app.core.enums import Currency, PlanType, PurchaseType, SubscriptionStatus, UpperStrEnum
 from app.modules.plans import PlanDto
 from app.modules.subscriptions import SubscriptionDto
 from app.modules.transactions import MethodQuoteDto
+
+NOTIFICATION_PREVIEW_LENGTH: Final[int] = 180
+PUSH_LIFETIME: Final[timedelta] = timedelta(days=1)
 
 
 class DeviceSessionDto(BaseDto):
@@ -161,3 +166,97 @@ class DeviceAccountDto:
     username: Optional[str]
     is_admin: bool
     current: Optional[DeviceSubscriptionDto]
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotificationReaderDto:
+    """`key` owns the read marks: an account shares them between its devices."""
+
+    key: str
+    user_id: Optional[int]
+    is_guest: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceNotificationItemDto:
+    id: UUID
+    title: str
+    preview: str
+    published_at: datetime
+    read_at: Optional[datetime]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceNotificationDto:
+    id: UUID
+    title: str
+    body: str
+    action: Optional[str]
+    published_at: datetime
+    read_at: Optional[datetime]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceNotificationRefDto:
+    session: DeviceSessionDto
+    notification_id: UUID
+
+
+@dataclass(frozen=True, kw_only=True)
+class RegisterPushTokenDto:
+    session: DeviceSessionDto
+    token: SecretStr
+
+
+class NotificationAudience(UpperStrEnum):
+    ALL = auto()
+    PLAN = auto()
+    SUBSCRIBED = auto()
+    UNSUBSCRIBED = auto()
+    EXPIRED = auto()
+    TRIAL = auto()
+    AVAILABLE_TASKS = auto()
+
+
+class ScheduledNotificationDto(BaseModel):
+    id: UUID
+    audience: NotificationAudience
+    plan_id: Optional[int]
+    is_public: bool
+    guests_only: bool
+    telegram_linked_only: bool
+    queue_push: bool
+
+
+class DevicePushDto(BaseModel):
+    id: int
+    attempts: int
+    device_id: str
+    session_id: UUID
+    notification_id: UUID
+    title: str
+    body: str
+    action: Optional[str]
+    published_at: datetime
+    token: SecretStr
+
+    @property
+    def expires_at(self) -> datetime:
+        return self.published_at + PUSH_LIFETIME
+
+
+@dataclass(frozen=True, kw_only=True)
+class PushResultDto:
+    is_delivered: bool = False
+    is_unregistered: bool = False
+    # seconds; None when another attempt can't help
+    retry_after: Optional[float] = None
+
+
+class FcmServiceAccountDto(BaseModel):
+    """The part of Google's key file the sender needs."""
+
+    project_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{2,63}$")
+    client_email: str = Field(min_length=1)
+    private_key: SecretStr
+    private_key_id: Optional[str] = None

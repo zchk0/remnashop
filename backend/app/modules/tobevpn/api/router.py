@@ -1,4 +1,5 @@
 from typing import Annotated, Final, Optional, Union
+from uuid import UUID
 
 from dishka import FromDishka
 from dishka.integrations.fastapi import inject
@@ -20,6 +21,11 @@ from app.modules.tobevpn.api.schemas import (
     DeviceConfigMissingResponse,
     DeviceConfigResponse,
     DeviceCurrentAccountResponse,
+    DeviceNotificationItemResponse,
+    DeviceNotificationReadResponse,
+    DeviceNotificationReadResultResponse,
+    DeviceNotificationResultResponse,
+    DeviceNotificationsResponse,
     DevicePlanResponse,
     DevicePlansResponse,
     DevicePromocodePageResponse,
@@ -41,28 +47,51 @@ from app.modules.tobevpn.api.schemas import (
     PanelSubscriptionResponse,
     PanelUserResponse,
     PanelUsersResponse,
+    RegisterPushTokenRequest,
 )
-from app.modules.tobevpn.dto import ListAppliedPromocodesDto, ListDeviceReferralsDto
-from app.modules.tobevpn.exceptions import DevicePanelError, DeviceTelegramError
+from app.modules.tobevpn.dto import (
+    DeviceNotificationRefDto,
+    ListAppliedPromocodesDto,
+    ListDeviceReferralsDto,
+    RegisterPushTokenDto,
+)
+from app.modules.tobevpn.exceptions import (
+    AndroidSessionRequiredError,
+    DevicePanelError,
+    DeviceSessionChangedError,
+    DeviceTelegramError,
+    DeviceUserBlockedError,
+    InvalidPushTokenError,
+    PushTokenConflictError,
+)
 from app.modules.tobevpn.usecases import (
     GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
+    GetDeviceNotificationUseCase,
     GetDeviceTrialConfigUseCase,
     GetPanelSubscriptionInfoUseCase,
     ListAppliedPromocodesUseCase,
+    ListDeviceNotificationsUseCase,
     ListDeviceReferralsUseCase,
     ListPanelDevicesUseCase,
     ListPanelNodesUseCase,
     ListPanelUsersUseCase,
+    ReadDeviceNotificationUseCase,
+    RegisterPushTokenUseCase,
 )
 
 # fixed by the released apps, apart from the dashboard's page sizes
 _PAGE_LIMIT: Final[int] = 100
 _REFERRALS_LIMIT: Final[int] = 20
 _PANEL_RETRY_AFTER_S: Final[str] = "5"
+_FEED_CACHE_CONTROL: Final[str] = "private, no-store"
 
 router = APIRouter(prefix="/api", route_class=DeviceRoute, include_in_schema=False)
+
+
+def _blocked() -> DeviceError:
+    return DeviceError(status.HTTP_403_FORBIDDEN, "User is blocked", code="USER_BLOCKED")
 
 
 @router.get("/config")
@@ -79,6 +108,93 @@ async def get_device_config(
     return DeviceConfigResponse(
         data=DeviceTrialConfigResponse.model_validate(config, from_attributes=True)
     )
+
+
+@router.get("/device/notifications")
+@inject
+async def list_device_notifications(
+    session: CurrentDevice,
+    response: Response,
+    list_device_notifications_use_case: FromDishka[ListDeviceNotificationsUseCase],
+) -> DeviceNotificationsResponse:
+    try:
+        items = await list_device_notifications_use_case.execute(session)
+    except DeviceUserBlockedError as error:
+        raise _blocked() from error
+    response.headers["Cache-Control"] = _FEED_CACHE_CONTROL
+    return DeviceNotificationsResponse(
+        data=[
+            DeviceNotificationItemResponse.model_validate(item, from_attributes=True)
+            for item in items
+        ]
+    )
+
+
+@router.get("/device/notifications/{notification_id}")
+@inject
+async def get_device_notification(
+    notification_id: UUID,
+    session: CurrentDevice,
+    response: Response,
+    get_device_notification_use_case: FromDishka[GetDeviceNotificationUseCase],
+) -> DeviceNotificationResultResponse:
+    try:
+        notification = await get_device_notification_use_case.execute(
+            DeviceNotificationRefDto(session=session, notification_id=notification_id)
+        )
+    except DeviceUserBlockedError as error:
+        raise _blocked() from error
+    if notification is None:
+        raise DeviceError(status.HTTP_404_NOT_FOUND, "Notification not found")
+    response.headers["Cache-Control"] = _FEED_CACHE_CONTROL
+    return DeviceNotificationResultResponse.from_dto(notification)
+
+
+@router.post("/device/notifications/{notification_id}/read")
+@inject
+async def read_device_notification(
+    notification_id: UUID,
+    session: CurrentDevice,
+    read_device_notification_use_case: FromDishka[ReadDeviceNotificationUseCase],
+) -> DeviceNotificationReadResultResponse:
+    try:
+        read_at = await read_device_notification_use_case.execute(
+            DeviceNotificationRefDto(session=session, notification_id=notification_id)
+        )
+    except DeviceUserBlockedError as error:
+        raise _blocked() from error
+    if read_at is None:
+        raise DeviceError(status.HTTP_404_NOT_FOUND, "Notification not found")
+    return DeviceNotificationReadResultResponse(
+        data=DeviceNotificationReadResponse(read_at=read_at)
+    )
+
+
+@router.put(
+    "/device/push-registration",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+@inject
+async def register_push_token(
+    body: RegisterPushTokenRequest,
+    session: CurrentDevice,
+    register_push_token_use_case: FromDishka[RegisterPushTokenUseCase],
+) -> None:
+    try:
+        await register_push_token_use_case.execute(
+            RegisterPushTokenDto(session=session, token=body.token)
+        )
+    except AndroidSessionRequiredError as error:
+        raise DeviceError(status.HTTP_403_FORBIDDEN, "Android device session required") from error
+    except InvalidPushTokenError as error:
+        raise DeviceError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid Firebase registration"
+        ) from error
+    except PushTokenConflictError as error:
+        raise DeviceError(status.HTTP_409_CONFLICT, "Firebase registration changed") from error
+    except DeviceSessionChangedError as error:
+        raise DeviceError(status.HTTP_401_UNAUTHORIZED, "Device session changed") from error
 
 
 @router.get("/device/traffic")

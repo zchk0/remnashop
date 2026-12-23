@@ -1,12 +1,12 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal, Optional, Union
+from typing import Final, Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import Field, field_serializer, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_serializer, field_validator
 from remnapy.enums import TrafficLimitStrategy, UserStatus
 
-from app.core.constants import GB_TO_BYTES
+from app.core.constants import GB_TO_BYTES, T_ME
 from app.core.dto import ResponseModel
 from app.core.enums import (
     Currency,
@@ -16,13 +16,20 @@ from app.core.enums import (
     SubscriptionStatus,
 )
 from app.modules.tobevpn.dto import (
+    NOTIFICATION_PREVIEW_LENGTH,
     DeviceAccountDto,
+    DeviceNotificationDto,
     DevicePlanDto,
     DeviceSubscriptionDto,
     PanelDevicesDto,
     PanelSubscriptionInfoDto,
 )
 from app.modules.transactions import DeviceMethodResponse, device_methods
+
+# a stored preset -> what the apps open and the button's label
+_NOTIFICATION_LINKS: Final[dict[str, tuple[str, str]]] = {
+    "channel": (f"{T_ME}meow_meow_vpn", "Перейти в канал"),
+}
 
 
 class DevicePromocodePlanResponse(ResponseModel):
@@ -514,3 +521,62 @@ class PanelSubscriptionMissingResponse(ResponseModel):
 
 class PanelSubscriptionInfoResponse(ResponseModel):
     response: Union[PanelSubscriptionResponse, PanelSubscriptionMissingResponse]
+
+
+class DeviceNotificationItemResponse(ResponseModel):
+    id: UUID
+    title: str
+    preview: str
+    published_at: datetime
+    read_at: Optional[datetime]
+
+
+class DeviceNotificationsResponse(ResponseModel):
+    success: Literal[True] = True
+    data: list[DeviceNotificationItemResponse]
+
+
+class DeviceNotificationResponse(DeviceNotificationItemResponse):
+    body: str
+    action: Optional[str]
+
+
+class DeviceNotificationLinkResponse(DeviceNotificationResponse):
+    action_url: str
+    action_label: str
+
+
+class DeviceNotificationResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: Union[DeviceNotificationLinkResponse, DeviceNotificationResponse]
+
+    @classmethod
+    def from_dto(cls, notification: DeviceNotificationDto) -> "DeviceNotificationResultResponse":
+        plain = DeviceNotificationResponse(
+            id=notification.id,
+            title=notification.title,
+            preview=notification.body[:NOTIFICATION_PREVIEW_LENGTH],
+            published_at=notification.published_at,
+            read_at=notification.read_at,
+            body=notification.body,
+            action=notification.action,
+        )
+        link = _NOTIFICATION_LINKS.get(notification.action or "")
+        if link is None:
+            return cls(data=plain)
+        url, label = link
+        fields = {**plain.model_dump(), "action": "url", "action_url": url, "action_label": label}
+        return cls(data=DeviceNotificationLinkResponse(**fields))
+
+
+class DeviceNotificationReadResponse(ResponseModel):
+    read_at: datetime
+
+
+class DeviceNotificationReadResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceNotificationReadResponse
+
+
+class RegisterPushTokenRequest(BaseModel):
+    token: SecretStr = Field(min_length=1, max_length=512)

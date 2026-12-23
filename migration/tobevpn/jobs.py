@@ -1,6 +1,7 @@
 """Run just the fork jobs used by the private API, never its global scheduler."""
 
 import asyncio
+import os
 from contextlib import suppress
 
 from dishka import AsyncContainer
@@ -36,9 +37,11 @@ async def recover(container: AsyncContainer) -> None:
 
 
 async def schedule(container: AsyncContainer) -> None:
+    # The main worker takes the announcements over; the same variable switches it on.
+    jobs = (recover,) if os.getenv("TOBEVPN_PUSH_HANDLER") == "worker" else (deliver, recover)
     while True:
         await asyncio.sleep(60)
-        for job in (deliver, recover):
+        for job in jobs:
             try:
                 await job(container)
             except Exception as exc:

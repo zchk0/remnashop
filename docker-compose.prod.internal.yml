@@ -55,6 +55,7 @@ x-device: &device
     PILOT_QUOTES_ENABLED: "1"
     TOBEVPN_ENABLED: "true"
     TOBEVPN_FCM_SERVICE_ACCOUNT_JSON: ${TOBEVPN_FCM_SERVICE_ACCOUNT_JSON:-}
+    TOBEVPN_PUSH_HANDLER: ${TOBEVPN_PUSH_HANDLER:-device}
     TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB: ${TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB:-0}
     BOT_TOKEN: ${BOT_TOKEN:?}
     BOT_SECRET_TOKEN: ${BOT_SECRET_TOKEN:?}
@@ -174,6 +175,10 @@ services:
   worker:
     <<: *shop
     command: ["worker"]
+    environment:
+      <<: *shop-env
+      TOBEVPN_FCM_SERVICE_ACCOUNT_JSON: ${TOBEVPN_FCM_SERVICE_ACCOUNT_JSON:-}
+      TOBEVPN_PUSH_HANDLER: ${TOBEVPN_PUSH_HANDLER:-device}
 
   scheduler:
     <<: *shop
