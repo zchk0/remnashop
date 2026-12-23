@@ -505,6 +505,10 @@ ntf-recurring =
     .unavailable = Auto-renewal is unavailable. Pay for the subscription with YooKassa or contact support.
 msg-purchase-pay = Your order is ready. Tap the button below to pay.
 msg-purchase-link-choice = You already have a { $plan_name } subscription. Renew it or buy another one?
+msg-purchase-link-target = { $purchase_type ->
+    [RENEW] Which subscription do you want to renew?
+   *[CHANGE] Which subscription do you want to move to the new plan?
+}
 msg-purchase-new-choice = You already have a paid subscription. Are you sure you want to buy another one instead of renewing it?
 msg-purchase-renew-choice = You already have a paid subscription { $plan_name }. Renew it or buy another one?
 
@@ -534,6 +538,8 @@ btn-purchase =
     .menu-icon = ↩️
     .link-renew = Renew: { $subscription }
     .link-renew-icon = 🔄
+    .link-change = Change plan: { $subscription }
+    .link-change-icon = 🔁
     .link-new = Buy a new one
     .link-new-icon = 💸
     .confirm-new = Yes, buy a new one

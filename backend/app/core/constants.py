@@ -56,6 +56,8 @@ TELEGRAM_SIGNIN_CONFIRM_PREFIX: Final[str] = f"{TELEGRAM_LINK_CALLBACK_PREFIX}in
 TELEGRAM_SIGNIN_DECLINE_PREFIX: Final[str] = f"{TELEGRAM_LINK_CALLBACK_PREFIX}in:n:"
 REFERRAL_START_PREFIX: Final[str] = "ref_"
 PLAN_START_PREFIX: Final[str] = "plan_"
+# buy_<plan id>_<days>: straight to payment, from the ToBeVPN apps
+BUY_LINK_START_PREFIX: Final[str] = "buy_"
 AD_LINK_START_PREFIX: Final[str] = "ad_"
 PROMOCODE_START_PREFIX: Final[str] = "promo_"
 # t.me/<bot>?start=<section>: what the menu's own buttons open, for posts, support replies

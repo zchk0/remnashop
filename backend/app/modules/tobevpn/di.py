@@ -12,6 +12,7 @@ from app.modules.tobevpn.repository import (
 from app.modules.tobevpn.traffic_reset import DeviceTrafficReset
 from app.modules.tobevpn.usecases import (
     AuthenticateDeviceUseCase,
+    GetCurrentSubscriptionUseCase,
     GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
@@ -36,6 +37,7 @@ class ToBeVpnProvider(Provider):
     device_traffic_reset = provide(DeviceTrafficReset)
     usecases = provide_all(
         AuthenticateDeviceUseCase,
+        GetCurrentSubscriptionUseCase,
         GetDeviceAccountUseCase,
         GetDeviceAvatarUseCase,
         GetDeviceCatalogueUseCase,

@@ -37,7 +37,7 @@ from app.telegram.states import MainMenu, Promocode, Purchase, Referrals
 router = Router(name=__name__)
 
 
-async def _open_over_menu(
+async def open_over_menu(
     dialog_manager: DialogManager, state: State, data: Optional[dict[str, Any]] = None
 ) -> None:
     # over the menu, so "Back" lands there as from the menu's own button
@@ -71,7 +71,7 @@ async def on_buy_link(
         await open_subscriptions(dialog_manager, owned)
         await answer_notice(message, get_translator(i18n, user).get("ntf-purchase.limit-reached"))
         return
-    await _open_over_menu(dialog_manager, Purchase.PLAN, {"purchase_type": PurchaseType.NEW.value})
+    await open_over_menu(dialog_manager, Purchase.PLAN, {"purchase_type": PurchaseType.NEW.value})
 
 
 @router.message(CommandStart(deep_link=True, magic=F.args == RENEW_START_PAYLOAD))
@@ -88,7 +88,7 @@ async def on_renew_link(
     # as the card's Renew button: a trial is bought anew, an unlimited one has nothing to renew
     renewable = [s for s in owned if not s.is_trial and not s.is_unlimited]
     if len(renewable) == 1:
-        await _open_over_menu(
+        await open_over_menu(
             dialog_manager,
             Purchase.PLAN,
             {"purchase_type": PurchaseType.RENEW.value, SELECTED_SUBSCRIPTION_KEY: renewable[0].id},
@@ -151,14 +151,14 @@ async def on_referrals_link(
     owned = await list_own_subscriptions(user)
     _, referral_enabled, _ = await menu_flags(owned, get_shop_settings, get_referral_settings)
     if referral_enabled:
-        await _open_over_menu(dialog_manager, Referrals.MAIN)
+        await open_over_menu(dialog_manager, Referrals.MAIN)
     else:
         await _open_menu(dialog_manager)
 
 
 @router.message(CommandStart(deep_link=True, magic=F.args == PROMOCODE_INPUT_START_PAYLOAD))
 async def on_promocode_input_link(message: Message, dialog_manager: DialogManager) -> None:
-    await _open_over_menu(dialog_manager, Promocode.INPUT)
+    await open_over_menu(dialog_manager, Promocode.INPUT)
 
 
 @router.message(CommandStart(deep_link=True, magic=F.args == LEGAL_START_PAYLOAD))

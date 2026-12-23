@@ -786,6 +786,7 @@ def test_purchase_texts_exist_in_each_locale(locale: str) -> None:
         "method",
         "link-renew",
         "link-new",
+        "link-change",
         "renew-instead",
         "buy-another",
     } <= messages["btn-purchase"]
@@ -797,6 +798,7 @@ def test_purchase_texts_exist_in_each_locale(locale: str) -> None:
         "msg-purchase-confirm",
         "msg-purchase-pay",
         "msg-purchase-link-choice",
+        "msg-purchase-link-target",
         "msg-purchase-renew-choice",
     } <= messages.keys()
 

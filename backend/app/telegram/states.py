@@ -32,6 +32,10 @@ class Purchase(StatesGroup):
     NEW_CHOICE = State()
 
 
+class BuyLink(StatesGroup):
+    TARGET = State()
+
+
 class PaymentResult(StatesGroup):
     SUCCESS = State()
     FAILED = State()

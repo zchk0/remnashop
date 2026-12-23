@@ -19,6 +19,7 @@ from app.telegram.routers.legal import handlers as legal_handlers
 from app.telegram.routers.menu import section_links
 from app.telegram.routers.payments import handlers as payments_handlers
 from app.telegram.routers.promocode import deeplink as promocode_link
+from app.telegram.routers.purchase import buy_link
 from app.telegram.routers.purchase import deeplink as plan_link
 from app.telegram.routers.referrals import inline as referral_inline
 from app.telegram.routers.requirements import handlers as requirements_handlers
@@ -34,6 +35,7 @@ def setup_routers(router: Router) -> None:
         cabinet_auth_handlers.router,
         customer_notifications_handlers.router,
         plan_link.router,
+        buy_link.router,
         promocode_link.router,
         section_links.router,
         legal_handlers.router,
@@ -46,6 +48,7 @@ def setup_routers(router: Router) -> None:
         menu.trial_captcha.router,
         subscriptions.dialog.router,
         purchase.dialog.router,
+        buy_link.dialog,
         payment_result.dialog.router,
         promocode.dialog.router,
         referrals.dialog.router,

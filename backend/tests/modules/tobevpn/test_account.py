@@ -3,6 +3,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+from dishka import Scope
 from remnapy import RemnawaveSDK
 from remnapy.enums import TrafficLimitStrategy
 from sqlalchemy import text
@@ -11,6 +12,7 @@ from app.core.db.models.addon_entitlement import AddOnEntitlement
 from app.core.enums import AddOnType, SubscriptionStatus
 from app.core.utils.time import datetime_now
 from app.modules.subscriptions.dto import CreateSubscriptionDto
+from app.modules.tobevpn import GetCurrentSubscriptionUseCase
 from app.modules.tobevpn.traffic_reset import next_device_reset
 from tests.fakes.remnawave import _user_payload
 from tests.modules.subscriptions.factories import make_plan_snapshot
@@ -130,18 +132,26 @@ async def test_answer(account, bot, add_plan, add_subscription, session):
     }
 
 
-async def test_which_subscription_is_current(account, add_subscription, owner, session):
+async def test_which_subscription_is_current(
+    account, add_subscription, owner, session, test_container
+):
+    # links to the bot act on the subscription the app shows
+    async def linked():
+        async with test_container(scope=Scope.REQUEST) as request:
+            return await (await request.get(GetCurrentSubscriptionUseCase))(owner)
+
+    assert await linked() is None
     old = {"created_at": datetime(2026, 1, 1, tzinfo=timezone.utc)}
     active = await add_subscription(1, columns=old)
     newer = await add_subscription(2, status=SubscriptionStatus.EXPIRED)
     await add_subscription(3, status=SubscriptionStatus.DELETED)
-    assert (await account())["subscription"]["id"] == active
+    assert (await account())["subscription"]["id"] == await linked() == active
 
     await session.execute(
         text("INSERT INTO tobevpn.profile(user_id,current_subscription_id) VALUES(:u,:s)"),
         {"u": owner.id, "s": newer},
     )
-    assert (await account())["subscription"]["id"] == newer
+    assert (await account())["subscription"]["id"] == await linked() == newer
 
     # the chosen one is gone: back to the rule
     await session.execute(
