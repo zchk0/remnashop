@@ -922,6 +922,7 @@
       "SubscriptionFirstConnectedEvent": "Subscription first connected",
       "SubscriptionTrafficResetEvent": "Traffic reset",
       "SubscriptionRevokedEvent": "Subscription link reissued",
+      "DeviceLinkResetEvent": "Link reset after unlinking a device",
       "SubscriptionDeviceAddedEvent": "Device added",
       "SubscriptionDeviceRemovedEvent": "Device removed",
       "TorrentBlockerReportEvent": "Torrent traffic blocked",

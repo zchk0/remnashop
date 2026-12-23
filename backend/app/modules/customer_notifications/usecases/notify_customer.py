@@ -60,6 +60,7 @@ from app.modules.customer_notifications.waitlist import PAYMENTS_RESTORED
 from app.modules.email import SendEmailDispatch, load_email_brand, render_email
 from app.modules.notifications import (
     BotTokenSource,
+    CardBlock,
     NotificationRenderer,
     NotificationRendererFactory,
     NotificationRepository,
@@ -97,6 +98,7 @@ from app.modules.subscriptions import (
     current_plan_snapshots,
     next_traffic_reset,
 )
+from app.modules.tobevpn import DeviceLinkResetEvent
 from app.modules.transactions import (
     PaidOrderNotFulfilledEvent,
     TransactionRepository,
@@ -383,11 +385,13 @@ class NotifyCustomerUseCase(UseCase[NotifyCustomerDto, None]):
                 if data.subscription_id is not None
                 else None
             )
-            blocks = (
-                [plan_summary_block(renderer, user.language, subscription)]
-                if subscription is not None and data.event_type in _SHOWS_PLAN
-                else []
-            )
+            blocks: list[CardBlock] = []
+            if subscription is not None and data.event_type in _SHOWS_PLAN:
+                blocks.append(plan_summary_block(renderer, user.language, subscription))
+            if subscription is not None and data.event_type == DeviceLinkResetEvent.__name__:
+                # only here: the feed and the queued args never hold the link
+                label = renderer.text(user.language, "ntf-customer-new-link") or ""
+                blocks.append(("", "", [(label, subscription.url, True)]))
             text = (
                 # a one-line notice, like the bot's own "payments are off"
                 premium_emoji_html(f"<i>{escape(f'{emoji} {body}')}</i>")

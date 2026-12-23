@@ -97,6 +97,9 @@ ntf-customer-accounts-merged = Accounts merged.
     .title = Merged
 ntf-customer-promocode-discount-expiring = { $percent }% off ends soon.
     .title = Discount
+ntf-customer-device-link-reset = The old link is dead.
+    .title = Link reset
+ntf-customer-new-link = New link
 ntf-customer-payments-restored = Payments are back.
     .title = Payments
 ntf-customer-subscription-traffic-threshold = Used { $percent }%. Renew { $can_renew }.
@@ -1315,3 +1318,46 @@ async def test_traffic_threshold_is_dropped_for_an_active_row_past_its_expiry(
 
     assert await fx.feed_rows(user) == []
     assert fx.telegram.messages == []
+
+
+async def test_a_reset_link_reaches_only_the_telegram_text(fx: _Fixture) -> None:
+    user = await fx.create(name="l", telegram_id=8950, email="l@example.com")
+    async with fx.uow:
+        subscriptions = SubscriptionRepository(fx.orders.session)
+        subscription_id = await _seed_subscription(
+            subscriptions, user_id=user.id, remnawave_user_id=850_001, plan_id=1
+        )
+        # reissued again since the event: the customer gets the link that works now
+        await subscriptions.set_url(subscription_id, "https://example.test/s?a=1&b=<2>")
+    await fx.subscribe_push(user, SessionAudience.CABINET)
+
+    await fx.notify(user, "DeviceLinkResetEvent", subscription_id=subscription_id)
+
+    (message,) = fx.telegram.messages
+    assert message["text"] == (
+        "<b>🔔 Link reset</b>\n\n<blockquote>The old link is dead.</blockquote>\n\n"
+        "<blockquote>• <b>New link</b>: "
+        "<code>https://example.test/s?a=1&amp;b=&lt;2&gt;</code></blockquote>"
+    )
+    assert message["notification"]["args"] == {}
+    (row,) = await fx.feed_rows(user)
+    assert (row.args, row.subscription_id) == ({}, subscription_id)
+    ((_, push, _),) = fx.push.sent
+    assert "example.test" not in f"{push.body}{push.url}"
+
+
+async def test_a_reset_link_by_email_has_no_link_in_the_text(fx: _Fixture) -> None:
+    user = await fx.create(name="m", email="m@example.com")
+    async with fx.uow:
+        subscription_id = await _seed_subscription(
+            SubscriptionRepository(fx.orders.session),
+            user_id=user.id,
+            remnawave_user_id=850_002,
+            plan_id=1,
+        )
+
+    await fx.notify(user, "DeviceLinkResetEvent", subscription_id=subscription_id)
+
+    (message,) = fx.email.messages
+    assert "The old link is dead." in message["html"]
+    assert "example.com/sub" not in message["html"] + message["text"]

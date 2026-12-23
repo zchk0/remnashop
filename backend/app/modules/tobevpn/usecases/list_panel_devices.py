@@ -5,7 +5,7 @@ from remnapy import RemnawaveSDK
 from app.core.db.uow import UnitOfWork
 from app.modules.subscriptions import DeviceNameRepository, panel_users_where
 from app.modules.tobevpn.dto import PanelDeviceDto, PanelDevicesDto
-from app.modules.tobevpn.panel import panel_read
+from app.modules.tobevpn.panel import panel_call
 from app.modules.tobevpn.repository import DeviceSubscriptionRepository
 from app.modules.users import UserRepository
 
@@ -28,7 +28,7 @@ class ListPanelDevicesUseCase:
         self._uow = uow
 
     async def execute(self, telegram_id: int) -> Optional[PanelDevicesDto]:
-        async with panel_read("devices"):
+        async with panel_call("devices"):
             profiles = await panel_users_where(self._remnawave_sdk, telegram_id=telegram_id)
             if not profiles:
                 return None

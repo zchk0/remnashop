@@ -3,7 +3,7 @@ from remnapy.models import UserResponseDto
 
 from app.modules.subscriptions import panel_users_where
 from app.modules.tobevpn.exceptions import DevicePanelError
-from app.modules.tobevpn.panel import panel_read
+from app.modules.tobevpn.panel import panel_call
 
 
 class ListPanelUsersUseCase:
@@ -14,7 +14,7 @@ class ListPanelUsersUseCase:
 
     async def execute(self, telegram_id: int) -> list[UserResponseDto]:
         try:
-            async with panel_read("users"):
+            async with panel_call("users"):
                 return await panel_users_where(self._remnawave_sdk, telegram_id=telegram_id)
         except DevicePanelError:
             return []

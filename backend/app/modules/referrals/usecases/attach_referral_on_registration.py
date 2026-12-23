@@ -42,16 +42,23 @@ class AttachReferralOnRegistrationUseCase(UseCase[AttachReferralOnRegistrationDt
         if referrer is None or referrer.id == user.id or referrer.is_blocked:
             logger.info(f"{user.log} Referral code '{data.referral_code}' not usable, skipping")
             return
-        async with self._uow:
-            if await closes_cycle(self._referral_repository, referrer.id, user.id):
-                logger.info(f"{user.log} Referral code '{data.referral_code}' would close a cycle")
-                return
-            level = await edge_level(self._referral_repository, referrer.id, settings.max_level)
 
         try:
             async with self._uow:
+                # in id order, as an admin's link: two opposite ones can't pass the check together
+                for user_id in sorted((referrer.id, user.id)):
+                    await self._user_repository.find_for_update(user_id)
+                if await closes_cycle(self._referral_repository, referrer.id, user.id):
+                    logger.info(
+                        f"{user.log} Referral code '{data.referral_code}' would close a cycle"
+                    )
+                    return
+                level = await edge_level(self._referral_repository, referrer.id, settings.max_level)
                 edge = await self._referral_repository.create_referral(
                     referrer_id=referrer.id, referred_id=user.id, level=level
+                )
+                await self._referral_repository.relevel_downline(
+                    user.id, base_level=level, max_level=settings.max_level
                 )
                 days = await self._referral_repository.claim_invitation_days(user.id)
                 if days and settings.enabled:

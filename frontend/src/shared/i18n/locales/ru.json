@@ -998,6 +998,7 @@
       "SubscriptionFirstConnectedEvent": "Подписка подключена впервые",
       "SubscriptionTrafficResetEvent": "Трафик сброшен",
       "SubscriptionRevokedEvent": "Ссылка подписки перевыпущена",
+      "DeviceLinkResetEvent": "Ссылка сброшена при отвязке устройства",
       "SubscriptionDeviceAddedEvent": "Устройство добавлено",
       "SubscriptionDeviceRemovedEvent": "Устройство удалено",
       "TorrentBlockerReportEvent": "Торрент-трафик заблокирован",

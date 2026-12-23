@@ -213,6 +213,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   SubscriptionFirstConnectedEvent: Plug,
   SubscriptionTrafficResetEvent: RotateCcw,
   SubscriptionRevokedEvent: RefreshCcw,
+  DeviceLinkResetEvent: RefreshCcw,
   SubscriptionDeviceAddedEvent: Smartphone,
   SubscriptionDeviceRemovedEvent: MonitorX,
   TorrentBlockerReportEvent: ShieldBan,

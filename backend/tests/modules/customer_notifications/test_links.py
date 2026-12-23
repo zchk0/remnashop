@@ -14,6 +14,7 @@ _ORDER = {"order_id": 42}
     [
         *[(f"Subscription{n}Event", 7, {}, "/?sub=7") for n in _SUB],
         ("TorrentBlockerReportEvent", 7, {}, "/?sub=7"),
+        ("DeviceLinkResetEvent", 7, {}, "/?sub=7"),
         ("SubscriptionPurchasedEvent", None, {}, "/"),
         *[(f"Subscription{n}Event", 7, {}, "/?sub=7&renew=1") for n in _RENEW],
         ("SubscriptionExpiringEvent", None, {}, "/"),

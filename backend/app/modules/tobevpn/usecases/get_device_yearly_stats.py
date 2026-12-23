@@ -13,7 +13,7 @@ from app.modules.tobevpn.dto import (
     YearlyStatsDto,
 )
 from app.modules.tobevpn.exceptions import DevicePanelError, StatsYearOutOfRangeError
-from app.modules.tobevpn.panel import panel_read
+from app.modules.tobevpn.panel import panel_call
 from app.modules.tobevpn.repository import DeviceSubscriptionRepository
 from app.modules.tobevpn.traffic_ranking import LifetimeTrafficRanking
 from app.modules.tobevpn.yearly_repository import YearlyStatsRepository
@@ -110,7 +110,7 @@ class GetDeviceYearlyStatsUseCase:
         percentile: Optional[int] = None
         try:
             # one time limit for both: a slow answer leaves less for the ranking
-            async with panel_read("lifetime traffic"):
+            async with panel_call("lifetime traffic"):
                 profiles = await panel_users_where(self._remnawave_sdk, telegram_id=telegram_id)
                 if profiles:
                     lifetime_bytes = sum(int(user.lifetime_used_traffic_bytes) for user in profiles)

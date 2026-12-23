@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from hashlib import sha256
 from typing import Annotated, Final, Optional
 
@@ -8,9 +10,12 @@ from redis.asyncio import Redis
 
 from app.api.dependencies.rate_limit import enforce_rate_budget
 from app.api.errors import ApiError
+from app.core.constants import TTL_1D
 from app.core.utils.http import ip_rate_bucket, resolve_client_ip
+from app.core.utils.rate_counter import hit_counter, release_counter, user_rate_key
 from app.modules.tobevpn.api.errors import DeviceError
 from app.modules.tobevpn.dto import DeviceSessionDto
+from app.modules.tobevpn.exceptions import ReferrerRefusedError
 from app.modules.tobevpn.usecases import AuthenticateDeviceUseCase
 
 _RATE_BUCKET: Final[str] = "device"
@@ -19,6 +24,10 @@ _AVATAR_RATE_BUCKET: Final[str] = "device-avatar"
 _AVATAR_RATE_LIMIT: Final[int] = 20
 _ACTIVATION_RATE_BUCKET: Final[str] = "device-promocode"
 _ACTIVATION_RATE_LIMIT: Final[int] = 10
+_TRIAL_RATE_BUCKET: Final[str] = "device-trial"
+_TRIAL_RATE_LIMIT: Final[int] = 30
+_REFERRER_RATE_BUCKET: Final[str] = "device-referrer"
+_REFERRER_ERROR_LIMIT: Final[int] = 20
 
 
 async def limit_by_address(request: Request, redis: Redis) -> None:
@@ -52,6 +61,35 @@ async def limit_activation(session: DeviceSessionDto, redis: Redis) -> None:
     )
 
 
+async def limit_trial(request: Request, redis: Redis) -> None:
+    """By address: device ids are free to make up, and each one may get a panel user."""
+    identity = f"ip:{ip_rate_bucket(resolve_client_ip(request))}"
+    await enforce_rate_budget(redis, _TRIAL_RATE_BUCKET, identity, _TRIAL_RATE_LIMIT)
+
+
+@asynccontextmanager
+async def limit_referrer_errors(telegram_id: int, redis: Redis) -> AsyncIterator[None]:
+    """Counts refusals only: they would tell which Telegram ids are customers."""
+    key = user_rate_key(_REFERRER_RATE_BUCKET, telegram_id)
+    # taken before the check, so parallel guesses can't outrun the counter
+    if await hit_counter(redis, key, TTL_1D) > _REFERRER_ERROR_LIMIT:
+        await release_counter(redis, key)
+        raise DeviceError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Referrer assignment error limit exceeded",
+            headers={"Retry-After": str(max(1, await redis.ttl(key)))},
+        )
+    is_refused = False
+    try:
+        yield
+    except ReferrerRefusedError:
+        is_refused = True
+        raise
+    finally:
+        if not is_refused:
+            await release_counter(redis, key)
+
+
 @inject
 async def get_device_session(
     request: Request,
@@ -69,6 +107,13 @@ async def get_device_session(
         raise DeviceError(status.HTTP_401_UNAUTHORIZED, "Invalid or expired access token")
     await enforce_rate_budget(redis, _RATE_BUCKET, _device_identity(session.device_id), _RATE_LIMIT)
     return session
+
+
+def check_own_device(session: DeviceSessionDto, requested: Optional[str]) -> None:
+    if requested is not None and requested != session.device_id:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "device_id does not match current device session"
+        )
 
 
 CurrentDevice = Annotated[DeviceSessionDto, Depends(get_device_session)]

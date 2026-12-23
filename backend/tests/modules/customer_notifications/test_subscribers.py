@@ -38,6 +38,7 @@ from app.modules.subscriptions import (
     SubscriptionTrafficThresholdEvent,
     TorrentBlockerReportEvent,
 )
+from app.modules.tobevpn import DeviceLinkResetEvent
 from app.modules.transactions import (
     PaidOrderNotFulfilledEvent,
     TransactionCanceledEvent,
@@ -156,6 +157,7 @@ async def _dispatch(event: BaseEvent) -> AsyncMock:
         ),
         (SubscriptionNotConnectedEvent(user=_user(7), hours=24, **_SUB), 7, {"hours": 24}),
         (SubscriptionExpiredAgoEvent(user=_user(7), hours=24, **_SUB), 7, {"hours": 24}),
+        (DeviceLinkResetEvent(user=_user(7), **_SUB), 7, {}),
         (
             TorrentBlockerReportEvent(
                 user=_user(7), node_name="n", destination="d", blocked_until="t", **_SUB
@@ -309,6 +311,7 @@ async def test_lapsing_subscription_is_named_for_its_renew_button(event: BaseEve
             actor=_user(1), target=_user(9), plan_id=1, duration_days=5, **_SUB
         ),
         SubscriptionTrafficThresholdEvent(user=_user(7), **_SUB),
+        DeviceLinkResetEvent(user=_user(7), **_SUB),
         TorrentBlockerReportEvent(
             user=_user(7), node_name="n", destination="d", blocked_until="t", **_SUB
         ),

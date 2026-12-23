@@ -57,6 +57,7 @@ _ARGS: dict[str, dict[str, Union[str, int]]] = {
     "CabinetNewDeviceSignInEvent": {"ip": "1.2.3.4", "browser": "Firefox"},
     "PromocodeDiscountExpiringEvent": {"percent": 10, "code": "SALE", "hours": 1},
     "PaymentsRestored": {},
+    "DeviceLinkResetEvent": {},
     "TorrentBlockerReportEvent": {"block_unit": "minute", "block_span": 30},
     "ReferralRewardIssuedEvent": {"reward_type": "EXTRA_DAYS", "amount": 7},
     "ReferralAttachedEvent": {"rewarded": "yes"},

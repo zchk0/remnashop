@@ -77,7 +77,7 @@ from app.modules.subscriptions.trial_captcha import (
     TrialCaptcha,
     TrialChallenge,
 )
-from app.modules.subscriptions.unlimited import is_unlimited_expiry
+from app.modules.subscriptions.unlimited import expiry_after, is_unlimited_expiry
 from app.modules.subscriptions.usage import PanelTrafficUsage, traffic_spent_for_good
 from app.modules.subscriptions.usecases import (
     ActivateTrialSubscriptionUseCase,
@@ -179,6 +179,7 @@ __all__ = [
     "TrialChallenge",
     "can_renew",
     "current_plan_snapshots",
+    "expiry_after",
     "get_manageable_subscription",
     "get_owned_target",
     "get_subscriptions_providers",

@@ -1,27 +1,18 @@
-from datetime import datetime
 from typing import Optional
 
 from app.core.constants import BUY_LINK_START_PREFIX, T_ME
 from app.core.db.uow import UnitOfWork
-from app.core.enums import PlanType, SubscriptionStatus
+from app.core.enums import PlanType
 from app.core.utils.time import datetime_now
 from app.modules.plans import PlanRepository
 from app.modules.settings import SettingsRepository, bot_username
-from app.modules.subscriptions import SubscriptionDto, SubscriptionRepository
+from app.modules.subscriptions import SubscriptionRepository
 from app.modules.tobevpn.catalogue import DeviceCatalogue, is_renewal
+from app.modules.tobevpn.device_subscriptions import current_status
 from app.modules.tobevpn.dto import DeviceAccountDto, DeviceSubscriptionDto
 from app.modules.tobevpn.repository import DeviceSubscriptionRepository
 from app.modules.tobevpn.traffic_reset import DeviceTrafficReset
 from app.modules.users import UserRepository
-
-
-def _current_status(subscription: SubscriptionDto, now: datetime) -> SubscriptionStatus:
-    # the apps keep a grace period connected, so it counts as the term here
-    if subscription.status in (SubscriptionStatus.DISABLED, SubscriptionStatus.DELETED):
-        return subscription.status
-    if now >= (subscription.grace_until or subscription.expire_at):
-        return SubscriptionStatus.EXPIRED
-    return subscription.status
 
 
 class GetDeviceAccountUseCase:
@@ -72,7 +63,7 @@ class GetDeviceAccountUseCase:
         # both may leave the server, so the transaction is closed by now
         username = await bot_username(settings) if renewable else None
         now = datetime_now()
-        status = _current_status(subscription, now)
+        status = current_status(subscription, now)
         return DeviceAccountDto(
             name=user.name,
             username=user.username,

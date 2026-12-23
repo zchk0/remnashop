@@ -44,6 +44,7 @@ from app.modules.subscriptions import (
     TorrentBlockerReportEvent,
     is_unlimited_expiry,
 )
+from app.modules.tobevpn import DeviceLinkResetEvent
 from app.modules.transactions import (
     PaidOrderNotFulfilledEvent,
     TransactionCanceledEvent,
@@ -160,7 +161,7 @@ async def _on_hours(
 
 
 async def _on_subscription(
-    event: Union[SubscriptionExpiredEvent, SubscriptionTrafficLimitedEvent],
+    event: Union[SubscriptionExpiredEvent, SubscriptionTrafficLimitedEvent, DeviceLinkResetEvent],
     entry: StoredEvent,
 ) -> None:
     await _notify(entry, event.user.id, {}, subscription_id=event.subscription_id)
@@ -324,6 +325,7 @@ def register_subscribers(bus: EventBus) -> None:
     bus.subscribe(SubscriptionNotConnectedEvent, _on_hours)
     bus.subscribe(SubscriptionExpiredAgoEvent, _on_hours)
     bus.subscribe(TorrentBlockerReportEvent, _on_torrent)
+    bus.subscribe(DeviceLinkResetEvent, _on_subscription)
     bus.subscribe(CabinetNewDeviceSignInEvent, _on_new_device)
     bus.subscribe(AccountsMergedEvent, _on_accounts_merged)
     bus.subscribe(ReferralRewardIssuedEvent, _on_reward)

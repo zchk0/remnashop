@@ -25,6 +25,7 @@ from app.modules.subscriptions import (
     SubscriptionTrafficThresholdEvent,
     TorrentBlockerReportEvent,
 )
+from app.modules.tobevpn import DeviceLinkResetEvent
 from app.modules.transactions import (
     PaidOrderNotFulfilledEvent,
     TransactionPartiallyRefundedEvent,
@@ -50,6 +51,7 @@ _SUBSCRIPTION: Final[frozenset[str]] = frozenset(
         SubscriptionAddOnGrantedEvent,
         SubscriptionGrantedEvent,
         TorrentBlockerReportEvent,
+        DeviceLinkResetEvent,
     )
 )
 _RENEW: Final[frozenset[str]] = frozenset(

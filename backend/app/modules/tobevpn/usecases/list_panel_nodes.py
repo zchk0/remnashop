@@ -2,7 +2,7 @@ from remnapy import RemnawaveSDK
 from remnapy.models import NodeResponseDto
 
 from app.modules.tobevpn.exceptions import DevicePanelError
-from app.modules.tobevpn.panel import panel_read
+from app.modules.tobevpn.panel import panel_call
 
 
 class ListPanelNodesUseCase:
@@ -13,7 +13,7 @@ class ListPanelNodesUseCase:
 
     async def execute(self) -> list[NodeResponseDto]:
         try:
-            async with panel_read("nodes"):
+            async with panel_call("nodes"):
                 return (await self._remnawave_sdk.nodes.get_all_nodes()).root
         except DevicePanelError:
             return []

@@ -1,13 +1,22 @@
 from dataclasses import asdict
 from datetime import datetime
 from decimal import Decimal
-from typing import Final, Literal, Optional, Union
+from typing import Annotated, Final, Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import UUID4, BaseModel, Field, SecretStr, field_serializer, field_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    EmailStr,
+    Field,
+    SecretStr,
+    StringConstraints,
+    field_serializer,
+    field_validator,
+)
 from remnapy.enums import TrafficLimitStrategy, UserStatus
 
-from app.core.constants import GB_TO_BYTES, T_ME
+from app.core.constants import GB_TO_BYTES, INT64_MAX, T_ME
 from app.core.dto import ResponseModel
 from app.core.enums import (
     Currency,
@@ -21,11 +30,14 @@ from app.modules.tobevpn.dto import (
     NOTIFICATION_PREVIEW_LENGTH,
     DeviceAccountDto,
     DeviceNotificationDto,
+    DevicePanelUserDto,
     DevicePlanDto,
     DeviceSubscriptionDto,
     DeviceYearlyStatsDto,
+    IssuedDeviceSessionDto,
     PanelDevicesDto,
     PanelSubscriptionInfoDto,
+    UnlinkedDeviceDto,
 )
 from app.modules.transactions import DeviceMethodResponse, device_methods
 
@@ -654,3 +666,173 @@ class DeviceYearlyStatsResponse(ResponseModel):
 class DeviceYearlyStatsResultResponse(ResponseModel):
     success: Literal[True] = True
     data: DeviceYearlyStatsResponse
+
+
+# Postgres refuses NUL in a text
+_NO_NUL: Final[str] = r"^[^\x00]*$"
+
+
+class BootstrapDeviceRequest(BaseModel):
+    device_id: Annotated[str, StringConstraints(max_length=128, pattern=_NO_NUL)]
+    platform: Annotated[Optional[str], Field(max_length=64, pattern=_NO_NUL)] = None
+    integrity_token: Optional[SecretStr] = None
+
+
+class RefreshDeviceRequest(BaseModel):
+    refresh_token: SecretStr
+
+
+class DeviceSessionResponse(ResponseModel):
+    access_token: str
+    refresh_token: str
+    token_type: Literal["Bearer"] = "Bearer"
+    expires_in: int
+    refresh_expires_in: int
+    device_id: Optional[str]
+    telegram_id: Optional[int]
+    panel_user_uuid: Optional[str]
+    panel_user_id: Optional[int]
+    short_uuid: Optional[str]
+    is_linked: bool
+
+    @classmethod
+    def from_dto(cls, issued: IssuedDeviceSessionDto) -> "DeviceSessionResponse":
+        device = issued.device
+        return cls(
+            access_token=issued.tokens.access_token.get_secret_value(),
+            refresh_token=issued.tokens.refresh_token.get_secret_value(),
+            expires_in=issued.expires_in,
+            refresh_expires_in=issued.refresh_expires_in,
+            device_id=device.device_id if device is not None else None,
+            telegram_id=device.telegram_id if device is not None else None,
+            panel_user_uuid=device.panel_user_uuid if device is not None else None,
+            panel_user_id=device.panel_user_id if device is not None else None,
+            short_uuid=device.short_uuid if device is not None else None,
+            is_linked=device is not None and device.is_bound,
+        )
+
+
+class DeviceSessionResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceSessionResponse
+
+
+class DeviceDoneResponse(ResponseModel):
+    success: Literal[True] = True
+    data: None = None
+
+
+class DeviceRefusalResponse(ResponseModel):
+    """The apps read `success` before the status, so these refusals go out as 200."""
+
+    success: Literal[False] = False
+    message: str
+
+
+class DeviceRegistrationClosedResponse(DeviceRefusalResponse):
+    code: str
+
+
+class RegisterDeviceRequest(BaseModel):
+    device_id: Optional[str] = None
+    telegram_id: Optional[int] = None
+    device_name: Annotated[Optional[str], Field(max_length=256, pattern=_NO_NUL)] = None
+    device_type: Annotated[Optional[str], Field(max_length=32, pattern=_NO_NUL)] = None
+    platform: Annotated[Optional[str], Field(max_length=64, pattern=_NO_NUL)] = None
+
+
+class UnlinkDeviceRequest(BaseModel):
+    # any client's HWID, longer than the apps' own ids at times
+    device_id: Annotated[Optional[str], Field(pattern=_NO_NUL)] = None
+    telegram_id: Optional[int] = None
+    reset_subscription: bool = True
+
+
+class DeviceUnlinkedResponse(ResponseModel):
+    remaining_devices: Optional[int]
+    subscription_url: Optional[str]
+    subscription_link_reset: bool
+    bot_subscription_updated: bool
+    bot_subscription_changed: bool
+    linked_devices_updated: int
+    notification_sent: bool
+
+    @classmethod
+    def from_dto(cls, unlinked: UnlinkedDeviceDto) -> "DeviceUnlinkedResponse":
+        reset = unlinked.link_reset
+        answer = DeviceUnlinkedResponse(
+            remaining_devices=unlinked.remaining_devices,
+            subscription_url=unlinked.subscription_url,
+            subscription_link_reset=reset is not None,
+            bot_subscription_updated=reset is not None and reset.subscription is not None,
+            bot_subscription_changed=reset is not None and reset.url_changed,
+            linked_devices_updated=reset.devices_updated if reset is not None else 0,
+            notification_sent=reset is not None and reset.customer_notified,
+        )
+        if unlinked.subscription is None:
+            return answer
+        return DeviceUnlinkedAccountResponse(
+            **answer.model_dump(),
+            current_plan=_current_plan(unlinked.subscription),
+            subscription=_subscription(unlinked.subscription),
+        )
+
+
+class DeviceUnlinkedAccountResponse(DeviceUnlinkedResponse):
+    current_plan: DeviceCurrentPlanResponse
+    subscription: DeviceSubscriptionResponse
+
+
+class DeviceUnlinkedResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: Union[DeviceUnlinkedAccountResponse, DeviceUnlinkedResponse]
+
+
+class EnsureDeviceUserRequest(BaseModel):
+    device_id: Optional[str] = None
+
+
+class DevicePanelUserResponse(ResponseModel):
+    short_uuid: str
+    panel_user_uuid: Optional[str]
+    panel_user_id: int
+    traffic_limit_bytes: int
+    traffic_used_bytes: int
+    anon_traffic_bytes: int
+    max_devices: int
+    is_anonymous: bool
+    telegram_id: Optional[int]
+
+    @classmethod
+    def from_dto(cls, user: DevicePanelUserDto) -> "DevicePanelUserResponse":
+        model = DevicePanelUserResponse if user.trial_plan_id is None else DeviceTrialUserResponse
+        return model.model_validate(user, from_attributes=True)
+
+
+class DeviceTrialUserResponse(DevicePanelUserResponse):
+    trial_plan_id: int
+
+
+class DevicePanelUserResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: Union[DeviceTrialUserResponse, DevicePanelUserResponse]
+
+
+class SaveDeviceEmailRequest(BaseModel):
+    panel_user_uuid: Optional[str] = None
+    panel_user_id: Optional[int] = None
+    email: EmailStr
+
+
+class AssignReferrerRequest(BaseModel):
+    referrer_id: int = Field(gt=0, le=INT64_MAX, description="Telegram ID of the referrer")
+
+
+class DeviceReferrerResponse(ResponseModel):
+    referrer_id: int
+    created: bool
+
+
+class DeviceReferrerResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: DeviceReferrerResponse

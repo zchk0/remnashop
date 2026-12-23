@@ -250,6 +250,10 @@ ntf-customer-subscription-traffic-threshold = { $percent ->
     }
     .title = Трафик на исходе
     .emoji = ⚠️
+ntf-customer-device-link-reset = Вы отвязали устройство в приложении, поэтому ссылка подписки обновилась. Старая ссылка больше не работает. Если вы используете другие клиенты (Happ, V2rayNG и т. д.), добавьте в них новую ссылку.
+    .title = Ссылка подписки сброшена
+    .emoji = ⚠️
+ntf-customer-new-link = Новая ссылка
 ntf-customer-cabinet-new-device-sign-in = Кто-то вошёл в ваш личный кабинет с IP-адресом { $ip } ({ $browser }). Если это были не вы — завершите сессии на всех устройствах и напишите в поддержку.
     .title = Вход с нового устройства
     .emoji = 🔐

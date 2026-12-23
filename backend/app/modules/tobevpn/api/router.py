@@ -9,15 +9,20 @@ from redis.asyncio import Redis
 from app.core.constants import TTL_5M
 from app.modules.tobevpn.api.dependencies import (
     CurrentDevice,
+    check_own_device,
     limit_activation,
     limit_avatar,
     limit_by_address,
+    limit_referrer_errors,
+    limit_trial,
     linked_telegram_id,
     own_telegram_id,
 )
 from app.modules.tobevpn.api.errors import DeviceError, DeviceRoute
 from app.modules.tobevpn.api.schemas import (
     ActivatePromocodeRequest,
+    AssignReferrerRequest,
+    BootstrapDeviceRequest,
     DeviceAccountResponse,
     DeviceActivationResponse,
     DeviceActivationResultResponse,
@@ -25,11 +30,14 @@ from app.modules.tobevpn.api.schemas import (
     DeviceConfigMissingResponse,
     DeviceConfigResponse,
     DeviceCurrentAccountResponse,
+    DeviceDoneResponse,
     DeviceNotificationItemResponse,
     DeviceNotificationReadResponse,
     DeviceNotificationReadResultResponse,
     DeviceNotificationResultResponse,
     DeviceNotificationsResponse,
+    DevicePanelUserResponse,
+    DevicePanelUserResultResponse,
     DevicePlanResponse,
     DevicePlansResponse,
     DevicePromocodePageResponse,
@@ -39,11 +47,20 @@ from app.modules.tobevpn.api.schemas import (
     DeviceReferralResponse,
     DeviceReferralsResponse,
     DeviceReferralUserResponse,
+    DeviceReferrerResponse,
+    DeviceReferrerResultResponse,
+    DeviceRefusalResponse,
+    DeviceRegistrationClosedResponse,
+    DeviceSessionResponse,
+    DeviceSessionResultResponse,
     DeviceTrafficBytesResponse,
     DeviceTrafficResponse,
     DeviceTrialConfigResponse,
+    DeviceUnlinkedResponse,
+    DeviceUnlinkedResultResponse,
     DeviceYearlyStatsResponse,
     DeviceYearlyStatsResultResponse,
+    EnsureDeviceUserRequest,
     LinkedDevicesResponse,
     LinkedDevicesResultResponse,
     PanelNodeResponse,
@@ -53,31 +70,55 @@ from app.modules.tobevpn.api.schemas import (
     PanelSubscriptionResponse,
     PanelUserResponse,
     PanelUsersResponse,
+    RefreshDeviceRequest,
+    RegisterDeviceRequest,
     RegisterPushTokenRequest,
+    SaveDeviceEmailRequest,
+    UnlinkDeviceRequest,
 )
 from app.modules.tobevpn.dto import (
     ActivateDevicePromocodeDto,
+    BootstrapDeviceDto,
     DeviceNotificationRefDto,
+    DeviceReferrerDto,
+    DeviceTrialRefusal,
     GetDeviceYearlyStatsDto,
     ListAppliedPromocodesDto,
     ListDeviceReferralsDto,
+    ReferrerRefusal,
+    RegisterDeviceDto,
     RegisterPushTokenDto,
+    SaveDeviceEmailDto,
+    UnlinkDeviceDto,
 )
 from app.modules.tobevpn.exceptions import (
     ActivationRequestConflictError,
     AndroidSessionRequiredError,
+    DeviceEmailNotSavedError,
+    DeviceLimitReachedError,
+    DeviceLinkedElsewhereError,
+    DeviceNotLinkedError,
     DevicePanelError,
+    DeviceProfileMissingError,
     DeviceSessionChangedError,
     DeviceTelegramError,
+    DeviceTrialRefusedError,
     DeviceUserBlockedError,
     InvalidPushTokenError,
+    PanelUserMismatchError,
     PromocodePendingError,
     PromocodeRefusedError,
     PushTokenConflictError,
+    ReferrerRefusedError,
+    RefreshTokenInvalidError,
     StatsYearOutOfRangeError,
 )
 from app.modules.tobevpn.usecases import (
     ActivateDevicePromocodeUseCase,
+    AssignDeviceReferrerUseCase,
+    BootstrapDeviceUseCase,
+    CloseDeviceSessionUseCase,
+    EnsureDeviceUserUseCase,
     GetDeviceAccountUseCase,
     GetDeviceAvatarUseCase,
     GetDeviceCatalogueUseCase,
@@ -85,6 +126,7 @@ from app.modules.tobevpn.usecases import (
     GetDeviceTrialConfigUseCase,
     GetDeviceYearlyStatsUseCase,
     GetPanelSubscriptionInfoUseCase,
+    HasDeviceReferrerUseCase,
     ListAppliedPromocodesUseCase,
     ListDeviceNotificationsUseCase,
     ListDeviceReferralsUseCase,
@@ -92,7 +134,11 @@ from app.modules.tobevpn.usecases import (
     ListPanelNodesUseCase,
     ListPanelUsersUseCase,
     ReadDeviceNotificationUseCase,
+    RefreshDeviceSessionUseCase,
+    RegisterDeviceUseCase,
     RegisterPushTokenUseCase,
+    SaveDeviceEmailUseCase,
+    UnlinkDeviceUseCase,
 )
 
 # fixed by the released apps, apart from the dashboard's page sizes
@@ -101,11 +147,49 @@ _REFERRALS_LIMIT: Final[int] = 20
 _PANEL_RETRY_AFTER_S: Final[str] = "5"
 _FEED_CACHE_CONTROL: Final[str] = "private, no-store"
 
+_TRIAL_REFUSALS: Final[dict[DeviceTrialRefusal, str]] = {
+    DeviceTrialRefusal.PANEL_USER_NOT_FOUND: "Device is linked but panel user was not found",
+    DeviceTrialRefusal.REGISTRATION_CLOSED: "Registration is closed",
+    DeviceTrialRefusal.REGISTRATION_INVITE_ONLY: "Registration requires an invitation",
+    DeviceTrialRefusal.TRIAL_NOT_CONFIGURED: "Trial plan is not configured",
+    DeviceTrialRefusal.NOT_CREATED: "Failed to create user",
+}
+# the apps tell these two apart by the code
+_REGISTRATION_REFUSALS: Final[frozenset[DeviceTrialRefusal]] = frozenset(
+    {DeviceTrialRefusal.REGISTRATION_CLOSED, DeviceTrialRefusal.REGISTRATION_INVITE_ONLY}
+)
+_REFERRER_REFUSALS: Final[dict[ReferrerRefusal, tuple[int, str]]] = {
+    ReferrerRefusal.USER_NOT_FOUND: (
+        status.HTTP_404_NOT_FOUND,
+        "Current Remnashop user not found",
+    ),
+    ReferrerRefusal.REFERRER_NOT_FOUND: (status.HTTP_404_NOT_FOUND, "Referrer not found"),
+    ReferrerRefusal.SELF: (status.HTTP_409_CONFLICT, "A user cannot refer themselves"),
+    ReferrerRefusal.ALREADY_ASSIGNED: (
+        status.HTTP_409_CONFLICT,
+        "A different referrer is already assigned",
+    ),
+    ReferrerRefusal.PROGRAM_DISABLED: (status.HTTP_409_CONFLICT, "Referral program is disabled"),
+    ReferrerRefusal.CYCLE: (
+        status.HTTP_409_CONFLICT,
+        "The referrer would create a referral cycle",
+    ),
+    ReferrerRefusal.NOT_ASSIGNED: (status.HTTP_409_CONFLICT, "Unable to assign referrer"),
+}
+
 router = APIRouter(prefix="/api", route_class=DeviceRoute, include_in_schema=False)
 
 
 def _blocked() -> DeviceError:
     return DeviceError(status.HTTP_403_FORBIDDEN, "User is blocked", code="USER_BLOCKED")
+
+
+def _panel_silent() -> DeviceError:
+    return DeviceError(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "Remnawave panel is temporarily unavailable",
+        headers={"Retry-After": _PANEL_RETRY_AFTER_S},
+    )
 
 
 @router.get("/config")
@@ -211,14 +295,201 @@ async def register_push_token(
         raise DeviceError(status.HTTP_401_UNAUTHORIZED, "Device session changed") from error
 
 
+@router.post("/device/bootstrap")
+@inject
+async def bootstrap_device(
+    body: BootstrapDeviceRequest,
+    request: Request,
+    redis: FromDishka[Redis],
+    bootstrap_device_use_case: FromDishka[BootstrapDeviceUseCase],
+) -> DeviceSessionResultResponse:
+    await limit_by_address(request, redis)
+    issued = await bootstrap_device_use_case.execute(
+        BootstrapDeviceDto(
+            device_id=body.device_id,
+            platform=body.platform,
+            integrity_token=body.integrity_token,
+        )
+    )
+    return DeviceSessionResultResponse(data=DeviceSessionResponse.from_dto(issued))
+
+
+@router.post("/device/refresh")
+@inject
+async def refresh_device_session(
+    body: RefreshDeviceRequest,
+    request: Request,
+    redis: FromDishka[Redis],
+    refresh_device_session_use_case: FromDishka[RefreshDeviceSessionUseCase],
+) -> DeviceSessionResultResponse:
+    await limit_by_address(request, redis)
+    try:
+        issued = await refresh_device_session_use_case.execute(body.refresh_token)
+    except RefreshTokenInvalidError as error:
+        raise DeviceError(
+            status.HTTP_401_UNAUTHORIZED, "Invalid or expired refresh token"
+        ) from error
+    return DeviceSessionResultResponse(data=DeviceSessionResponse.from_dto(issued))
+
+
+@router.post("/device/logout")
+@inject
+async def close_device_session(
+    session: CurrentDevice,
+    close_device_session_use_case: FromDishka[CloseDeviceSessionUseCase],
+) -> DeviceDoneResponse:
+    await close_device_session_use_case.execute(session)
+    return DeviceDoneResponse()
+
+
+@router.post("/device/register")
+@inject
+async def register_device(
+    body: RegisterDeviceRequest,
+    session: CurrentDevice,
+    register_device_use_case: FromDishka[RegisterDeviceUseCase],
+) -> Union[DeviceDoneResponse, DeviceRefusalResponse]:
+    check_own_device(session, body.device_id)
+    telegram_id = own_telegram_id(session, body.telegram_id)
+    try:
+        await register_device_use_case.execute(
+            RegisterDeviceDto(
+                session=session,
+                telegram_id=telegram_id,
+                device_name=body.device_name,
+                device_type=body.device_type,
+                platform=body.platform,
+            )
+        )
+    except DevicePanelError as error:
+        raise _panel_silent() from error
+    except DeviceProfileMissingError as error:
+        raise DeviceError(status.HTTP_403_FORBIDDEN, "telegram_id not authenticated") from error
+    except DeviceNotLinkedError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Current device session is not linked to a Telegram user"
+        ) from error
+    except DeviceLimitReachedError as error:
+        return DeviceRefusalResponse(message=str(error))
+    return DeviceDoneResponse()
+
+
+@router.post("/device/unlink")
+@inject
+async def unlink_device(
+    body: UnlinkDeviceRequest,
+    session: CurrentDevice,
+    unlink_device_use_case: FromDishka[UnlinkDeviceUseCase],
+) -> DeviceUnlinkedResultResponse:
+    telegram_id = own_telegram_id(session, body.telegram_id)
+    try:
+        unlinked = await unlink_device_use_case.execute(
+            UnlinkDeviceDto(
+                session=session,
+                telegram_id=telegram_id,
+                device_id=body.device_id if body.device_id is not None else session.device_id,
+                reset_subscription=body.reset_subscription,
+            )
+        )
+    except DevicePanelError as error:
+        raise _panel_silent() from error
+    except DeviceProfileMissingError as error:
+        raise DeviceError(status.HTTP_403_FORBIDDEN, "telegram_id not authenticated") from error
+    except DeviceNotLinkedError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Device is not linked to current Telegram user"
+        ) from error
+    except DeviceLinkedElsewhereError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Device is linked to another Telegram user"
+        ) from error
+    return DeviceUnlinkedResultResponse(data=DeviceUnlinkedResponse.from_dto(unlinked))
+
+
+@router.post("/device/ensure-user")
+@inject
+async def ensure_device_user(
+    body: EnsureDeviceUserRequest,
+    request: Request,
+    session: CurrentDevice,
+    redis: FromDishka[Redis],
+    ensure_device_user_use_case: FromDishka[EnsureDeviceUserUseCase],
+) -> Union[DevicePanelUserResultResponse, DeviceRegistrationClosedResponse, DeviceRefusalResponse]:
+    await limit_trial(request, redis)
+    check_own_device(session, body.device_id)
+    try:
+        user = await ensure_device_user_use_case.execute(session)
+    except DevicePanelError as error:
+        raise _panel_silent() from error
+    except DeviceTrialRefusedError as error:
+        message = _TRIAL_REFUSALS[error.reason]
+        if error.reason in _REGISTRATION_REFUSALS:
+            return DeviceRegistrationClosedResponse(message=message, code=error.reason)
+        return DeviceRefusalResponse(message=message)
+    return DevicePanelUserResultResponse(data=DevicePanelUserResponse.from_dto(user))
+
+
+@router.post("/device/save-email")
+@inject
+async def save_device_email(
+    body: SaveDeviceEmailRequest,
+    session: CurrentDevice,
+    save_device_email_use_case: FromDishka[SaveDeviceEmailUseCase],
+) -> Union[DeviceDoneResponse, DeviceRefusalResponse]:
+    try:
+        await save_device_email_use_case.execute(
+            SaveDeviceEmailDto(
+                session=session,
+                email=body.email,
+                panel_user_uuid=body.panel_user_uuid,
+                panel_user_id=body.panel_user_id,
+            )
+        )
+    except DevicePanelError as error:
+        raise _panel_silent() from error
+    except DeviceProfileMissingError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Current device session has no panel user"
+        ) from error
+    except PanelUserMismatchError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, f"{error.field} does not match current device session"
+        ) from error
+    except DeviceEmailNotSavedError as error:
+        return DeviceRefusalResponse(message=str(error))
+    return DeviceDoneResponse()
+
+
+@router.post("/device/referrer")
+@inject
+async def assign_device_referrer(
+    body: AssignReferrerRequest,
+    session: CurrentDevice,
+    redis: FromDishka[Redis],
+    has_device_referrer_use_case: FromDishka[HasDeviceReferrerUseCase],
+    assign_device_referrer_use_case: FromDishka[AssignDeviceReferrerUseCase],
+) -> DeviceReferrerResultResponse:
+    data = DeviceReferrerDto(
+        telegram_id=linked_telegram_id(session), referrer_telegram_id=body.referrer_id
+    )
+    is_created = not await has_device_referrer_use_case.execute(data)
+    if is_created:
+        try:
+            async with limit_referrer_errors(data.telegram_id, redis):
+                await assign_device_referrer_use_case.execute(data)
+        except ReferrerRefusedError as error:
+            status_code, detail = _REFERRER_REFUSALS[error.reason]
+            raise DeviceError(status_code, detail) from error
+    return DeviceReferrerResultResponse(
+        data=DeviceReferrerResponse(referrer_id=body.referrer_id, created=is_created)
+    )
+
+
 @router.get("/device/traffic")
 async def get_device_traffic(
     session: CurrentDevice, device_id: Annotated[Optional[str], Query()] = None
 ) -> DeviceTrafficResponse:
-    if device_id is not None and device_id != session.device_id:
-        raise DeviceError(
-            status.HTTP_403_FORBIDDEN, "device_id does not match current device session"
-        )
+    check_own_device(session, device_id)
     return DeviceTrafficResponse(
         data=DeviceTrafficBytesResponse(anon_traffic_bytes=session.anon_traffic_bytes or 0)
     )
@@ -235,11 +506,7 @@ async def list_linked_devices(
     try:
         devices = await list_panel_devices_use_case.execute(own_id)
     except DevicePanelError as error:
-        raise DeviceError(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Remnawave panel is temporarily unavailable",
-            headers={"Retry-After": _PANEL_RETRY_AFTER_S},
-        ) from error
+        raise _panel_silent() from error
     if devices is None:
         raise DeviceError(status.HTTP_403_FORBIDDEN, "telegram_id not authenticated")
     return LinkedDevicesResultResponse(data=LinkedDevicesResponse.from_dto(devices))

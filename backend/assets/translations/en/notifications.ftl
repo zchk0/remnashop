@@ -248,6 +248,10 @@ ntf-customer-subscription-traffic-threshold = { $percent ->
     }
     .title = Traffic running low
     .emoji = ⚠️
+ntf-customer-device-link-reset = You unlinked a device in the app, so your subscription link was replaced. The old link no longer works. If you use other clients (Happ, V2rayNG and so on), add the new link to them.
+    .title = Subscription link reset
+    .emoji = ⚠️
+ntf-customer-new-link = New link
 ntf-customer-cabinet-new-device-sign-in = Someone signed in to your account from IP address { $ip } ({ $browser }). If it wasn't you, end the sessions on all devices and contact support.
     .title = Sign-in from a new device
     .emoji = 🔐

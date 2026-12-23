@@ -1,7 +1,7 @@
-from hashlib import sha256
+from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
-import orjson
 from sqlalchemy import RowMapping, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +12,10 @@ from app.modules.tobevpn.dto import (
     DeviceReferralUserDto,
     DeviceSessionDto,
     DeviceSubscriptionRefDto,
+    OpenDeviceSessionDto,
+    RotateDeviceSessionDto,
 )
+from app.modules.tobevpn.session_tokens import token_digest
 
 
 class DeviceSessionRepository:
@@ -20,8 +23,6 @@ class DeviceSessionRepository:
         self._session = session
 
     async def find_active(self, token: str) -> Optional[DeviceSessionDto]:
-        # stored hashes cover the JSON string, including the surrounding quotes
-        digest = sha256(orjson.dumps(token)).hexdigest()
         result = await self._session.execute(
             text("""
                 SELECT s.session_id, s.device_id, s.verified_telegram_id,
@@ -33,10 +34,83 @@ class DeviceSessionRepository:
                    AND s.revoked_at IS NULL
                    AND s.access_expires_at > statement_timestamp()
             """),
-            {"digest": digest},
+            {"digest": token_digest(token)},
         )
         row = result.mappings().one_or_none()
         return self._to_dto(row) if row is not None else None
+
+    async def open(self, data: OpenDeviceSessionDto) -> None:
+        """A new sign-in of the device: everything issued to the previous one stops working."""
+        await self._session.execute(
+            text("""
+                INSERT INTO tobevpn.device_sessions AS s
+                       (device_id, session_id, access_token_hash, refresh_token_hash,
+                        access_expires_at, refresh_expires_at, platform, integrity_token_hash,
+                        last_used_at)
+                VALUES (:device_id, gen_random_uuid(), :access_hash, :refresh_hash,
+                        :access_expires_at, :refresh_expires_at, :platform, :integrity_hash, :now)
+                ON CONFLICT (device_id) DO UPDATE
+                   SET session_id = EXCLUDED.session_id,
+                       access_token_hash = EXCLUDED.access_token_hash,
+                       refresh_token_hash = EXCLUDED.refresh_token_hash,
+                       access_expires_at = EXCLUDED.access_expires_at,
+                       refresh_expires_at = EXCLUDED.refresh_expires_at,
+                       platform = COALESCE(EXCLUDED.platform, s.platform),
+                       integrity_token_hash =
+                           COALESCE(EXCLUDED.integrity_token_hash, s.integrity_token_hash),
+                       last_used_at = EXCLUDED.last_used_at, revoked_at = NULL,
+                       verified_telegram_id = NULL, push_token = NULL, updated_at = now()
+            """),
+            {
+                "device_id": data.device_id,
+                "access_hash": data.access_hash,
+                "refresh_hash": data.refresh_hash,
+                "access_expires_at": data.access_expires_at,
+                "refresh_expires_at": data.refresh_expires_at,
+                "platform": data.platform,
+                "integrity_hash": data.integrity_hash,
+                "now": data.now,
+            },
+        )
+
+    async def rotate(self, data: RotateDeviceSessionDto) -> Optional[str]:
+        """The session's device, None when the token isn't valid or was just used."""
+        device_id: Optional[str] = await self._session.scalar(
+            text("""
+                UPDATE tobevpn.device_sessions
+                   SET access_token_hash = :access_hash, refresh_token_hash = :refresh_hash,
+                       access_expires_at = :access_expires_at,
+                       refresh_expires_at = :refresh_expires_at,
+                       last_used_at = :now, updated_at = now()
+                 WHERE refresh_token_hash = :used_hash AND revoked_at IS NULL
+                   AND refresh_expires_at > :now
+                RETURNING device_id
+            """),
+            {
+                "used_hash": data.used_hash,
+                "access_hash": data.access_hash,
+                "refresh_hash": data.refresh_hash,
+                "access_expires_at": data.access_expires_at,
+                "refresh_expires_at": data.refresh_expires_at,
+                "now": data.now,
+            },
+        )
+        return device_id
+
+    async def revoke(
+        self, device_id: str, now: datetime, *, session_id: Optional[UUID] = None
+    ) -> None:
+        """Ends the device's session, or only that very one when it is named."""
+        await self._session.execute(
+            text("""
+                UPDATE tobevpn.device_sessions
+                   SET revoked_at = :now, verified_telegram_id = NULL, push_token = NULL,
+                       updated_at = now()
+                 WHERE device_id = :device_id AND revoked_at IS NULL
+                   AND session_id = COALESCE(CAST(:session_id AS uuid), session_id)
+            """),
+            {"device_id": device_id, "session_id": session_id, "now": now},
+        )
 
     def _to_dto(self, row: RowMapping) -> DeviceSessionDto:
         return DeviceSessionDto.model_validate(dict(row))

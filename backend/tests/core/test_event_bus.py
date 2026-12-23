@@ -69,6 +69,7 @@ from app.modules.subscriptions.events import (
     TorrentBlockerReportEvent,
 )
 from app.modules.subscriptions.tasks import apply_blacklist_subscription_action_task
+from app.modules.tobevpn.events import DeviceLinkResetEvent
 from app.modules.transactions.events import (
     PaidOrderNotFulfilledEvent,
     TransactionCanceledEvent,
@@ -194,6 +195,7 @@ _REGISTERED_EVENTS: dict[str, BaseEvent] = {
         TorrentBlockerReportEvent(
             user=_USER, subscription_id=1, node_name="n", destination="d", blocked_until="t"
         ),
+        DeviceLinkResetEvent(user=_USER, subscription_id=1),
         TelegramUserRegisteredEvent(user=_USER, ad_link_code="yt", referral_code="AB12CD34"),
         CabinetUserRegisteredEvent(
             user=_USER, method=CabinetSignInMethod.EMAIL, ad_link_code="yt", referral_code="AB"

@@ -1,9 +1,57 @@
+from app.modules.tobevpn.dto import DeviceTrialRefusal, ReferrerRefusal
+
+
 class DeviceTelegramError(Exception):
     """Telegram gave no usable answer, or no bot is configured."""
 
 
 class DevicePanelError(Exception):
     """The panel refused, failed or kept silent."""
+
+
+class DeviceProfileMissingError(Exception):
+    """The panel knows no user with this Telegram id."""
+
+
+class DeviceLimitReachedError(Exception):
+    def __init__(self, limit: int) -> None:
+        super().__init__(f"Device limit reached. Maximum is {limit}.")
+
+
+class DeviceNotLinkedError(Exception):
+    """The device doesn't belong to the account the request acts for."""
+
+
+class DeviceLinkedElsewhereError(Exception):
+    """The device belongs to another account."""
+
+
+class RefreshTokenInvalidError(Exception):
+    """Unknown, expired, revoked or already used."""
+
+
+class DeviceTrialRefusedError(Exception):
+    def __init__(self, reason: DeviceTrialRefusal) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class PanelUserMismatchError(Exception):
+    """The request names another panel user than the session's."""
+
+    def __init__(self, field: str) -> None:
+        super().__init__(field)
+        self.field = field
+
+
+class DeviceEmailNotSavedError(Exception):
+    """The panel didn't take the address; the message is what the apps show."""
+
+
+class ReferrerRefusedError(Exception):
+    def __init__(self, reason: ReferrerRefusal) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 class DeviceUserBlockedError(Exception):

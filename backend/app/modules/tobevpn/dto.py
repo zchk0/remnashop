@@ -27,16 +27,150 @@ PUSH_LIFETIME: Final[timedelta] = timedelta(days=1)
 NOTIFICATION_LIFETIME: Final[timedelta] = timedelta(days=30)
 
 
-class DeviceSessionDto(BaseDto):
-    session_id: UUID
+class DeviceBindingDto(BaseDto):
     device_id: str
     telegram_id: Optional[int]
-    verified_telegram_id: Optional[int]
     panel_user_uuid: Optional[str]
     panel_user_id: Optional[int]
     short_uuid: Optional[str]
     platform: Optional[str]
     anon_traffic_bytes: Optional[int]
+
+    @property
+    def is_bound(self) -> bool:
+        return (
+            self.telegram_id is not None
+            or self.panel_user_id is not None
+            or bool(self.panel_user_uuid)
+        )
+
+
+class LinkedDeviceDto(DeviceBindingDto):
+    device_name: Optional[str]
+    device_type: Optional[str]
+
+
+class DeviceSessionDto(DeviceBindingDto):
+    session_id: UUID
+    verified_telegram_id: Optional[int]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceTokensDto:
+    access_token: SecretStr
+    refresh_token: SecretStr
+
+
+@dataclass(frozen=True, kw_only=True)
+class RotateDeviceSessionDto:
+    used_hash: str
+    access_hash: str
+    refresh_hash: str
+    access_expires_at: datetime
+    refresh_expires_at: datetime
+    now: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class OpenDeviceSessionDto:
+    device_id: str
+    access_hash: str
+    refresh_hash: str
+    access_expires_at: datetime
+    refresh_expires_at: datetime
+    platform: Optional[str]
+    integrity_hash: Optional[str]
+    now: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class BootstrapDeviceDto:
+    device_id: str
+    platform: Optional[str]
+    integrity_token: Optional[SecretStr]
+
+
+@dataclass(frozen=True, kw_only=True)
+class IssuedDeviceSessionDto:
+    tokens: DeviceTokensDto
+    expires_in: int
+    refresh_expires_in: int
+    # None: the session outlived the device's own row
+    device: Optional[LinkedDeviceDto]
+
+
+@dataclass(frozen=True, kw_only=True)
+class RegisterDeviceDto:
+    session: DeviceSessionDto
+    telegram_id: int
+    device_name: Optional[str]
+    device_type: Optional[str]
+    platform: Optional[str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class BindDeviceDto:
+    device_id: str
+    panel_user_id: int
+    short_uuid: str
+    device_name: Optional[str]
+    device_type: Optional[str]
+    platform: Optional[str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnlinkDeviceDto:
+    session: DeviceSessionDto
+    telegram_id: int
+    device_id: str
+    reset_subscription: bool
+
+
+class DeviceTrialRefusal(UpperStrEnum):
+    PANEL_USER_NOT_FOUND = auto()
+    REGISTRATION_CLOSED = auto()
+    REGISTRATION_INVITE_ONLY = auto()
+    TRIAL_NOT_CONFIGURED = auto()
+    NOT_CREATED = auto()
+
+
+@dataclass(frozen=True, kw_only=True)
+class DevicePanelUserDto:
+    panel_user_id: int
+    panel_user_uuid: Optional[str]
+    short_uuid: str
+    telegram_id: Optional[int]
+    traffic_limit_bytes: int
+    traffic_used_bytes: int
+    anon_traffic_bytes: int
+    max_devices: int
+    is_anonymous: bool
+    # only for a user created by this very request
+    trial_plan_id: Optional[int] = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class SaveDeviceEmailDto:
+    session: DeviceSessionDto
+    email: str
+    panel_user_uuid: Optional[str]
+    panel_user_id: Optional[int]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceReferrerDto:
+    telegram_id: int
+    referrer_telegram_id: int
+
+
+class ReferrerRefusal(UpperStrEnum):
+    USER_NOT_FOUND = auto()
+    REFERRER_NOT_FOUND = auto()
+    SELF = auto()
+    ALREADY_ASSIGNED = auto()
+    PROGRAM_DISABLED = auto()
+    CYCLE = auto()
+    NOT_ASSIGNED = auto()
 
 
 class AppliedPromocodeDto(BaseDto):
@@ -230,6 +364,26 @@ class DeviceSubscriptionDto:
     user_remna_id: Optional[UUID]
     next_traffic_reset_at: Optional[datetime]
     renewal_url: Optional[str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeviceLinkResetDto:
+    """What a new subscription link changed on the shop's side."""
+
+    url: str
+    subscription: Optional[DeviceSubscriptionDto]
+    url_changed: bool
+    devices_updated: int
+    # queued: the worker sends it
+    customer_notified: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnlinkedDeviceDto:
+    remaining_devices: Optional[int]
+    link_reset: Optional[DeviceLinkResetDto]
+    subscription_url: Optional[str]
+    subscription: Optional[DeviceSubscriptionDto]
 
 
 @dataclass(frozen=True, kw_only=True)

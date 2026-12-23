@@ -84,6 +84,8 @@ def _handle_create_user(
     body = json.loads(request.content)
     if (refused := _refused(body, update=False)) is not None:
         return refused
+    if any(user["username"] == body["username"] for user in store.values()):
+        return httpx.Response(409, json={"message": "exists", "errorCode": "A019"})
     user_id = next_id["value"]
     next_id["value"] += 1
     expire_at = datetime.fromisoformat(body["expireAt"].replace("Z", "+00:00"))
@@ -101,6 +103,7 @@ def _handle_create_user(
     payload["telegramId"] = body.get("telegramId")
     payload["email"] = body.get("email")
     payload["tag"] = body.get("tag")
+    payload["description"] = body.get("description")
     store[user_id] = payload
     return httpx.Response(201, json={"response": payload})
 
@@ -114,7 +117,14 @@ def _handle_update_user(request: httpx.Request, store: FakeUserStore) -> httpx.R
         return httpx.Response(
             404, json={"message": f"user {body['id']} not found", "errorCode": "A025"}
         )
-    for field in ("trafficLimitBytes", "hwidDeviceLimit", "tag", "telegramId", "email"):
+    for field in (
+        "trafficLimitBytes",
+        "hwidDeviceLimit",
+        "tag",
+        "telegramId",
+        "email",
+        "description",
+    ):
         if field in body:
             payload[field] = body[field]
     if body.get("trafficLimitStrategy") is not None:
@@ -289,6 +299,12 @@ def _route_user_lookups(
 ) -> Optional[httpx.Response]:
     if path == "/api/users/stream" and request.method == "GET":
         return _handle_users_stream(request, store)
+    if path.startswith("/api/users/by-username/"):
+        username = path.rsplit("/", 1)[-1]
+        for user in store.values():
+            if user["username"] == username:
+                return httpx.Response(200, json={"response": user})
+        return httpx.Response(404, json={"message": "User not found", "errorCode": "A063"})
     if path == "/api/users/resolve" and request.method == "POST":
         return _handle_resolve_user(request, store)
     return None

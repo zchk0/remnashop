@@ -7,7 +7,7 @@ from remnapy import RemnawaveSDK
 from app.core.utils.time import datetime_now
 from app.modules.tobevpn.dto import PanelSubscriptionInfoDto
 from app.modules.tobevpn.exceptions import DevicePanelError
-from app.modules.tobevpn.panel import panel_read
+from app.modules.tobevpn.panel import panel_call
 from app.modules.tobevpn.traffic_reset import next_device_reset
 
 
@@ -18,7 +18,7 @@ class GetPanelSubscriptionInfoUseCase:
     async def execute(self, short_uuid: str) -> Optional[PanelSubscriptionInfoDto]:
         reset = asyncio.create_task(self._next_reset(short_uuid))
         try:
-            async with panel_read("subscription"):
+            async with panel_call("subscription"):
                 info = await self._remnawave_sdk.subscription.get_subscription_info_by_short_uuid(
                     short_uuid
                 )
@@ -30,7 +30,7 @@ class GetPanelSubscriptionInfoUseCase:
 
     async def _next_reset(self, short_uuid: str) -> Optional[datetime]:
         try:
-            async with panel_read("traffic reset"):
+            async with panel_call("traffic reset"):
                 user = await self._remnawave_sdk.users.get_user_by_short_uuid(short_uuid)
         except DevicePanelError:
             return None

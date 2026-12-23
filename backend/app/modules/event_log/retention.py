@@ -32,6 +32,8 @@ SHORT_RETENTION_EVENT_TYPES: Final[frozenset[str]] = frozenset(
         "SubscriptionTrafficResetEvent",
         "SubscriptionTrafficThresholdEvent",
         "TorrentBlockerReportEvent",
+        # the panel's own SubscriptionRevokedEvent is kept
+        "DeviceLinkResetEvent",
         # one per customer sign-in; new-device sign-ins are kept
         "CabinetSignedInEvent",
         # infrastructure
