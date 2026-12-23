@@ -9,7 +9,6 @@ from remnapy.models.hwid import DeleteUserHwidDeviceRequestDto
 from app.core.db.uow import UnitOfWork
 from app.core.ports import EventPublisher
 from app.core.utils.time import datetime_now
-from app.modules.subscriptions import SubscriptionRepository
 from app.modules.tobevpn.device_subscriptions import DeviceSubscriptions
 from app.modules.tobevpn.dto import DeviceLinkResetDto, UnlinkDeviceDto, UnlinkedDeviceDto
 from app.modules.tobevpn.events import DeviceLinkResetEvent
@@ -18,6 +17,7 @@ from app.modules.tobevpn.exceptions import (
     DeviceNotLinkedError,
     DeviceProfileMissingError,
 )
+from app.modules.tobevpn.link_sync import DeviceLinkSync
 from app.modules.tobevpn.linked_device_repository import LinkedDeviceRepository
 from app.modules.tobevpn.panel import find_profile, panel_call
 from app.modules.tobevpn.repository import DeviceSessionRepository
@@ -33,7 +33,7 @@ class UnlinkDeviceUseCase:
         linked_devices: LinkedDeviceRepository,
         sessions: DeviceSessionRepository,
         users: UserRepository,
-        subscriptions: SubscriptionRepository,
+        link_sync: DeviceLinkSync,
         device_subscriptions: DeviceSubscriptions,
         uow: UnitOfWork,
         event_publisher: EventPublisher,
@@ -42,7 +42,7 @@ class UnlinkDeviceUseCase:
         self._linked_devices = linked_devices
         self._sessions = sessions
         self._users = users
-        self._subscriptions = subscriptions
+        self._link_sync = link_sync
         self._device_subscriptions = device_subscriptions
         self._uow = uow
         self._event_publisher = event_publisher
@@ -100,40 +100,23 @@ class UnlinkDeviceUseCase:
             # under the lock: of two resets at once the later link must be the one saved
             async with panel_call("a new link"):
                 revoked = await self._remnawave_sdk.users.revoke_user_subscription(profile.id)
-            moved = await self._linked_devices.move_account(
-                data.telegram_id,
-                panel_user_id=revoked.id,
-                short_uuid=revoked.short_uuid,
-                except_device_id=data.device_id,
-            )
             user = await self._users.find_by_telegram_id(data.telegram_id)
-            subscription = await self._subscriptions.find_by_remnawave_user_id_for_update(
-                revoked.id
+            synced = await self._link_sync.apply(
+                data.telegram_id, user, revoked, except_device_id=data.device_id
             )
-            changed = subscription is not None and subscription.url != revoked.subscription_url
-            if subscription is not None and changed:
-                subscription = await self._subscriptions.set_url(
-                    subscription.id, revoked.subscription_url
-                )
             notified = False
-            if user is None or subscription is None or subscription.user_id != user.id:
-                subscription = None
-                logger.warning(f"No subscription of telegram '{data.telegram_id}' for the new link")
-            else:
+            if user is not None and synced.subscription is not None:
                 notified = not (user.is_blocked or user.is_bot_blocked)
                 await self._event_publisher.publish(
-                    DeviceLinkResetEvent(user=user, subscription_id=subscription.id)
+                    DeviceLinkResetEvent(
+                        user=user, subscription_id=synced.subscription.subscription.id
+                    )
                 )
-            described = (
-                await self._device_subscriptions.describe(subscription)
-                if subscription is not None
-                else None
-            )
         return DeviceLinkResetDto(
             url=revoked.subscription_url,
-            subscription=described,
-            url_changed=changed,
-            devices_updated=moved,
+            subscription=synced.subscription,
+            url_changed=synced.url_changed,
+            devices_updated=synced.devices_updated,
             customer_notified=notified,
         )
 

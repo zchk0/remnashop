@@ -367,6 +367,28 @@ class DeviceSubscriptionDto:
 
 
 @dataclass(frozen=True, kw_only=True)
+class DeviceLinkSyncDto:
+    # None when the shop has none for this link, or it is somebody else's
+    subscription: Optional[DeviceSubscriptionDto]
+    url_changed: bool
+    devices_updated: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResetDeviceLinkDto:
+    panel_user_id: int
+    short_uuid: str
+    telegram_id: Optional[int]
+    traffic_limit_bytes: int
+    traffic_used_bytes: int
+    max_devices: int
+    subscription_url: str
+    subscription: Optional[DeviceSubscriptionDto]
+    url_changed: bool
+    devices_updated: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class DeviceLinkResetDto:
     """What a new subscription link changed on the shop's side."""
 

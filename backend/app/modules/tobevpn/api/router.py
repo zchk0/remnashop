@@ -10,9 +10,11 @@ from app.core.constants import TTL_5M
 from app.modules.tobevpn.api.dependencies import (
     CurrentDevice,
     check_own_device,
+    check_own_link,
     limit_activation,
     limit_avatar,
     limit_by_address,
+    limit_link_reset,
     limit_referrer_errors,
     limit_sign_in,
     limit_trial,
@@ -35,6 +37,8 @@ from app.modules.tobevpn.api.schemas import (
     DeviceConfigResponse,
     DeviceCurrentAccountResponse,
     DeviceDoneResponse,
+    DeviceLinkResetResponse,
+    DeviceLinkResetResultResponse,
     DeviceNotificationItemResponse,
     DeviceNotificationReadResponse,
     DeviceNotificationReadResultResponse,
@@ -161,6 +165,7 @@ from app.modules.tobevpn.usecases import (
     RegisterDeviceUseCase,
     RegisterPushTokenUseCase,
     RequestDeviceSignInUseCase,
+    ResetDeviceLinkUseCase,
     SaveDeviceEmailUseCase,
     UnlinkDeviceUseCase,
 )
@@ -667,14 +672,7 @@ async def get_panel_subscription_info(
     session: CurrentDevice,
     get_panel_subscription_info_use_case: FromDishka[GetPanelSubscriptionInfoUseCase],
 ) -> PanelSubscriptionInfoResponse:
-    if session.short_uuid is None:
-        raise DeviceError(
-            status.HTTP_403_FORBIDDEN, "Current device session is not linked to a subscription"
-        )
-    if short_uuid != session.short_uuid:
-        raise DeviceError(
-            status.HTTP_403_FORBIDDEN, "short_uuid does not match current device session"
-        )
+    check_own_link(session, short_uuid)
     found = await get_panel_subscription_info_use_case.execute(short_uuid)
     return PanelSubscriptionInfoResponse(
         response=(
@@ -683,6 +681,31 @@ async def get_panel_subscription_info(
             else PanelSubscriptionMissingResponse()
         )
     )
+
+
+# installed apps may still call it /revoke
+@router.post("/panel/sub/{short_uuid}/revoke")
+@router.post("/panel/sub/{short_uuid}/reset")
+@inject
+async def reset_device_link(
+    short_uuid: str,
+    session: CurrentDevice,
+    redis: FromDishka[Redis],
+    reset_device_link_use_case: FromDishka[ResetDeviceLinkUseCase],
+) -> DeviceLinkResetResultResponse:
+    await limit_link_reset(session, redis)
+    check_own_link(session, short_uuid)
+    try:
+        reset = await reset_device_link_use_case.execute(session)
+    except DevicePanelError as error:
+        raise _panel_silent() from error
+    except DeviceProfileMissingError as error:
+        raise DeviceError(status.HTTP_404_NOT_FOUND, "Panel user not found") from error
+    except DeviceNotLinkedError as error:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "short_uuid does not match current device session"
+        ) from error
+    return DeviceLinkResetResultResponse(data=DeviceLinkResetResponse.from_reset(reset))
 
 
 @router.get("/panel/user-by-telegram/{telegram_id}")

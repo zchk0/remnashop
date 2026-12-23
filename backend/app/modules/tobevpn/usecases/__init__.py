@@ -32,6 +32,7 @@ from app.modules.tobevpn.usecases.refresh_device_session import RefreshDeviceSes
 from app.modules.tobevpn.usecases.register_device import RegisterDeviceUseCase
 from app.modules.tobevpn.usecases.register_push_token import RegisterPushTokenUseCase
 from app.modules.tobevpn.usecases.request_device_sign_in import RequestDeviceSignInUseCase
+from app.modules.tobevpn.usecases.reset_device_link import ResetDeviceLinkUseCase
 from app.modules.tobevpn.usecases.resume_promocode_activations import (
     ResumePromocodeActivationsUseCase,
 )
@@ -74,6 +75,7 @@ __all__ = [
     "RegisterDeviceUseCase",
     "RegisterPushTokenUseCase",
     "RequestDeviceSignInUseCase",
+    "ResetDeviceLinkUseCase",
     "ResumePromocodeActivationsUseCase",
     "SaveDeviceEmailUseCase",
     "SendDevicePushesUseCase",

@@ -14,6 +14,7 @@ from app.modules.tobevpn.device_binder import DeviceBinder
 from app.modules.tobevpn.device_subscriptions import DeviceSubscriptions
 from app.modules.tobevpn.fcm import FCM_TIMEOUT_S, FcmClient
 from app.modules.tobevpn.guest_transfer import GuestTransfer
+from app.modules.tobevpn.link_sync import DeviceLinkSync
 from app.modules.tobevpn.linked_device_repository import LinkedDeviceRepository
 from app.modules.tobevpn.notification_reader import NotificationReaders
 from app.modules.tobevpn.notification_repository import DeviceNotificationRepository
@@ -64,6 +65,7 @@ from app.modules.tobevpn.usecases import (
     RegisterDeviceUseCase,
     RegisterPushTokenUseCase,
     RequestDeviceSignInUseCase,
+    ResetDeviceLinkUseCase,
     ResumePromocodeActivationsUseCase,
     SaveDeviceEmailUseCase,
     SendDevicePushesUseCase,
@@ -92,6 +94,7 @@ class ToBeVpnProvider(Provider):
     app_announcements = provide(DeviceAnnouncements, provides=AppAnnouncements)
     device_avatar_cache = provide(DeviceAvatarCache)
     device_binder = provide(DeviceBinder)
+    device_link_sync = provide(DeviceLinkSync)
     guest_transfer = provide(GuestTransfer)
     device_catalogue = provide(DeviceCatalogue)
     device_subscriptions = provide(DeviceSubscriptions)
@@ -99,6 +102,7 @@ class ToBeVpnProvider(Provider):
     promocode_settlement = provide(PromocodeSettlement)
     notification_readers = provide(NotificationReaders)
     usecases = provide_all(
+        ResetDeviceLinkUseCase,
         ConfirmDeviceSignInUseCase,
         ConfirmTvPairingUseCase,
         CreateTvPairingUseCase,

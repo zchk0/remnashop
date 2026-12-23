@@ -8,7 +8,7 @@ from app.core.utils.time import datetime_now
 from app.modules.tobevpn.dto import PanelSubscriptionInfoDto
 from app.modules.tobevpn.exceptions import DevicePanelError
 from app.modules.tobevpn.panel import panel_call
-from app.modules.tobevpn.traffic_reset import next_device_reset
+from app.modules.tobevpn.traffic_reset import next_panel_reset
 
 
 class GetPanelSubscriptionInfoUseCase:
@@ -34,8 +34,4 @@ class GetPanelSubscriptionInfoUseCase:
                 user = await self._remnawave_sdk.users.get_user_by_short_uuid(short_uuid)
         except DevicePanelError:
             return None
-        if not user.traffic_limit_bytes:
-            return None
-        return next_device_reset(
-            user.traffic_limit_strategy, user.created_at, datetime_now(), user.last_traffic_reset_at
-        )
+        return next_panel_reset(user, datetime_now())

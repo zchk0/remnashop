@@ -26,6 +26,8 @@ _ACTIVATION_RATE_BUCKET: Final[str] = "device-promocode"
 _ACTIVATION_RATE_LIMIT: Final[int] = 10
 _TRIAL_RATE_BUCKET: Final[str] = "device-trial"
 _TRIAL_RATE_LIMIT: Final[int] = 30
+_LINK_RESET_RATE_BUCKET: Final[str] = "device-link-reset"
+_LINK_RESET_RATE_LIMIT: Final[int] = 5
 _SIGN_IN_RATE_LIMIT: Final[int] = 20
 _REFERRER_RATE_BUCKET: Final[str] = "device-referrer"
 _REFERRER_ERROR_LIMIT: Final[int] = 20
@@ -66,6 +68,13 @@ async def limit_sign_in(session: DeviceSessionDto, redis: Redis, step: str) -> N
     """On top of the device's own quota: every call leaves a row or tries a code."""
     await enforce_rate_budget(
         redis, f"device-{step}", _device_identity(session.device_id), _SIGN_IN_RATE_LIMIT
+    )
+
+
+async def limit_link_reset(session: DeviceSessionDto, redis: Redis) -> None:
+    """On top of the device's own quota: each reset disconnects every device of the account."""
+    await enforce_rate_budget(
+        redis, _LINK_RESET_RATE_BUCKET, _device_identity(session.device_id), _LINK_RESET_RATE_LIMIT
     )
 
 
@@ -121,6 +130,17 @@ def check_own_device(session: DeviceSessionDto, requested: Optional[str]) -> Non
     if requested is not None and requested != session.device_id:
         raise DeviceError(
             status.HTTP_403_FORBIDDEN, "device_id does not match current device session"
+        )
+
+
+def check_own_link(session: DeviceSessionDto, short_uuid: str) -> None:
+    if session.short_uuid is None:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "Current device session is not linked to a subscription"
+        )
+    if short_uuid != session.short_uuid:
+        raise DeviceError(
+            status.HTTP_403_FORBIDDEN, "short_uuid does not match current device session"
         )
 
 

@@ -38,6 +38,7 @@ from app.modules.tobevpn.dto import (
     IssuedDeviceSessionDto,
     PanelDevicesDto,
     PanelSubscriptionInfoDto,
+    ResetDeviceLinkDto,
     TvPairingStateDto,
     TvPairingStatus,
     UnlinkedDeviceDto,
@@ -916,3 +917,45 @@ class TvPairingStateResultResponse(ResponseModel):
                 )
             )
         return cls(data=TvPairingWaitingResponse(status=state.status))
+
+
+class DeviceLinkResetResponse(DevicePanelUserResponse):
+    subscription_url: str
+    bot_subscription_updated: bool
+    bot_subscription_changed: bool
+    linked_devices_updated: int
+
+    @classmethod
+    def from_reset(cls, reset: ResetDeviceLinkDto) -> "DeviceLinkResetResponse":
+        answer = DeviceLinkResetResponse(
+            short_uuid=reset.short_uuid,
+            panel_user_uuid=None,
+            panel_user_id=reset.panel_user_id,
+            traffic_limit_bytes=reset.traffic_limit_bytes,
+            traffic_used_bytes=reset.traffic_used_bytes,
+            anon_traffic_bytes=0,
+            max_devices=reset.max_devices,
+            is_anonymous=False,
+            telegram_id=reset.telegram_id,
+            subscription_url=reset.subscription_url,
+            bot_subscription_updated=reset.subscription is not None,
+            bot_subscription_changed=reset.url_changed,
+            linked_devices_updated=reset.devices_updated,
+        )
+        if reset.subscription is None:
+            return answer
+        return DeviceLinkResetAccountResponse(
+            **answer.model_dump(),
+            current_plan=_current_plan(reset.subscription),
+            subscription=_subscription(reset.subscription),
+        )
+
+
+class DeviceLinkResetAccountResponse(DeviceLinkResetResponse):
+    current_plan: DeviceCurrentPlanResponse
+    subscription: DeviceSubscriptionResponse
+
+
+class DeviceLinkResetResultResponse(ResponseModel):
+    success: Literal[True] = True
+    data: Union[DeviceLinkResetAccountResponse, DeviceLinkResetResponse]

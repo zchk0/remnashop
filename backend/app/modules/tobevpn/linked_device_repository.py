@@ -116,9 +116,14 @@ class LinkedDeviceRepository:
         )
 
     async def move_account(
-        self, telegram_id: int, *, panel_user_id: int, short_uuid: str, except_device_id: str
+        self,
+        telegram_id: int,
+        *,
+        panel_user_id: int,
+        short_uuid: str,
+        except_device_id: Optional[str] = None,
     ) -> int:
-        """Points the account's other devices at this link; returns how many had another one."""
+        """Points the account's devices at this link; returns how many had another one."""
         result = await self._session.execute(
             text("""
                 UPDATE tobevpn.linked_devices
@@ -126,7 +131,8 @@ class LinkedDeviceRepository:
                                               THEN panel_user_uuid END,
                        panel_user_id = :panel_user_id, short_uuid = :short_uuid,
                        updated_at = now()
-                 WHERE telegram_id = :telegram_id AND device_id <> :except_device_id
+                 WHERE telegram_id = :telegram_id
+                   AND device_id IS DISTINCT FROM CAST(:except_device_id AS text)
                    AND (panel_user_id, short_uuid)
                        IS DISTINCT FROM (CAST(:panel_user_id AS bigint), CAST(:short_uuid AS text))
                 RETURNING id

@@ -47,3 +47,9 @@ async def find_by_username(sdk: RemnawaveSDK, username: str) -> Optional[UserRes
     with suppress(NotFoundError):
         return await sdk.users.get_user_by_username(username)
     return None
+
+
+async def find_by_short_uuid(sdk: RemnawaveSDK, short_uuid: str) -> Optional[UserResponseDto]:
+    with suppress(NotFoundError):
+        return await sdk.users.get_user_by_short_uuid(short_uuid)
+    return None

@@ -4,6 +4,7 @@ from typing import Final, Optional
 from loguru import logger
 from remnapy import RemnawaveSDK
 from remnapy.enums import TrafficLimitStrategy
+from remnapy.models import UserResponseDto
 
 from app.core.constants import TIMEZONE
 from app.core.enums import SubscriptionStatus
@@ -37,6 +38,14 @@ def next_device_reset(
     return reset_at + delay if reset_at is not None else None
 
 
+def next_panel_reset(user: UserResponseDto, now: datetime) -> Optional[datetime]:
+    if not user.traffic_limit_bytes:
+        return None
+    return next_device_reset(
+        user.traffic_limit_strategy, user.created_at, now, user.last_traffic_reset_at
+    )
+
+
 class DeviceTrafficReset:
     def __init__(self, remnawave_sdk: RemnawaveSDK) -> None:
         self._remnawave_sdk = remnawave_sdk
@@ -61,11 +70,4 @@ class DeviceTrafficReset:
                 "Traffic reset lookup failed for subscription '{}': {}", subscription.id, error
             )
             return next_device_reset(strategy, subscription.panel_created_at, now)
-        if not panel_user.traffic_limit_bytes:
-            return None
-        return next_device_reset(
-            panel_user.traffic_limit_strategy,
-            panel_user.created_at,
-            now,
-            panel_user.last_traffic_reset_at,
-        )
+        return next_panel_reset(panel_user, now)
