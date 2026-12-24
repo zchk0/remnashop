@@ -2484,7 +2484,7 @@
         },
         "customers": {
           "title": "Customers",
-          "description": "New and blocked registrations, first connections, promocodes and torrent traffic"
+          "description": "New and blocked registrations, first connections, promocodes, tasks and torrent traffic"
         },
         "subscriptions": {
           "title": "Subscriptions",

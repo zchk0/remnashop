@@ -14,7 +14,6 @@ project = "test532-" + secrets.token_hex(6)
 images = {
     "api": "rs532-api:check",
     "telegram": "remnashop-fork-telegram:5.3.1",
-    "tobevpn": "rs532-device:check",
 }
 values = {
     "FORK_RELEASE": "v1.2.1-local",
@@ -23,8 +22,6 @@ values = {
     "REMNAWAVE_HOST": "http://panel:3000",
     "APP_CRYPT_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
     "BOT_OWNER_ID": "1",
-    "BOT_SUPPORT_USERNAME": "test_support",
-    "BOT_TOKEN": "1234:offline-placeholder",
 }
 for key in (
     "APP_JWT_SECRET",
@@ -33,7 +30,6 @@ for key in (
     "REDIS_PASSWORD",
     "REMNAWAVE_TOKEN",
     "REMNAWAVE_WEBHOOK_SECRET",
-    "BOT_SECRET_TOKEN",
 ):
     values[key] = secrets.token_hex(32)
 
@@ -95,7 +91,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "remnashop-121-gateway"
             in closed["services"]["gateway"]["networks"]["caddy"]["aliases"]
         )
-        for name in ("api", "device-init", "migrate", "rs121-db", "rs121-cache"):
+        for name in ("api", "migrate", "rs121-db", "rs121-cache"):
             assert set(closed["services"][name]["networks"]) == {"private"}
         assert config["networks"]["panel"].get("external", False) == (
             mode == "internal"
@@ -116,15 +112,12 @@ with tempfile.TemporaryDirectory() as tmp:
     }
     for service in (
         "migrate",
-        "device-init",
         "api",
-        "tobevpn",
         "telegram",
         "worker",
         "scheduler",
     ):
-        key = "tobevpn" if service == "device-init" else service
-        overrides["services"][service] = {"image": images.get(key, images["api"])}
+        overrides["services"][service] = {"image": images.get(service, images["api"])}
     (path / "offline.json").write_text(json.dumps(overrides))
     cmd += ["-f", "offline.json"]
     assert all(
@@ -175,7 +168,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 "-Atc",
                 sql,
             ).strip()
-            == "1069|9"
+            == "9001|9"
         )
         idle = run(
             "exec", "-T", "gateway", "wget", "-qO-", "http://telegram:5001/health"

@@ -5,7 +5,7 @@ on:
   workflow_call:
     inputs:
       variant:
-        description: api, telegram or tobevpn; names the cache and the digest artifacts
+        description: api or telegram; names the cache and the digest artifacts
         type: string
         required: true
       tags:
@@ -55,7 +55,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: ${{ inputs.variant == 'tobevpn' && 'migration/tobevpn/Dockerfile' || 'Dockerfile' }}
+          file: Dockerfile
           platforms: linux/${{ matrix.arch }}
           provenance: mode=max
           sbom: true

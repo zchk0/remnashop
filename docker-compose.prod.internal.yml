@@ -38,31 +38,6 @@ x-shop-env: &shop-env
   BOT_WEBHOOK_DOMAIN: ${BOT_WEBHOOK_DOMAIN-}
   PILOT_PLATEGA_AUTOPAY: ${PLATEGA_AUTOPAY:-0}
 
-x-device: &device
-  <<: *base
-  image: ghcr.io/zchk0/remnashop:${FORK_RELEASE:?}-tobevpn
-  volumes: [media:/opt/remnashop/media]
-  environment:
-    <<: *shared
-    APP_ASSETS_DIR: /opt/remnashop/media/fork
-    DEVICE_SCHEMA_TARGET: fork_1069
-    # Port 8010 is private and the gateway overwrites X-Forwarded-For.
-    FORWARDED_ALLOW_IPS: "*"
-    REMNAWAVE_API_VERSION: "3"
-    REMNAWAVE_HOST: ${DEVICE_REMNAWAVE_HOST:-${REMNAWAVE_HOST:?}}
-    REDIS_NAME: "9"
-    PILOT_DEVICE_KEY: ${DEVICE_BRIDGE_KEY:?}
-    PILOT_QUOTES_ENABLED: "1"
-    TOBEVPN_ENABLED: "true"
-    TOBEVPN_FCM_SERVICE_ACCOUNT_JSON: ${TOBEVPN_FCM_SERVICE_ACCOUNT_JSON:-}
-    TOBEVPN_PUSH_HANDLER: ${TOBEVPN_PUSH_HANDLER:-device}
-    TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB: ${TOBEVPN_ANONYMOUS_TRIAL_TRAFFIC_GB:-0}
-    BOT_TOKEN: ${BOT_TOKEN:?}
-    BOT_SECRET_TOKEN: ${BOT_SECRET_TOKEN:?}
-    BOT_OWNER_ID: ${BOT_OWNER_ID:?}
-    BOT_SUPPORT_USERNAME: ${BOT_SUPPORT_USERNAME:-}
-    BOT_SUPPORT_URL: ${BOT_SUPPORT_URL:-}
-
 x-shop: &shop
   <<: *base
   image: ghcr.io/zchk0/remnashop:${FORK_RELEASE:?}
@@ -74,7 +49,6 @@ x-shop: &shop
     - ./backups-121:/opt/remnashop/media/backups
   depends_on:
     api: {condition: service_healthy}
-    tobevpn: {condition: service_healthy}
 
 x-api: &api
   <<: *shop
@@ -128,17 +102,10 @@ services:
       rs121-db: {condition: service_healthy}
       rs121-cache: {condition: service_healthy}
 
-  device-init:
-    <<: *device
-    restart: "no"
-    command: ["python", "-c", "import asyncio; from pilot_tobevpn.app import AppConfig, install; asyncio.run(install(AppConfig.get(), initialize=True))"]
-    depends_on:
-      migrate: {condition: service_completed_successfully}
-
   api:
     <<: *api
     depends_on:
-      device-init: {condition: service_completed_successfully}
+      migrate: {condition: service_completed_successfully}
 
   admin-api:
     <<: *api
@@ -149,16 +116,6 @@ services:
       APP_INSTANCE_NAME: admin
     depends_on:
       api: {condition: service_healthy}
-
-  tobevpn:
-    <<: *device
-    networks: [private, panel]
-    depends_on:
-      api: {condition: service_healthy}
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8010/health"]
-      interval: 5s
-      retries: 20
 
   telegram:
     <<: *shop
@@ -178,7 +135,6 @@ services:
     environment:
       <<: *shop-env
       TOBEVPN_FCM_SERVICE_ACCOUNT_JSON: ${TOBEVPN_FCM_SERVICE_ACCOUNT_JSON:-}
-      TOBEVPN_PUSH_HANDLER: ${TOBEVPN_PUSH_HANDLER:-device}
 
   scheduler:
     <<: *shop
@@ -194,7 +150,6 @@ services:
       - ./deploy/shop.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       api: {condition: service_healthy}
-      tobevpn: {condition: service_healthy}
       telegram: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]

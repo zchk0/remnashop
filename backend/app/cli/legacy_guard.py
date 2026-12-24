@@ -9,6 +9,7 @@ from app.cli.legacy.errors import LegacyMigrationError
 from app.cli.legacy.run import run_auto_migration
 from app.cli.legacy.schema import LEGACY_REVISIONS, current_revision, new_chain_revisions
 from app.core.config import AppConfig
+from app.core.db.fork_revision import restamp_fork_revision
 from app.core.db.standalone import connect_args
 from app.core.logger import setup_logger
 
@@ -38,7 +39,8 @@ def start_action(revision: Optional[str], new_revisions: frozenset[str]) -> Star
 async def _revision(config: AppConfig) -> Optional[str]:
     engine = create_async_engine(config.database.dsn, connect_args=connect_args(config.database))
     try:
-        async with engine.connect() as connection:
+        async with engine.begin() as connection:
+            await connection.run_sync(restamp_fork_revision)
             return await current_revision(connection)
     finally:
         await engine.dispose()

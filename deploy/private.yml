@@ -2,5 +2,3 @@
 services:
   api:
     networks: !override [private]
-  device-init:
-    networks: !override [private]

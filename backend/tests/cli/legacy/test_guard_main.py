@@ -147,3 +147,23 @@ async def test_guard_main_keeps_frame_locals_out_of_the_log(
     assert "Legacy migration failed" in err
     assert "gateway-secret-in-a-frame" not in err
     assert config.crypt_key.get_secret_value() not in err
+
+
+async def test_guard_main_accepts_the_number_of_the_first_release(
+    legacy_engine: AsyncEngine, config: AppConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with legacy_engine.begin() as connection:
+        for statement in (
+            "CREATE TABLE alembic_version (version_num varchar(32) PRIMARY KEY)",
+            "INSERT INTO alembic_version VALUES ('1070')",
+            "CREATE SCHEMA tobevpn",
+            "CREATE TABLE tobevpn.revision (version int)",
+        ):
+            await connection.exec_driver_sql(statement)
+    _point_at(monkeypatch, config, legacy_engine)
+    runs = _record_runs(monkeypatch)
+    await asyncio.to_thread(main)
+    assert runs == []
+    async with legacy_engine.connect() as connection:
+        version = await connection.exec_driver_sql("SELECT version_num FROM alembic_version")
+        assert version.scalar_one() == "9001"

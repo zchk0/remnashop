@@ -1,6 +1,6 @@
 import asyncio
 from logging.config import fileConfig
-from typing import Final, Iterable, Optional, Union
+from typing import Iterable, Optional, Union
 
 from alembic import context
 from alembic.operations import MigrationScript
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from app.core.config import AppConfig
 from app.core.db import models  # noqa: F401 (registers models on BaseSql.metadata)
 from app.core.db.base import BaseSql
+from app.core.db.fork_revision import FIRST_FORK_REVISION, restamp_fork_revision
 
 config = context.config
 app_config = AppConfig.get()
@@ -22,18 +23,15 @@ if config.config_file_name is not None:
 
 target_metadata = BaseSql.metadata
 
-# 0001-0046 belong to the old app's chain (app/cli/legacy/migrations)
-_FIRST_REVISION: Final[int] = 1000
-
 
 def process_revision_directives(
     context: MigrationContext,
     revision: Union[str, Iterable[Optional[str]], Iterable[str]],
     directives: list[MigrationScript],
 ) -> None:
-    head = ScriptDirectory.from_config(config).get_current_head()
-    next_revision = _FIRST_REVISION if head is None else int(head) + 1
-    directives[0].rev_id = f"{next_revision:04}"
+    # the fork numbers its own migrations from 9001: upstream takes the numbers after 1069
+    numbers = [int(s.revision) for s in ScriptDirectory.from_config(config).walk_revisions()]
+    directives[0].rev_id = str(max(FIRST_FORK_REVISION - 1, *numbers) + 1)
 
 
 def run_migrations_offline() -> None:
@@ -71,6 +69,8 @@ async def run_migrations_online() -> None:
     connectable: AsyncEngine = create_async_engine(url=db_config.dsn)
 
     async with connectable.connect() as connection:
+        await connection.run_sync(restamp_fork_revision)
+        await connection.commit()
         await connection.run_sync(do_run_migrations)
 
     await connectable.dispose()
@@ -82,6 +82,7 @@ if context.is_offline_mode():
     run_migrations_offline()
 elif external_connection is not None:
     # the caller's open transaction stays uncommitted
+    restamp_fork_revision(external_connection)
     do_run_migrations(external_connection)
 else:
     asyncio.run(run_migrations_online())

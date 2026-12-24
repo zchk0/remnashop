@@ -66,7 +66,6 @@ from app.modules.tasker.api import admin_router as tasker_admin_router
 from app.modules.tobevpn.api import router as tobevpn_router
 from app.modules.transactions.api import admin_router as transactions_admin_router
 from app.modules.transactions.api import (
-    device_quotes_router,
     platega_router,
     valutix_admin,
     valutix_legacy,
@@ -173,5 +172,5 @@ CABINET_ROUTERS: Final[tuple[APIRouter, ...]] = (
     notifications_public_router,
 )
 
-DEVICE_ROUTERS = (device_quotes_router, platega_router, valutix_legacy, tobevpn_router)
+DEVICE_ROUTERS = (platega_router, valutix_legacy, tobevpn_router)
 DEVICE_ADMIN_ROUTERS = (valutix_admin,)

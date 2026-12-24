@@ -3,12 +3,12 @@ from typing import Final, Sequence, Union
 
 from alembic import op
 
-revision: str = "1070"
+revision: str = "9001"
 down_revision: Union[str, None] = "1069"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-_SCHEMA_SQL: Final[Path] = Path(__file__).parents[1] / "sql" / "1070_tobevpn_schema.sql"
+_SCHEMA_SQL: Final[Path] = Path(__file__).parents[1] / "sql" / "9001_tobevpn_schema.sql"
 # the last version the separate device service installed
 _INSTALLED_VERSION: Final[int] = 9
 

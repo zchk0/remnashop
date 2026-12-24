@@ -46,7 +46,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          suffixes=(-tobevpn -telegram '')
+          suffixes=(-telegram '')
           sources=()
           for suffix in "${suffixes[@]}"; do
             ref="$IMAGE:$TAG$suffix"

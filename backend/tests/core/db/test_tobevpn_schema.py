@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core.config import AppConfig
 from app.core.constants import ALEMBIC_INI
+from app.core.db.fork_revision import restamp_fork_revision
 
 _BEFORE: Final[str] = "1069"
 _USER: Final[str] = (
@@ -115,6 +116,33 @@ async def test_an_unfinished_schema_stops_the_upgrade(
         await _migrate(shop, "upgrade", "head")
 
     assert await _version(shop) == _BEFORE
+
+
+async def test_the_number_of_the_first_release_becomes_the_forks_own(shop: AsyncEngine) -> None:
+    await _migrate(shop, "upgrade", "9001")
+    await _execute(shop, "UPDATE alembic_version SET version_num = '1070'")
+
+    await _migrate(shop, "upgrade", "head")
+
+    head = ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
+    assert await _version(shop) == head
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "ALTER TABLE announcements ADD COLUMN pushed_at timestamptz",
+        "DROP SCHEMA tobevpn CASCADE",
+    ],
+)
+async def test_the_same_number_of_upstream_is_left_alone(shop: AsyncEngine, statement: str) -> None:
+    await _migrate(shop, "upgrade", "9001")
+    await _execute(shop, "UPDATE alembic_version SET version_num = '1070'", statement)
+
+    async with shop.begin() as connection:
+        await connection.run_sync(restamp_fork_revision)
+
+    assert await _version(shop) == "1070"
 
 
 async def test_customers_without_the_schema_stop_the_upgrade(shop: AsyncEngine) -> None:
