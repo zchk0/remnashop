@@ -25,6 +25,11 @@ _BOT_TOKEN_MASK: Final[str] = "/bot<redacted>"
 # payment status checks sign their query; the hash lets a weak password be guessed offline
 _SIGNATURE_IN_QUERY: Final[re.Pattern[str]] = re.compile(r"(?i)([?&]signature=)[^&\s]+")
 _SIGNATURE_MASK: Final[str] = r"\1<redacted>"
+# remnapy logs an answer it can't parse with the answer itself: links, keys, customer names
+_PANEL_ANSWER_LOG: Final[str] = "Pydantic validation error\n"
+_PANEL_ANSWER_FIELD: Final[re.Pattern[str]] = re.compile(
+    r"\{'type': '(\w+)', 'loc': (\([^()]*\)), 'msg': "
+)
 LOG_FORMAT: Final[str] = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
     "<level>{level: <8}</level> | "
@@ -49,6 +54,14 @@ log_buffer = LogBuffer()
 
 def _mask_secrets(text: str) -> str:
     return _SIGNATURE_IN_QUERY.sub(_SIGNATURE_MASK, _BOT_TOKEN_IN_URL.sub(_BOT_TOKEN_MASK, text))
+
+
+def _without_panel_answer(text: str) -> str:
+    if not text.startswith(_PANEL_ANSWER_LOG):
+        return text
+    head, _, errors = text.partition("\nErrors: ")
+    fields = ", ".join(f"{kind} {loc}" for kind, loc in _PANEL_ANSWER_FIELD.findall(errors))
+    return f"{head}\nErrors: {fields}"
 
 
 class RedactedError(Exception):
@@ -85,7 +98,7 @@ class InterceptHandler(logging.Handler):
             frame = frame.f_back
             depth += 1
 
-        message = _mask_secrets(record.getMessage())
+        message = _mask_secrets(_without_panel_answer(record.getMessage()))
         logger.opt(depth=depth, exception=record.exc_info).log(level, message)
 
 

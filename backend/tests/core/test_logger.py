@@ -1,8 +1,11 @@
 import logging
 from pathlib import Path
 
+import httpx
 import pytest
 from loguru import logger
+from pydantic import BaseModel, ValidationError
+from remnapy.rapid.client import BaseController
 
 import app.core.logger as logger_module
 from app.core.config import AppConfig
@@ -50,6 +53,34 @@ def test_intercept_handler_masks_a_payment_signature_in_url() -> None:
 
     assert messages == [
         f"HTTP Request: GET {url}?MerchantLogin=shop&InvoiceID=7&Signature=<redacted>\n"
+    ]
+
+
+class _PanelUser(BaseModel):
+    username: str
+    id: int
+
+
+def test_a_panel_answer_the_sdk_cannot_parse_is_logged_without_its_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    messages: list[str] = []
+    monkeypatch.setattr(logging.getLogger(), "handlers", [InterceptHandler()])
+    sink_id = logger.add(messages.append, format="{message}")
+    answer = httpx.Response(
+        200,
+        json={"id": "hidden-id", "vlessUuid": "hidden-key"},
+        request=httpx.Request("GET", "https://panel.example.com/api/users/1"),
+    )
+    try:
+        with pytest.raises(ValidationError):
+            BaseController(httpx.AsyncClient())._handle_response(answer, _PanelUser)
+    finally:
+        logger.remove(sink_id)
+
+    assert messages == [
+        "Pydantic validation error\nModel: _PanelUser\n"
+        "Errors: missing ('username',), int_parsing ('id',)\n"
     ]
 
 

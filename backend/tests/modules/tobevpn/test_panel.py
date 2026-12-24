@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from remnapy import RemnawaveSDK
 from sqlalchemy import text
 
 from app.core.enums import SubscriptionStatus
+from app.core.logger import InterceptHandler
 from app.core.utils.time import datetime_now
 from app.modules.subscriptions.device_name_repository import DeviceNameRepository
 from app.modules.subscriptions.dto import CreateSubscriptionDto
@@ -306,8 +308,10 @@ async def test_nodes(client, device, session, panel):
     [(USERS, "/api/users", []), (NODES, "/api/nodes", []), (INFO, "/api/sub", MISSING)],
 )
 async def test_panel_failure_is_an_empty_answer(
-    client, device, panel, path, prefix, expected, problem
+    client, device, panel, path, prefix, expected, problem, monkeypatch
 ):
+    # every process sends the libraries' own log lines to loguru, the panel SDK's included
+    monkeypatch.setattr(logging.getLogger(), "handlers", [InterceptHandler()])
     panel.add(1)
     panel.broken[prefix] = problem
     logged = []
