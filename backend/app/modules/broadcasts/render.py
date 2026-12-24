@@ -17,6 +17,7 @@ from app.core.constants import (
     RENEW_START_PAYLOAD,
     SUBSCRIPTIONS_START_PAYLOAD,
     T_ME,
+    TASKS_START_PAYLOAD,
     TIMEZONE,
 )
 from app.core.enums import Locale
@@ -56,6 +57,7 @@ _START_BUTTONS: Final[dict[BroadcastButtonKind, tuple[str, str]]] = {
             (BroadcastButtonKind.REFERRALS, REFERRALS_START_PAYLOAD),
             (BroadcastButtonKind.ENTER_PROMOCODE, PROMOCODE_INPUT_START_PAYLOAD),
             (BroadcastButtonKind.LEGAL_DOCUMENTS, LEGAL_START_PAYLOAD),
+            (BroadcastButtonKind.TASKS, TASKS_START_PAYLOAD),
         )
     },
 }

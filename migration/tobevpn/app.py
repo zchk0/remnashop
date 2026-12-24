@@ -92,8 +92,9 @@ async def install(config: AppConfig, *, initialize: bool = False) -> None:
     try:
         async with conn.transaction():
             await conn.execute("SELECT pg_advisory_xact_lock(1069, 75)")
-            if await conn.fetchval("SELECT version_num FROM public.alembic_version") != "1069":
-                raise RuntimeError("Device API expects 1069")
+            # From 1070 on the shop's own migrations install this schema.
+            if int(await conn.fetchval("SELECT version_num FROM public.alembic_version")) < 1069:
+                raise RuntimeError("Device API expects 1069 or later")
             if production and not initialize:
                 if await conn.fetchval("SELECT version FROM tobevpn.revision") != 9:
                     raise RuntimeError("Run device-init before serving requests")

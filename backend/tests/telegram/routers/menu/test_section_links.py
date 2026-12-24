@@ -7,7 +7,7 @@ from aiogram_dialog import ShowMode, StartMode
 from app.core.enums import PurchaseType
 from app.telegram.dialogs.context import SELECTED_SUBSCRIPTION_KEY
 from app.telegram.routers.menu import section_links
-from app.telegram.states import MainMenu, Purchase, Referrals
+from app.telegram.states import MainMenu, Purchase, Referrals, Tasks
 
 _USER = MagicMock(id=9)
 
@@ -124,6 +124,7 @@ async def test_devices_open_only_where_the_menu_shows_them(
         ("referrals", "on_referrals_link"),
         ("promocode", "on_promocode_input_link"),
         ("terms", "on_legal_link"),
+        ("tasks", "on_tasks_link"),
     ],
 )
 def test_each_section_answers_its_own_payload_only(payload: str, handler: str) -> None:
@@ -240,3 +241,17 @@ async def test_terms_fall_back_to_the_menu_without_documents(
     )
 
     assert manager.start.await_count == int(opens_menu)
+
+
+@pytest.mark.parametrize(("allowed", "state"), [(True, Tasks.LIST), (False, MainMenu.MAIN)])
+async def test_tasks_open_only_for_customers_they_are_on_for(allowed: bool, state: object) -> None:
+    manager = AsyncMock()
+
+    await section_links.on_tasks_link(
+        MagicMock(),
+        _USER,
+        manager,
+        list_available_tasks=AsyncMock(return_value=MagicMock(is_allowed=allowed)),
+    )
+
+    assert manager.start.await_args_list[-1].args == (state,)

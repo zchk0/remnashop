@@ -29,6 +29,8 @@ async def rollback(engine: AsyncEngine) -> Optional[str]:
         ):
             await connection.execute(text("ALTER EXTENSION pg_trgm SET SCHEMA legacy"))
         await connection.execute(text("DROP SCHEMA public CASCADE"))
+        # its tables would outlive the rows of `public` they point at
+        await connection.execute(text("DROP SCHEMA IF EXISTS tobevpn CASCADE"))
         await connection.execute(text("ALTER SCHEMA legacy RENAME TO public"))
     return original
 

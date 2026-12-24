@@ -2,6 +2,7 @@ import {
   FileText,
   Layers,
   Link,
+  ListChecks,
   Menu,
   MessageSquareX,
   MousePointerClick,
@@ -64,6 +65,7 @@ const KIND_ICON: Record<BotButtonKind, ComponentType<{ className?: string }>> = 
   REFERRALS: Users,
   ENTER_PROMOCODE: TicketPercent,
   LEGAL_DOCUMENTS: FileText,
+  TASKS: ListChecks,
 };
 
 const KINDS = allValues<BotButtonKind>()([
@@ -77,6 +79,7 @@ const KINDS = allValues<BotButtonKind>()([
   "REFERRALS",
   "ENTER_PROMOCODE",
   "LEGAL_DOCUMENTS",
+  "TASKS",
   "CLOSE",
   "SHARE_REFERRAL",
 ]);
@@ -91,6 +94,7 @@ const SECTION_KINDS = allValues<SectionKind>()([
   "REFERRALS",
   "ENTER_PROMOCODE",
   "LEGAL_DOCUMENTS",
+  "TASKS",
 ]);
 const isSection = (kind: BotButtonKind): kind is SectionKind =>
   (SECTION_KINDS as BotButtonKind[]).includes(kind);

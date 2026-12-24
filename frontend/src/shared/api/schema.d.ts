@@ -1146,7 +1146,7 @@ export interface components {
          * BroadcastButtonKind
          * @enum {string}
          */
-        BroadcastButtonKind: "URL" | "PROMOCODE" | "MENU" | "CLOSE" | "SHARE_REFERRAL" | "BUY" | "SUBSCRIPTIONS" | "DEVICES" | "RENEW" | "REFERRALS" | "ENTER_PROMOCODE" | "LEGAL_DOCUMENTS" | "APP_PLANS" | "APP_CHANNEL" | "APP_YEAR_SUMMARY";
+        BroadcastButtonKind: "URL" | "PROMOCODE" | "MENU" | "CLOSE" | "SHARE_REFERRAL" | "BUY" | "SUBSCRIPTIONS" | "DEVICES" | "RENEW" | "REFERRALS" | "ENTER_PROMOCODE" | "LEGAL_DOCUMENTS" | "TASKS" | "APP_PLANS" | "APP_CHANNEL" | "APP_YEAR_SUMMARY";
         /**
          * BroadcastCategory
          * @enum {string}

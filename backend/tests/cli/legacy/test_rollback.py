@@ -48,6 +48,24 @@ async def test_rollback_restores_old_public(
     assert left is None
 
 
+async def test_a_shop_rolled_back_migrates_again(
+    legacy_engine: AsyncEngine, config: AppConfig, legacy_at: LegacyAt
+) -> None:
+    # a `tobevpn` schema left behind would lack everything dropped with `public`
+    await _migrated(legacy_engine, config, legacy_at)
+    await rollback(legacy_engine)
+
+    await migrate(
+        legacy_engine,
+        panel_index=PanelIndex(),
+        crypt_key=config.crypt_key.get_secret_value(),
+        bot_owner_id=None,
+        original_revision=LEGACY_HEAD,
+    )
+
+    assert await _revision(legacy_engine) == NEW_HEAD
+
+
 async def test_rollback_without_legacy_fails(
     legacy_engine: AsyncEngine, legacy_at: LegacyAt
 ) -> None:

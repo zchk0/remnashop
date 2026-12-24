@@ -17,6 +17,7 @@ from app.core.constants import (
     REFERRALS_START_PAYLOAD,
     RENEW_START_PAYLOAD,
     SUBSCRIPTIONS_START_PAYLOAD,
+    TASKS_START_PAYLOAD,
 )
 from app.core.enums import PurchaseType
 from app.modules.legal import ListVisibleLegalDocumentsUseCase
@@ -26,13 +27,14 @@ from app.modules.subscriptions import (
     ListOwnActiveSubscriptionsUseCase,
     ListOwnSubscriptionsUseCase,
 )
+from app.modules.tasker import ListAvailableTasksUseCase
 from app.modules.users import UserDto
 from app.telegram.dialogs.context import SELECTED_SUBSCRIPTION_KEY, menu_flags
 from app.telegram.i18n import get_translator
 from app.telegram.notice import answer_notice
 from app.telegram.routers.legal.handlers import send_legal_list
 from app.telegram.routers.subscriptions.handlers import open_devices, open_subscriptions
-from app.telegram.states import MainMenu, Promocode, Purchase, Referrals
+from app.telegram.states import MainMenu, Promocode, Purchase, Referrals, Tasks
 
 router = Router(name=__name__)
 
@@ -171,4 +173,17 @@ async def on_legal_link(
     redis: FromDishka[Redis],
 ) -> None:
     if not await send_legal_list(message, user, list_visible_legal_documents, i18n, redis):
+        await _open_menu(dialog_manager)
+
+
+@router.message(CommandStart(deep_link=True, magic=F.args == TASKS_START_PAYLOAD))
+async def on_tasks_link(
+    message: Message,
+    user: UserDto,
+    dialog_manager: DialogManager,
+    list_available_tasks: FromDishka[ListAvailableTasksUseCase],
+) -> None:
+    if (await list_available_tasks(user)).is_allowed:
+        await open_over_menu(dialog_manager, Tasks.LIST)
+    else:
         await _open_menu(dialog_manager)

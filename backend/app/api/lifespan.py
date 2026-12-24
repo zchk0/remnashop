@@ -18,7 +18,11 @@ from app.core.db.uow import UnitOfWork
 from app.core.enums import Role
 from app.core.metrics import register_db_pool_metrics
 from app.core.runtime_heartbeat import poll_runtime_heartbeat
-from app.modules.banners import BannerRepository, ensure_default_banner_seeded
+from app.modules.banners import (
+    BannerRepository,
+    ensure_default_banner_seeded,
+    restore_imported_banners,
+)
 from app.modules.blacklist import BlacklistRepository, ensure_blacklist_sources_seeded
 from app.modules.dialogs import DialogRepository, ensure_dialogs_seeded, register_all_flow_metadata
 from app.modules.emoji_packs import EmojiPackRepository, ensure_builtin_emoji_packs_seeded
@@ -78,6 +82,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 await ensure_default_banner_seeded(
                     banner_repository, config, await translation_repository.get_default_locale()
                 )
+                await restore_imported_banners(banner_repository, config.media_dir)
 
                 dialog_repository = await startup_container.get(DialogRepository)
                 await ensure_dialogs_seeded(dialog_repository, translation_repository)

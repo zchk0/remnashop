@@ -1,6 +1,6 @@
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db.models.banner import Banner
@@ -40,6 +40,17 @@ class BannerRepository:
         await self.session.flush()
         await self.session.refresh(row)
         return self._to_dto(row)
+
+    async def find_imported_file(self, path: str) -> Optional[bytes]:
+        # only a shop moved from the fork has this table
+        if not await self.session.scalar(
+            text("SELECT to_regclass('fork_import.assets') IS NOT NULL")
+        ):
+            return None
+        content: Optional[bytes] = await self.session.scalar(
+            text("SELECT content FROM fork_import.assets WHERE path = :path"), {"path": path}
+        )
+        return content
 
     async def delete(self, name: str, locale: Locale) -> None:
         row = await self.session.scalar(

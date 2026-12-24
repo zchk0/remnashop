@@ -44,6 +44,7 @@ _DEEP_LINK_BUTTONS: Final[frozenset[BroadcastButtonKind]] = frozenset(
         BroadcastButtonKind.REFERRALS,
         BroadcastButtonKind.ENTER_PROMOCODE,
         BroadcastButtonKind.LEGAL_DOCUMENTS,
+        BroadcastButtonKind.TASKS,
     }
 )
 

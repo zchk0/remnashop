@@ -18,10 +18,8 @@ if _XDIST_WORKER:
 
 import asyncio
 from decimal import Decimal
-from pathlib import Path
 from typing import AsyncIterator
 
-import asyncpg
 import httpx
 import pytest
 from alembic import command as alembic_command
@@ -88,34 +86,6 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         return
     asyncio.run(_recreate_worker_database())
     alembic_command.upgrade(AlembicConfig(str(ALEMBIC_INI)), "head")
-
-    asyncio.run(_install_device_schema())
-
-
-async def _install_device_schema() -> None:
-    db = AppConfig.get().database
-    conn = await asyncpg.connect(db.dsn.replace("postgresql+asyncpg", "postgresql"))
-    try:
-        async with conn.transaction():
-            await conn.execute("CREATE SCHEMA tobevpn; SET LOCAL search_path=tobevpn,public")
-            directory = Path(__file__).resolve().parents[2] / "migration" / "tobevpn"
-            for name in (
-                "schema",
-                "views",
-                "mutations",
-                "orders",
-                "activations",
-                "claims",
-                "payments",
-                "platega",
-                "rivarapay",
-                "platega_checkout",
-                "broadcasts",
-                "app_broadcasts",
-            ):
-                await conn.execute((directory / f"{name}.sql").read_text(encoding="utf-8"))
-    finally:
-        await conn.close()
 
 
 async def _recreate_worker_database() -> None:

@@ -69,6 +69,7 @@ REFERRALS_START_PAYLOAD: Final[str] = "referrals"
 PROMOCODE_INPUT_START_PAYLOAD: Final[str] = "promocode"
 LEGAL_START_PAYLOAD: Final[str] = "terms"
 RENEW_START_PAYLOAD: Final[str] = "renew"
+TASKS_START_PAYLOAD: Final[str] = "tasks"
 BOT_SECTION_START_PAYLOADS: Final[frozenset[str]] = frozenset(
     {
         BUY_START_PAYLOAD,
@@ -78,6 +79,7 @@ BOT_SECTION_START_PAYLOADS: Final[frozenset[str]] = frozenset(
         REFERRALS_START_PAYLOAD,
         PROMOCODE_INPUT_START_PAYLOAD,
         LEGAL_START_PAYLOAD,
+        TASKS_START_PAYLOAD,
     }
 )
 # a broadcast button opening a bot section in a private chat: <prefix><start payload>

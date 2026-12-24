@@ -23,6 +23,7 @@ async def test_restore_clears_the_schemas_before_pg_restore(tmp_path: Path) -> N
     assert clear[0] == "psql"
     assert "DROP SCHEMA IF EXISTS public CASCADE" in clear[-1]
     assert "DROP SCHEMA IF EXISTS legacy CASCADE" in clear[-1]
+    assert "DROP SCHEMA IF EXISTS tobevpn CASCADE" in clear[-1]
     assert restore[0] == "pg_restore" and restore[-1] == str(dump)
 
 

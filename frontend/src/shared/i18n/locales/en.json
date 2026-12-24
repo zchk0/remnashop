@@ -5727,7 +5727,8 @@
           "RENEW": "Renewal",
           "REFERRALS": "Referrals",
           "ENTER_PROMOCODE": "Promocode entry",
-          "LEGAL_DOCUMENTS": "Documents"
+          "LEGAL_DOCUMENTS": "Documents",
+          "TASKS": "Tasks"
         },
         "limit_one": "Up to {{count}} button",
         "limit_other": "Up to {{count}} buttons",

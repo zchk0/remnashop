@@ -5873,7 +5873,8 @@
           "RENEW": "Продление",
           "REFERRALS": "Рефералы",
           "ENTER_PROMOCODE": "Ввод промокода",
-          "LEGAL_DOCUMENTS": "Документы"
+          "LEGAL_DOCUMENTS": "Документы",
+          "TASKS": "Задачник"
         },
         "limit_one": "Не больше {{count}} кнопки",
         "limit_few": "Не больше {{count}} кнопок",

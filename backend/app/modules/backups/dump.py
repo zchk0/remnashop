@@ -13,10 +13,12 @@ from app.modules.backups.provenance import sign_backup_file
 BACKUP_FILE_MODE: Final[int] = 0o600
 # a dump recreates only its own objects: a table added since, referencing one of
 # them, would block its drop and leave two schemas mixed. `legacy` holds the old
-# version's data after a migration; a dump that has it brings it back.
+# version's data after a migration, `tobevpn` references `public`; a dump that has
+# them brings them back.
 _CLEAR_SCHEMAS: Final[str] = (
     "SET client_min_messages = warning; "
-    "DROP SCHEMA IF EXISTS legacy CASCADE; DROP SCHEMA IF EXISTS public CASCADE; "
+    "DROP SCHEMA IF EXISTS legacy CASCADE; DROP SCHEMA IF EXISTS tobevpn CASCADE; "
+    "DROP SCHEMA IF EXISTS public CASCADE; "
     "CREATE SCHEMA public;"
 )
 

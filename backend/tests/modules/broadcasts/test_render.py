@@ -238,6 +238,7 @@ _SECTION_PAYLOADS: Final[dict[BroadcastButtonKind, str]] = {
     BroadcastButtonKind.REFERRALS: "referrals",
     BroadcastButtonKind.ENTER_PROMOCODE: "promocode",
     BroadcastButtonKind.LEGAL_DOCUMENTS: "terms",
+    BroadcastButtonKind.TASKS: "tasks",
 }
 
 

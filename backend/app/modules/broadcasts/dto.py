@@ -34,6 +34,7 @@ class BroadcastButtonKind(UpperStrEnum):
     REFERRALS = auto()
     ENTER_PROMOCODE = auto()
     LEGAL_DOCUMENTS = auto()
+    TASKS = auto()
     # screens of the customer app, only in a broadcast to it
     APP_PLANS = auto()
     APP_CHANNEL = auto()
