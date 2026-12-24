@@ -15,8 +15,23 @@ frg-menu-subscription =
     { $status ->
         [ACTIVE]
             <blockquote>
-            • <b>Traffic limit</b>: { $traffic_limit }
-            • <b>Device limit</b>: { $device_limit }
+            • <b>Traffic limit</b>: { $traffic_count ->
+                [0] ∞
+               *[other] { $traffic_count } GB
+            }
+            • <b>Traffic reset</b>: { $reset_date }
+            • <b>Device limit</b>: { $device_count ->
+                [0] ∞
+               *[other] { $device_count } { $device_count ->
+                    [one] device
+                   *[other] devices
+                }
+            }
+            • <b>Time remaining</b>: { $is_unlimited ->
+                [1] ∞
+               *[0] { $time_left }
+            }
+            { $connect_link }
             </blockquote>
         [EXPIRED]
             <blockquote>
@@ -31,15 +46,22 @@ frg-menu-subscription =
         [LIMITED]
             <blockquote>
             • Your traffic is used up.
+            • <b>Traffic reset</b>: { $reset_date }
 
             <i>{ $is_trial ->
                 [0] { $traffic_strategy ->
                     [NO_RESET] Renew your subscription to reset the traffic and keep using the service!
-                   *[RESET] Traffic is restored at the start of the next period. You can also renew your subscription to reset it now.
+                   *[RESET] Traffic is restored { $reset_in ->
+                        [none] at the start of the next period
+                       *[other] in { $reset_in }
+                    }. You can also renew your subscription to reset it now.
                 }
                *[1] { $traffic_strategy ->
                     [NO_RESET] Buy a subscription to keep using the service!
-                   *[RESET] Traffic is restored at the start of the next period. You can also buy a subscription to use the service without limits.
+                   *[RESET] Traffic is restored { $reset_in ->
+                        [none] at the start of the next period
+                       *[other] in { $reset_in }
+                    }. You can also buy a subscription to use the service without limits.
                 }
             }</i>
             </blockquote>
@@ -52,7 +74,12 @@ frg-menu-subscription =
     }
 
     More subscriptions: { $extra_count } — see “My subscriptions”.
+frg-menu-connect-link =
+    &#160;
+    ⬇️ CONNECTION LINK:
+    <b>URL</b>: <code>{ $subscription_url }</code>
 frg-menu-no-subscription =
+    <b>💳 Subscription</b>:
     <blockquote>
     You have no subscription.
 
@@ -84,6 +111,12 @@ frg-subscription-card-grace = • <b>Grace period</b>{ $grace_until ->
 frg-subscription-traffic-limit = { $traffic_limit } GB
 msg-window-gone = This screen is no longer available.
 msg-start-welcome = Welcome!
+msg-language =
+    <b>🌐 Bot language</b>
+
+    Choose your interface language. Your choice will be saved for future visits.
+msg-help = 🆘 <b>Tap the button below to contact support.</b>
+msg-help-no-contact = Support contact is not configured yet.
 msg-paysupport = To request a refund, contact support.
 msg-device-sign-in-done =
     🧩 Authorization successful!
@@ -382,6 +415,9 @@ ntf-access =
     .payments-disabled = 🚧 Payments are temporarily unavailable! You'll be notified once they're back.
 
 ntf-common =
+    .support-request =
+        My ID: { $telegram_id }
+        Hello! I need help.
     .unknown-error = ❌ Something went wrong. Please try again.
     .trial-unavailable = ⚠️ Trial is not available.
     .trial-activated = ✅ Trial subscription activated.
@@ -735,6 +771,9 @@ frg-tasks-reward-days = +{ $days } { $days ->
 frg-tasks-reward-reset = Reset used traffic
 frg-tasks-reward-discount = { $discount }% off your next purchase
 
+btn-language =
+    .name = English
+
 btn-tasks =
     .advertise = Advertise your channel
     .advertise-icon = 📣
@@ -847,6 +886,14 @@ time-unit =
     }
     .hour = { $value } h
     .minute = { $value } min
+    .hour-full = { $value ->
+        [one] { $value } hour
+       *[other] { $value } hours
+    }
+    .minute-full = { $value ->
+        [one] { $value } minute
+       *[other] { $value } minutes
+    }
     .unlimited = Forever
     .no-expiry = unlimited
 

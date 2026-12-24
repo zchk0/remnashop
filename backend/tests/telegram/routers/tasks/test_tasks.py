@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiogram.exceptions import TelegramBadRequest
-from aiogram_dialog import StartMode
 
 from app.core.constants import USER_KEY
 from app.core.enums import Locale
@@ -121,19 +120,6 @@ async def test_a_press_telegram_forgot_is_answered_with_a_message(monkeypatch: A
     error = TelegramBadRequest(method=MagicMock(), message="query is too old")
     await _check(TaskClaimOutcome.DONE, error)
     notice.assert_awaited_once()
-
-
-@pytest.mark.parametrize("item", ["tasks", "task:7", "check", "advertise", "next", "prev"])
-async def test_buttons_sent_before_the_move_open_the_new_list(item: str, monkeypatch: Any) -> None:
-    old_service = AsyncMock()
-    monkeypatch.setattr(fork_ui, "ui", old_service)
-    manager = _manager()
-    callback = MagicMock()
-    callback.from_user.id = 46
-    keyboard = fork_ui.PageKeyboard(id="forkpage")
-    assert await keyboard._process_item_callback(callback, item, MagicMock(), manager)
-    manager.start.assert_awaited_once_with(Tasks.LIST, mode=StartMode.RESET_STACK)
-    old_service.assert_not_awaited()
 
 
 async def test_the_menu_shows_the_button_while_the_old_service_is_silent() -> None:

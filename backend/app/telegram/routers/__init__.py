@@ -1,7 +1,8 @@
 from aiogram import Router
 
-from app.telegram import fork_platega_ui, fork_ui
+from app.telegram import fork_platega_ui
 from app.telegram.routers import (
+    commands,
     custom,
     errors,
     menu,
@@ -43,8 +44,7 @@ def setup_routers(router: Router) -> None:
         referral_inline.router,
         tasks.handlers.router,
         fork_platega_ui.router,
-        fork_ui.router,
-        fork_ui.pages,
+        commands.handlers.router,
         menu.handlers.router,
         menu.dialog.router,
         menu.trial_captcha.router,
@@ -55,5 +55,6 @@ def setup_routers(router: Router) -> None:
         promocode.dialog.router,
         referrals.dialog.router,
         tasks.dialog.router,
+        commands.dialog.router,
         custom.dialog.router,
     )

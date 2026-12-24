@@ -44,6 +44,7 @@ from app.modules.users.usecases import (
     RegisterTelegramUserUseCase,
     SetBotBlockedUseCase,
     SetMarketingOptOutUseCase,
+    SetOwnLanguageUseCase,
 )
 from app.modules.users.visibility import (
     assert_manageable,
@@ -72,6 +73,7 @@ __all__ = [
     "SetBotBlockedUseCase",
     "SetMarketingOptOutDto",
     "SetMarketingOptOutUseCase",
+    "SetOwnLanguageUseCase",
     "SignInMethodCheck",
     "SubscriptionRevoker",
     "TelegramUserRegisteredEvent",

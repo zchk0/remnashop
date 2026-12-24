@@ -122,6 +122,7 @@ async def _run_menu_getter(
         list_available_tasks=AsyncMock(
             return_value=available or AvailableTasksDto(settings=TaskerSettingsDto())
         ),
+        get_traffic_reset_anchor=AsyncMock(),
         i18n=i18n,
         dialog_config_cache=fake_cache,
     )
@@ -222,6 +223,7 @@ async def test_menu_getter_passes_name_variable_to_menu_text(
         list_available_tasks=AsyncMock(
             return_value=AvailableTasksDto(settings=TaskerSettingsDto())
         ),
+        get_traffic_reset_anchor=AsyncMock(),
         i18n=i18n,
         dialog_config_cache=fake_cache,
     )

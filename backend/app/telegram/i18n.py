@@ -125,6 +125,16 @@ def format_period(runner: TranslatorRunner, days: int) -> str:
     return runner.get(f"time-unit.{unit}", value=value)
 
 
+def format_time_left(runner: TranslatorRunner, until: datetime) -> str:
+    """How long until `until`, down to the minute."""
+    minutes = max(1, int((until - datetime_now()).total_seconds() // 60))
+    days, minutes = divmod(minutes, 24 * 60)
+    years, days = divmod(days, 365)
+    hours, minutes = divmod(minutes, 60)
+    parts = (("year", years), ("day", days), ("hour-full", hours), ("minute-full", minutes))
+    return " ".join(runner.get(f"time-unit.{unit}", value=value) for unit, value in parts if value)
+
+
 def format_wait(runner: TranslatorRunner, until: datetime) -> str:
     """How long until `until`: days and hours, or hours and minutes under a day."""
     minutes = max(1, math.ceil((until - datetime_now()).total_seconds() / 60))

@@ -819,6 +819,22 @@ class UserRepository:
         await self.session.refresh(db_user)
         return self._to_dto(db_user)
 
+    async def set_manual_language(self, user_id: int, language: Locale) -> UserDto:
+        db_user = await self.session.get(User, user_id)
+        if db_user is None:
+            raise NotFoundError(f"User '{user_id}' not found", code=ErrorCode.USER_NOT_FOUND)
+        db_user.language = language
+        await self.session.flush()
+        await self.session.execute(
+            text(
+                "INSERT INTO tobevpn.profile (user_id, is_language_manual) VALUES (:uid, true) "
+                "ON CONFLICT (user_id) DO UPDATE SET is_language_manual = true"
+            ),
+            {"uid": user_id},
+        )
+        await self.session.refresh(db_user)
+        return self._to_dto(db_user)
+
     async def has_manual_language(self, user_id: int) -> bool:
         return bool(
             await self.session.scalar(

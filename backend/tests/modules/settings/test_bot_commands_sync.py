@@ -23,7 +23,6 @@ async def _setup(
     for command, label in {
         "tasks": "Open tasks",
         "language": "Change language",
-        "rules": "Terms of Service",
         "help": "Help",
     }.items():
         await translation_repository.seed_missing(Locale.EN, "command", command, label)

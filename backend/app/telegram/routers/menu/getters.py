@@ -1,4 +1,7 @@
-from typing import Any, Optional
+import asyncio
+from contextlib import suppress
+from datetime import datetime
+from typing import Any, Final, Optional
 
 from aiogram_dialog import DialogManager
 from dishka import FromDishka
@@ -7,17 +10,21 @@ from fluentogram import TranslatorHub, TranslatorRunner
 from remnapy.enums import TrafficLimitStrategy
 
 from app.core.config import AppConfig
-from app.core.constants import USER_KEY
+from app.core.constants import DEFAULT_BANNER_NAME, USER_KEY
 from app.core.enums import PurchaseChannel, SubscriptionStatus
+from app.core.utils.telegram_text import premium_emoji_glyphs
+from app.core.utils.time import datetime_now
 from app.modules.banners import GetBannerForDisplayUseCase
 from app.modules.legal import ListVisibleLegalDocumentsUseCase
 from app.modules.referrals import GetReferralSettingsUseCase
 from app.modules.settings import GetCabinetAuthSettingsUseCase, GetShopSettingsUseCase
 from app.modules.subscriptions import (
     GetAvailableTrialUseCase,
+    GetTrafficResetAnchorUseCase,
     ListOwnActiveSubscriptionsUseCase,
     ListOwnSubscriptionsUseCase,
     SubscriptionDto,
+    next_traffic_reset,
 )
 from app.modules.tasker import ListAvailableTasksUseCase
 from app.modules.translations import strip_serializer_escapes
@@ -33,9 +40,20 @@ from app.telegram.dialogs.rendering import (
     render_window_text,
     resolve_variable_kwargs,
 )
-from app.telegram.fork_ui import decorate
-from app.telegram.i18n import expiry_unix_time, format_expiry, format_expiry_tag, get_translator
+from app.telegram.fork_ui import photo, support_link
+from app.telegram.i18n import (
+    expiry_unix_time,
+    format_date,
+    format_expiry,
+    format_expiry_tag,
+    format_time_left,
+    format_wait,
+    get_translator,
+)
 from app.telegram.routers.subscriptions.getters import grace_line
+
+# the menu opens without the reset date rather than wait for a slow panel
+_RESET_ANCHOR_TIMEOUT_S: Final[float] = 1.5
 
 
 def menu_subscription(
@@ -55,6 +73,32 @@ def connect_problem(subscription: Optional[SubscriptionDto]) -> str:
     return subscription.customer_status.value
 
 
+def support_request(runner: TranslatorRunner, user: UserDto) -> str:
+    """What the customer's message to support starts with."""
+    text = runner.get("ntf-common.support-request", telegram_id=str(user.telegram_id or ""))
+    return premium_emoji_glyphs(text)
+
+
+async def menu_traffic_reset(
+    user: UserDto,
+    subscription: SubscriptionDto,
+    get_traffic_reset_anchor: GetTrafficResetAnchorUseCase,
+) -> Optional[datetime]:
+    """The next traffic reset, None where the subscription has none to wait for."""
+    strategy = subscription.traffic_limit_strategy
+    if not subscription.effective_traffic_limit or subscription.customer_status not in (
+        SubscriptionStatus.ACTIVE,
+        SubscriptionStatus.LIMITED,
+    ):
+        return None
+    anchor = subscription.panel_created_at
+    if anchor is None and strategy is TrafficLimitStrategy.MONTH_ROLLING:
+        with suppress(TimeoutError):
+            async with asyncio.timeout(_RESET_ANCHOR_TIMEOUT_S):
+                anchor = await get_traffic_reset_anchor(user, subscription.id)
+    return next_traffic_reset(strategy, anchor, datetime_now())
+
+
 def subscription_menu_values(
     runner: TranslatorRunner,
     subscription: Optional[SubscriptionDto],
@@ -63,6 +107,7 @@ def subscription_menu_values(
     trial_available: bool,
     trial_paid_price: str = "",
     listed_elsewhere: bool = False,
+    reset_at: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """menu.main's subscription_* text variables. They need the translator,
     which catalog resolvers don't get, so they are rendered here."""
@@ -111,7 +156,11 @@ def subscription_menu_values(
             trial_price=trial_paid_price,
         )
         return {**values, "subscription_block": TrustedHtml(block)}
-    # no helper for the traffic reset date yet, so the RESET texts name none
+    connect_link = (
+        render_window_text(runner, "frg-menu-connect-link", subscription_url=subscription.url)
+        if subscription.url
+        else ""
+    )
     resets = subscription.traffic_limit_strategy != TrafficLimitStrategy.NO_RESET
     block = render_window_text(
         runner,
@@ -126,6 +175,13 @@ def subscription_menu_values(
         expire_at_local=values["subscription_expire_at_local"],
         expire_at_unix=values["subscription_expire_at_unix"],
         is_unlimited=values["subscription_is_unlimited"],
+        # numbers here, for the plural forms
+        traffic_count=subscription.effective_traffic_limit,
+        device_count=subscription.effective_device_limit,
+        time_left=format_time_left(runner, subscription.expire_at),
+        reset_date=format_date(reset_at) if reset_at is not None else "",
+        reset_in=format_wait(runner, reset_at) if reset_at is not None else "none",
+        connect_link=TrustedHtml(connect_link),
         extra_count=str(extra_count) if extra_count > 0 else "",
         grace=grace_line(runner, subscription),
     )
@@ -145,6 +201,7 @@ async def menu_getter(
     get_referral_settings: FromDishka[GetReferralSettingsUseCase],
     list_visible_legal_documents: FromDishka[ListVisibleLegalDocumentsUseCase],
     list_available_tasks: FromDishka[ListAvailableTasksUseCase],
+    get_traffic_reset_anchor: FromDishka[GetTrafficResetAnchorUseCase],
     i18n: FromDishka[TranslatorHub],
     dialog_config_cache: FromDishka[DialogConfigCache],
     **kwargs: Any,
@@ -158,6 +215,8 @@ async def menu_getter(
         if window.banner_name
         else None
     )
+    if window.banner_name == DEFAULT_BANNER_NAME:
+        banner = photo(config, "menu") or banner
 
     active = await list_own_active_subscriptions(user)
     # an expired subscription still opens from "My subscriptions" to be renewed, and holds its slot
@@ -177,8 +236,11 @@ async def menu_getter(
         owned_count=len(owned),
     )
     shop = await get_shop_settings.system()
-    data["support_url"] = (
-        f"https://t.me/{shop.support_telegram}" if shop.support_telegram else shop.support_url or ""
+    data["support_url"] = support_link(
+        f"https://t.me/{shop.support_telegram}"
+        if shop.support_telegram
+        else shop.support_url or "",
+        support_request(runner, user),
     )
     data["legal_available"] = bool(
         await list_visible_legal_documents.execute(PurchaseChannel.BOT, user.language)
@@ -194,13 +256,19 @@ async def menu_getter(
     data["connect_problem"] = connect_problem(shown)
     if single_subscription and shown and shown.customer_status is SubscriptionStatus.ACTIVE:
         data["has_device_limit"] = True
+    listed_elsewhere = not single_subscription and bool(owned)
     subscription_values = subscription_menu_values(
         runner,
         shown,
         extra_count=len(active) - 1,
         trial_available=data["trial_available"],
         trial_paid_price=data["trial_price"] if data["trial_paid_available"] else "",
-        listed_elsewhere=not single_subscription and bool(owned),
+        listed_elsewhere=listed_elsewhere,
+        reset_at=(
+            await menu_traffic_reset(user, shown, get_traffic_reset_anchor)
+            if shown is not None and not listed_elsewhere
+            else None
+        ),
     )
     data["menu_text"] = render_window_text(
         runner, "msg-main-menu", **subscription_values, **resolve_variable_kwargs(data)
@@ -213,4 +281,4 @@ async def menu_getter(
             "text": available.settings.button_text,
             "style": available.settings.button_color,
         }
-    return await decorate(data, user, config, window, shown, banner)
+    return data

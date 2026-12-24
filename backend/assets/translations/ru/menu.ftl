@@ -15,8 +15,24 @@ frg-menu-subscription =
     { $status ->
         [ACTIVE]
             <blockquote>
-            • <b>Лимит трафика</b>: { $traffic_limit }
-            • <b>Лимит устройств</b>: { $device_limit }
+            • <b>Лимит трафика</b>: { $traffic_count ->
+                [0] ∞
+               *[other] { $traffic_count } ГБ
+            }
+            • <b>Сброс трафика</b>: { $reset_date }
+            • <b>Лимит устройств</b>: { $device_count ->
+                [0] ∞
+               *[other] { $device_count } { $device_count ->
+                    [one] устройство
+                    [few] устройства
+                   *[other] устройств
+                }
+            }
+            • <b>Осталось</b>: { $is_unlimited ->
+                [1] ∞
+               *[0] { $time_left }
+            }
+            { $connect_link }
             </blockquote>
         [EXPIRED]
             <blockquote>
@@ -31,15 +47,22 @@ frg-menu-subscription =
         [LIMITED]
             <blockquote>
             • Ваш трафик израсходован.
+            • <b>Сброс трафика</b>: { $reset_date }
 
             <i>{ $is_trial ->
                 [0] { $traffic_strategy ->
                     [NO_RESET] Продлите подписку, чтобы сбросить трафик и продолжить пользоваться сервисом!
-                   *[RESET] Трафик восстановится в начале следующего периода. Вы также можете продлить подписку, чтобы сбросить трафик.
+                   *[RESET] Трафик восстановится { $reset_in ->
+                        [none] в начале следующего периода
+                       *[other] через { $reset_in }
+                    }. Вы также можете продлить подписку, чтобы сбросить трафик.
                 }
                *[1] { $traffic_strategy ->
                     [NO_RESET] Оформите подписку, чтобы продолжить пользоваться сервисом!
-                   *[RESET] Трафик восстановится в начале следующего периода. Вы также можете оформить подписку, чтобы пользоваться сервисом без ограничений.
+                   *[RESET] Трафик восстановится { $reset_in ->
+                        [none] в начале следующего периода
+                       *[other] через { $reset_in }
+                    }. Вы также можете оформить подписку, чтобы пользоваться сервисом без ограничений.
                 }
             }</i>
             </blockquote>
@@ -52,7 +75,12 @@ frg-menu-subscription =
     }
 
     Ещё подписок: { $extra_count } — смотрите «Мои подписки».
+frg-menu-connect-link =
+    &#160;
+    ⬇️ ССЫЛКА ДЛЯ ПОДКЛЮЧЕНИЯ:
+    <b>URL</b>: <code>{ $subscription_url }</code>
 frg-menu-no-subscription =
+    <b>💳 Подписка</b>:
     <blockquote>
     У вас нет оформленной подписки.
 
@@ -84,6 +112,12 @@ frg-subscription-card-grace = • <b>Льготный период</b>{ $grace_u
 frg-subscription-traffic-limit = { $traffic_limit } ГБ
 msg-window-gone = Этот экран больше недоступен.
 msg-start-welcome = Добро пожаловать!
+msg-language =
+    <b>🌐 Язык бота / Bot language</b>
+
+    Выберите язык интерфейса. Ваш выбор сохранится для следующих обращений к боту.
+msg-help = 🆘 <b>Нажмите кнопку ниже, чтобы связаться с поддержкой.</b>
+msg-help-no-contact = Контакт поддержки ещё не настроен.
 msg-paysupport = Чтобы запросить возврат средств, напишите в поддержку.
 msg-device-sign-in-done =
     🧩 Авторизация прошла успешно!
@@ -390,6 +424,9 @@ ntf-access =
     .payments-disabled = 🚧 Оплата временно недоступна! Вы получите уведомление после восстановления.
 
 ntf-common =
+    .support-request =
+        Мой код: { $telegram_id }
+        Здравствуйте! Мне нужна помощь.
     .unknown-error = ❌ Что-то пошло не так. Попробуйте ещё раз.
     .trial-unavailable = ⚠️ Пробный период недоступен.
     .trial-activated = ✅ Пробная подписка активирована.
@@ -747,6 +784,9 @@ frg-tasks-reward-days = +{ $days } { $days ->
 frg-tasks-reward-reset = Сброс потраченного трафика
 frg-tasks-reward-discount = Скидка { $discount }% на следующую покупку
 
+btn-language =
+    .name = Русский
+
 btn-tasks =
     .advertise = Рекламировать свой канал
     .advertise-icon = 📣
@@ -862,6 +902,16 @@ time-unit =
     }
     .hour = { $value } ч
     .minute = { $value } мин
+    .hour-full = { $value ->
+        [one] { $value } час
+        [few] { $value } часа
+       *[other] { $value } часов
+    }
+    .minute-full = { $value ->
+        [one] { $value } минута
+        [few] { $value } минуты
+       *[other] { $value } минут
+    }
     .unlimited = Навсегда
     .no-expiry = бессрочно
 

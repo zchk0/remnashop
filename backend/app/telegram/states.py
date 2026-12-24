@@ -5,6 +5,11 @@ class MainMenu(StatesGroup):
     MAIN = State()
 
 
+class Commands(StatesGroup):
+    LANGUAGE = State()
+    HELP = State()
+
+
 class TrialCheck(StatesGroup):
     MAIN = State()
 

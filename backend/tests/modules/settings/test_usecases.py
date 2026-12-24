@@ -92,14 +92,13 @@ async def _seed_actor_rows(session: AsyncSession) -> None:
     await session.flush()
 
 
-_COMMAND_NAMES = ["start", "tasks", "language", "paysupport", "rules", "help", "terms"]
+_COMMAND_NAMES = ["start", "tasks", "language", "paysupport", "help", "terms"]
 
 
 async def _seed_extra_commands(repository: TranslationRepository, locale: Locale) -> None:
     for key, en, ru in (
         ("tasks", "Open tasks", "Задания"),
         ("language", "Change language", "Изменить язык"),
-        ("rules", "Terms of Service", "Правила"),
         ("help", "Help", "Помощь"),
     ):
         await repository.seed_missing(locale, "command", key, ru if locale == Locale.RU else en)

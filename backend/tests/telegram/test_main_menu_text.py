@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+import asyncio
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Optional
 from unittest.mock import AsyncMock, MagicMock
@@ -17,6 +18,7 @@ from app.telegram.i18n import build_translator_hub
 from app.telegram.routers.menu.getters import (
     menu_getter,
     menu_subscription,
+    menu_traffic_reset,
     subscription_menu_values,
 )
 from tests.seeded_translations import seeded_fluent_source, seeded_hub
@@ -39,6 +41,7 @@ def _subscription(status: str, **overrides: Any) -> Optional[SimpleNamespace]:
         "expire_at": datetime(2027, 1, 1, 12, 0, tzinfo=timezone.utc),
         "is_unlimited": False,
         "grace_until": None,
+        "url": "https://sub.example.com/key",
     }
     merged = {**values, **overrides}
     return SimpleNamespace(**merged, customer_status=merged["status"])
@@ -51,6 +54,7 @@ def _menu(
     extra_count: int = 0,
     trial_available: bool = False,
     trial_paid_price: str = "",
+    reset_at: Optional[datetime] = None,
     subscription: Optional[dict[str, Any]] = None,
     **kwargs: Any,
 ) -> str:
@@ -61,6 +65,7 @@ def _menu(
         extra_count=extra_count,
         trial_available=trial_available,
         trial_paid_price=trial_paid_price,
+        reset_at=reset_at,
     )
     args = {"user_id": "123456789", "user_name": "Ivan", "user_discount": "", **values, **kwargs}
     text = render_window_text(runner, "msg-main-menu", **args)
@@ -87,7 +92,7 @@ def test_active_block_shows_limits_without_expiry_date() -> None:
 
     assert "💳 Подписка" in text
     assert "100 ГБ" in text
-    assert "Лимит устройств</b>: 3" in text
+    assert "Лимит устройств</b>: 3 устройства" in text
     assert "Действует до" not in text
     assert "01.01.2027" not in text
 
@@ -130,7 +135,7 @@ def test_trial_header_and_none_texts() -> None:
 
     none = _menu(status="NONE")
     assert "Купить подписку" in none
-    assert "💳 Подписка" not in none
+    assert "💳 Подписка</b>:\n<blockquote>" in none
     assert "• У вас нет" not in none
     assert "<blockquote>У вас нет оформленной подписки." in none
     assert "пробник" in _menu(status="NONE", trial_available=True)
@@ -203,6 +208,7 @@ async def test_menu_drops_banner_when_text_exceeds_caption(monkeypatch) -> None:
             get_banner=MagicMock(),
             list_own_active_subscriptions=AsyncMock(return_value=[]),
             list_available_tasks=AsyncMock(return_value=MagicMock(tasks=())),
+            get_traffic_reset_anchor=AsyncMock(),
             list_own_subscriptions=AsyncMock(return_value=[]),
             get_available_trial=trial,
             get_cabinet_auth_settings=MagicMock(
@@ -211,7 +217,7 @@ async def test_menu_drops_banner_when_text_exceeds_caption(monkeypatch) -> None:
             get_shop_settings=shop,
             get_referral_settings=referral,
             list_visible_legal_documents=MagicMock(execute=AsyncMock(return_value=[])),
-            i18n=MagicMock(),
+            i18n=seeded_hub(Locale.EN, "menu.ftl"),
             dialog_config_cache=cache,
         )
 
@@ -234,7 +240,6 @@ def test_translated_value_rendering_only_isolation_marks_is_empty() -> None:
 
     assert values["subscription_traffic_limit"] == ""
     assert values["subscription_device_limit"] == ""
-    assert "Traffic limit" not in values["subscription_block"]
 
 
 def test_subscription_quote_follows_its_header_without_an_invisible_line() -> None:
@@ -269,3 +274,89 @@ def test_menu_holds_no_subscription_when_they_are_listed_elsewhere() -> None:
     assert "Подписка" not in text
     assert text.endswith("</blockquote>")
     assert "Профиль" in text
+
+
+def test_active_block_shows_the_term_the_reset_and_the_link() -> None:
+    until = datetime.now(timezone.utc) + timedelta(days=366, hours=2, minutes=5, seconds=30)
+    text = _menu(
+        subscription={"expire_at": until, "effective_traffic_limit": 3072},
+        reset_at=datetime(2027, 1, 2, tzinfo=timezone.utc),
+    )
+
+    assert "Осталось</b>: 1 год 1 день 2 часа 5 минут" in text
+    assert "Сброс трафика</b>: 02.01.2027" in text
+    assert "<b>URL</b>: <code>https://sub.example.com/key</code></blockquote>" in text
+
+
+def test_unlimited_subscription_shows_infinity_and_no_empty_lines() -> None:
+    forever = {
+        "expire_at": datetime(2099, 12, 31, tzinfo=timezone.utc),
+        "is_unlimited": True,
+        "effective_traffic_limit": 0,
+        "effective_device_limit": 0,
+        "url": "",
+    }
+    text = _menu(subscription=forever)
+
+    assert text.count("∞") == 3
+    assert "Сброс трафика" not in text
+    assert "URL" not in text
+    assert text.endswith("Осталось</b>: ∞</blockquote>")
+
+
+def test_limited_block_names_the_reset() -> None:
+    strategy = {"traffic_limit_strategy": TrafficLimitStrategy.MONTH}
+    soon = datetime.now(timezone.utc) + timedelta(days=2, hours=3, seconds=-30)
+
+    text = _menu(status="LIMITED", subscription=strategy, reset_at=soon)
+    assert "через 2 дня 3 ч." in text
+    assert "Сброс трафика" in text
+    assert "в начале следующего периода." in _menu(status="LIMITED", subscription=strategy)
+
+
+_CREATED = datetime(2026, 1, 2, 9, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("changes", "asks_panel", "has_reset"),
+    [
+        ({}, True, True),
+        ({"panel_created_at": _CREATED}, False, True),
+        ({"traffic_limit_strategy": TrafficLimitStrategy.MONTH}, False, True),
+        ({"traffic_limit_strategy": TrafficLimitStrategy.NO_RESET}, False, False),
+        ({"effective_traffic_limit": 0}, False, False),
+        ({"status": "EXPIRED"}, False, False),
+    ],
+)
+async def test_the_panel_is_asked_only_for_a_missing_reset_day(
+    changes: dict[str, Any], asks_panel: bool, has_reset: bool
+) -> None:
+    changes = dict(changes)
+    status = changes.pop("status", "ACTIVE")
+    values = {
+        "id": 7,
+        "traffic_limit_strategy": TrafficLimitStrategy.MONTH_ROLLING,
+        "panel_created_at": None,
+        **changes,
+    }
+    anchor = AsyncMock(return_value=_CREATED)
+
+    reset = await menu_traffic_reset(MagicMock(), _subscription(status, **values), anchor)
+
+    assert (reset is not None) is has_reset
+    assert anchor.await_count == int(asks_panel)
+
+
+async def test_a_silent_panel_does_not_hold_the_menu(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.telegram.routers.menu.getters._RESET_ANCHOR_TIMEOUT_S", 0.01)
+
+    async def hang(*args: Any) -> None:
+        await asyncio.sleep(30)
+
+    subscription = _subscription(
+        "ACTIVE",
+        id=7,
+        panel_created_at=None,
+        traffic_limit_strategy=TrafficLimitStrategy.MONTH_ROLLING,
+    )
+    assert await menu_traffic_reset(MagicMock(), subscription, hang) is None
