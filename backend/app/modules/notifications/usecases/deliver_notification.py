@@ -1,10 +1,11 @@
 from dataclasses import replace
-from typing import Final, Optional, Union
+from typing import Any, Final, Optional, Union
 
 from loguru import logger
 
 from app.core.actor import Actor
 from app.core.config import AppConfig
+from app.core.constants import CUSTOMER_NOTIFICATION_CLOSE_CALLBACK
 from app.core.db.uow import UnitOfWork
 from app.core.enums import Locale, Role, SessionAudience
 from app.core.events import visible_event_ip, visible_payload
@@ -82,6 +83,16 @@ def _visible_card_data(reader: UserDto, data: CardData) -> CardData:
     if data.owner is not None and visible_user(reader, data.owner) is None:
         return replace(data, user=None, order=None, subscription=None, used_traffic=None)
     return data
+
+
+def _close_markup(renderer: NotificationRenderer, locale: Locale) -> Optional[dict[str, Any]]:
+    button = renderer.telegram_button(
+        locale,
+        "btn-customer-notification.close",
+        "callback_data",
+        CUSTOMER_NOTIFICATION_CLOSE_CALLBACK,
+    )
+    return {"inline_keyboard": [[button]]} if button else None
 
 
 def _coalescing_notes(
@@ -196,6 +207,7 @@ class DeliverNotificationUseCase(UseCase[DeliverNotificationDto, None]):
                             body=body,
                             notes=notes,
                         ),
+                        _close_markup(renderer, user.language),
                     )
                 except Exception:
                     logger.exception(f"Telegram notification for {user.log} failed")

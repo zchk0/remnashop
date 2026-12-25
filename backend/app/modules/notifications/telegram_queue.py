@@ -1,7 +1,7 @@
 import time
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Final, Optional
+from typing import Any, Final, Optional
 
 from loguru import logger
 from pydantic import TypeAdapter, ValidationError
@@ -38,16 +38,23 @@ return false
 class _QueuedCard:
     chat_id: int
     text: str
+    reply_markup: Optional[dict[str, Any]] = None
 
 
 _CARD_ADAPTER: Final[TypeAdapter[_QueuedCard]] = TypeAdapter(_QueuedCard)
 
 
-async def _send(token: str, proxy: Optional[str], chat_id: int, text: str) -> Optional[float]:
+async def _send(token: str, proxy: Optional[str], card: _QueuedCard) -> Optional[float]:
     """Sends an HTML card; returns Telegram's flood wait when it refuses for one."""
     try:
         async with bot_client(token, proxy, timeout=TELEGRAM_TIMEOUT_SECONDS) as bot:
-            await bot.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML")
+            await bot.call(
+                "sendMessage",
+                chat_id=card.chat_id,
+                text=card.text,
+                reply_markup=card.reply_markup,
+                parse_mode="HTML",
+            )
     except BotApiRefusedError as error:
         if error.retry_after is not None:
             logger.warning(
@@ -55,9 +62,11 @@ async def _send(token: str, proxy: Optional[str], chat_id: int, text: str) -> Op
             )
             return error.retry_after
         level = "INFO" if error.error_code == HTTPStatus.FORBIDDEN else "WARNING"
-        logger.log(level, f"Telegram notification to {chat_id} refused: {error.description}")
+        logger.log(level, f"Telegram notification to {card.chat_id} refused: {error.description}")
     except BOT_API_ERRORS as error:
-        logger.warning(f"Telegram notification to {chat_id} failed: {bot_api_error_text(error)}")
+        logger.warning(
+            f"Telegram notification to {card.chat_id} failed: {bot_api_error_text(error)}"
+        )
     return None
 
 
@@ -68,15 +77,23 @@ class AdminTelegramQueue:
     def __init__(self, redis: Redis) -> None:
         self._redis = redis
 
-    async def send(self, token: str, proxy: Optional[str], chat_id: int, text: str) -> None:
+    async def send(
+        self,
+        token: str,
+        proxy: Optional[str],
+        chat_id: int,
+        text: str,
+        reply_markup: Optional[dict[str, Any]] = None,
+    ) -> None:
+        card = _QueuedCard(chat_id=chat_id, text=text, reply_markup=reply_markup)
         # behind a flood wait or earlier cards: a direct send would jump the line
         if await self._redis.exists(_HOLD) or await self._redis.llen(_QUEUE):  # type: ignore[misc]
-            await self._push(chat_id, text)
+            await self._push(card)
             return
-        retry_after = await _send(token, proxy, chat_id, text)
+        retry_after = await _send(token, proxy, card)
         if retry_after is not None:
             await self._hold(retry_after)
-            await self._push(chat_id, text)
+            await self._push(card)
 
     async def drain(self, token: str, proxy: Optional[str]) -> int:
         """Returns how many cards left the queue, sent or refused for good."""
@@ -92,7 +109,7 @@ class AdminTelegramQueue:
                 logger.warning("Unreadable admin Telegram card dropped from the queue")
                 await self._pop_if_head(raw)
                 continue
-            retry_after = await _send(token, proxy, card.chat_id, card.text)
+            retry_after = await _send(token, proxy, card)
             if retry_after is not None:
                 await self._hold(retry_after)
                 break
@@ -107,10 +124,9 @@ class AdminTelegramQueue:
     async def _hold(self, retry_after: float) -> None:
         await self._redis.set(_HOLD, "1", px=max(1, int(retry_after * 1000)))
 
-    async def _push(self, chat_id: int, text: str) -> None:
-        card = _CARD_ADAPTER.dump_json(_QueuedCard(chat_id=chat_id, text=text))
+    async def _push(self, card: _QueuedCard) -> None:
         async with self._redis.pipeline(transaction=True) as pipe:
-            pipe.rpush(_QUEUE, card)
+            pipe.rpush(_QUEUE, _CARD_ADAPTER.dump_json(card))
             pipe.ltrim(_QUEUE, -_MAX_QUEUED, -1)
             pipe.expire(_QUEUE, _QUEUE_TTL_S)
             await pipe.execute()

@@ -21,14 +21,17 @@ async def _delete_after(message: Message, seconds: int) -> None:
         await message.delete()
 
 
-async def delete_or_strip(message: Message) -> None:
-    """A bot can't delete its message older than 48 hours: its buttons go instead."""
+async def delete_or_strip(message: Message) -> bool:
+    """A bot can't delete its message older than 48 hours: its buttons go instead.
+    False when the message stays in the chat."""
     try:
         await message.delete()
     except TelegramAPIError:
         # already gone, e.g. a double tap
         with suppress(TelegramAPIError):
             await message.edit_reply_markup(reply_markup=None)
+            return False
+    return True
 
 
 def delete_later(message: Message, seconds: int) -> None:

@@ -45,6 +45,22 @@ async def test_a_card_goes_straight_out_without_a_flood(
     assert await redis.llen(telegram_queue._QUEUE) == 0  # type: ignore[misc]
 
 
+async def test_a_queued_card_keeps_its_buttons(
+    monkeypatch: pytest.MonkeyPatch, queue: AdminTelegramQueue, redis: Redis
+) -> None:
+    session = use_fake_bot(monkeypatch, _replies(flood(120)))
+    markup = {"inline_keyboard": [[{"text": "Close", "callback_data": "x"}]]}
+
+    await queue.send(_TOKEN, None, 1, "a", markup)
+    # queued by the release before the buttons
+    await redis.rpush(telegram_queue._QUEUE, '{"chat_id": 2, "text": "b"}')  # type: ignore[misc]
+    await redis.delete(telegram_queue._HOLD)
+
+    assert await queue.drain(_TOKEN, None) == 2
+    sent = [p.get("reply_markup") for p in session.called("sendMessage")]
+    assert sent == [markup, markup, None]
+
+
 async def test_a_flooded_card_and_the_ones_after_it_wait_in_order(
     monkeypatch: pytest.MonkeyPatch, queue: AdminTelegramQueue, redis: Redis
 ) -> None:

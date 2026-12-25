@@ -15,8 +15,6 @@ from app.core.constants import (
     CUSTOMER_NOTIFICATION_MENU_CALLBACK,
     CUSTOMER_NOTIFICATION_RENEW_PREFIX,
     CUSTOMER_NOTIFICATION_REVOKE_SESSIONS_CALLBACK,
-    ICON_ID_KEY_SUFFIX,
-    ICON_KEY_SUFFIX,
     REDIS_KEY_PREFIX,
     TTL_1D,
     TTL_7D,
@@ -34,7 +32,6 @@ from app.core.exceptions import NotFoundError, RetryableTaskError
 from app.core.ports import BotSignals
 from app.core.usecase import UseCase
 from app.core.utils.telegram_text import (
-    compose_button_text,
     premium_emoji_glyphs,
     premium_emoji_html,
 )
@@ -505,7 +502,7 @@ class NotifyCustomerUseCase(UseCase[NotifyCustomerDto, None]):
         return [
             button
             for key, kind, value in buttons
-            if (button := _telegram_button(renderer, user.language, key, kind, value))
+            if (button := renderer.telegram_button(user.language, key, kind, value))
         ]
 
     async def _with_subscription_args(
@@ -563,22 +560,3 @@ class NotifyCustomerUseCase(UseCase[NotifyCustomerDto, None]):
 def _cabinet_link(cabinet: str, path: str) -> Optional[str]:
     # the same place the push and the feed open
     return f"{cabinet}{path}" if cabinet else None
-
-
-def _telegram_button(
-    renderer: NotificationRenderer, locale: Locale, key: str, kind: str, value: str
-) -> Optional[dict[str, str]]:
-    icon = renderer.text(locale, f"{key}{ICON_KEY_SUFFIX}")
-    icon_id = renderer.text(locale, f"{key}{ICON_ID_KEY_SUFFIX}")
-    text, icon_custom_emoji_id = compose_button_text(
-        renderer.text(locale, key) or "",
-        (icon or "").strip() or None,
-        (icon_id or "").strip() or None,
-    )
-    # Telegram refuses the whole message over one empty label
-    if not text:
-        return None
-    button = {"text": text, kind: value}
-    if icon_custom_emoji_id:
-        button["icon_custom_emoji_id"] = icon_custom_emoji_id
-    return button

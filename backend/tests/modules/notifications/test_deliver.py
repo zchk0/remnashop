@@ -3,6 +3,7 @@ from typing import Any, Optional
 import pytest
 
 from app.core.config import AppConfig
+from app.core.constants import CUSTOMER_NOTIFICATION_CLOSE_CALLBACK
 from app.core.db.uow import UnitOfWork
 from app.core.enums import Locale, Role, SessionAudience
 from app.core.exceptions import RetryableTaskError
@@ -27,6 +28,7 @@ FTL = (
     "ntf-torrent-blocker-report = { $user } went to { $destination } from { $ip }\n"
     "    .title = Torrent\n"
     "gateway-name =\n    .YOOKASSA = YooKassa\n"
+    "btn-customer-notification =\n    .close = Close\n    .close-icon = ❌\n"
 )
 BLOCKED_CHAT: int = 403
 BROKEN_CHAT: int = 500
@@ -80,9 +82,18 @@ async def _user(
 class FakeTelegramQueue:
     def __init__(self) -> None:
         self.calls: list[tuple[int, str]] = []
+        self.markups: list[Optional[dict[str, Any]]] = []
 
-    async def send(self, token: str, proxy: Optional[str], chat_id: int, text: str) -> None:
+    async def send(
+        self,
+        token: str,
+        proxy: Optional[str],
+        chat_id: int,
+        text: str,
+        reply_markup: Optional[dict[str, Any]] = None,
+    ) -> None:
         self.calls.append((chat_id, text))
+        self.markups.append(reply_markup)
         if chat_id == BROKEN_CHAT:
             raise RuntimeError("unexpected client error")
 
@@ -115,6 +126,34 @@ def _login_failed(actor_id: Optional[int] = None) -> DeliverNotificationDto:
     return DeliverNotificationDto(
         event_type="LoginFailedEvent", payload={"login": "x"}, actor_id=actor_id, ip_address=None
     )
+
+
+@pytest.mark.parametrize("event_type", ["LoginFailedEvent", "TransactionRefundedEvent"])
+async def test_every_card_has_a_close_button(
+    user_repository: UserRepository,
+    uow: UnitOfWork,
+    telegram_queue: FakeTelegramQueue,
+    event_type: str,
+) -> None:
+    admin = await _staff(user_repository, uow, "admin", telegram_id=777)
+    async with uow:
+        await user_repository.set_notification_channels(
+            admin.id, {"security": ["telegram"], "money": ["telegram"]}
+        )
+
+    await _use_case(user_repository, uow, FakePush(), "token", telegram_queue).system(
+        DeliverNotificationDto(
+            event_type=event_type, payload={"login": "x"}, actor_id=None, ip_address=None
+        )
+    )
+
+    assert telegram_queue.markups == [
+        {
+            "inline_keyboard": [
+                [{"text": "❌ Close", "callback_data": CUSTOMER_NOTIFICATION_CLOSE_CALLBACK}]
+            ]
+        }
+    ]
 
 
 async def test_delivers_to_permitted_staff_except_the_actor(

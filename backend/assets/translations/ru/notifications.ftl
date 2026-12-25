@@ -108,6 +108,7 @@ btn-customer-notification =
     .support-icon = 📩
     .revoke-sessions = Завершить все сессии
     .revoke-sessions-icon = 🔒
+ntf-message-not-deleted = Telegram не разрешает боту удалить это сообщение. Удалите его вручную.
 ntf-customer-sessions-revoked = ✅ Мы завершили все сеансы в личном кабинете. Если это были не вы, напишите в поддержку — разберёмся вместе.
 ntf-customer-subscription-purchased = Чтобы начать пользоваться сервисом, подключите устройство и следуйте инструкциям — это займёт пару минут.
     .title = { $is_trial ->

@@ -1,7 +1,7 @@
 from typing import Any
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InaccessibleMessage, Message
 from aiogram_dialog import DialogManager, ShowMode, StartMode
 from dishka import FromDishka
 from fluentogram import TranslatorHub
@@ -14,6 +14,7 @@ from app.core.constants import (
     CUSTOMER_NOTIFICATION_REVOKE_SESSIONS_CALLBACK,
 )
 from app.core.enums import PurchaseType
+from app.core.utils.telegram_text import premium_emoji_glyphs
 from app.modules.auth import RevokeOtherCabinetSessionsUseCase
 from app.modules.subscriptions import ListOwnSubscriptionsUseCase
 from app.modules.users import UserDto
@@ -26,10 +27,19 @@ router = Router(name=__name__)
 
 
 @router.callback_query(F.data == CUSTOMER_NOTIFICATION_CLOSE_CALLBACK)
-async def on_notification_close(callback: CallbackQuery) -> None:
-    if isinstance(callback.message, Message):
-        await delete_or_strip(callback.message)
-    await callback.answer()
+async def on_notification_close(
+    callback: CallbackQuery, user: UserDto, i18n: FromDishka[TranslatorHub]
+) -> None:
+    message = callback.message
+    # too old for the bot even to see
+    stays = isinstance(message, InaccessibleMessage)
+    if isinstance(message, Message):
+        stays = not await delete_or_strip(message)
+    if not stays:
+        await callback.answer()
+        return
+    text = get_translator(i18n, user).get("ntf-message-not-deleted")
+    await callback.answer(premium_emoji_glyphs(text), show_alert=True)
 
 
 @router.callback_query(F.data.startswith(CUSTOMER_NOTIFICATION_RENEW_PREFIX))

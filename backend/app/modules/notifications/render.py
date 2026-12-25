@@ -6,9 +6,10 @@ from typing import Any, Final, Optional, Union
 from fluent_compiler.bundle import FluentBundle
 from loguru import logger
 
+from app.core.constants import ICON_ID_KEY_SUFFIX, ICON_KEY_SUFFIX
 from app.core.enums import Locale
 from app.core.utils.money import format_money
-from app.core.utils.telegram_text import premium_emoji_html
+from app.core.utils.telegram_text import compose_button_text, premium_emoji_html
 
 # rendered by the test push; message_id() turns it into ntf-test
 TEST_EVENT_TYPE: Final[str] = "Test"
@@ -166,6 +167,24 @@ class NotificationRenderer:
         args: Optional[dict[str, Union[str, int]]] = None,
     ) -> Optional[str]:
         return self.text(locale, f"{message_id(event_type)}.emoji", args)
+
+    def telegram_button(
+        self, locale: Locale, key: str, kind: str, value: str
+    ) -> Optional[dict[str, str]]:
+        icon = self.text(locale, f"{key}{ICON_KEY_SUFFIX}")
+        icon_id = self.text(locale, f"{key}{ICON_ID_KEY_SUFFIX}")
+        text, icon_custom_emoji_id = compose_button_text(
+            self.text(locale, key) or "",
+            (icon or "").strip() or None,
+            (icon_id or "").strip() or None,
+        )
+        # Telegram refuses the whole message over one empty label
+        if not text:
+            return None
+        button = {"text": text, kind: value}
+        if icon_custom_emoji_id:
+            button["icon_custom_emoji_id"] = icon_custom_emoji_id
+        return button
 
     def text(
         self, locale: Locale, key: str, args: Optional[dict[str, Union[str, int]]] = None

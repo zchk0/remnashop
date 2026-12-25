@@ -111,6 +111,7 @@ btn-customer-notification =
     .support-icon = 📩
     .revoke-sessions = End all sessions
     .revoke-sessions-icon = 🔒
+ntf-message-not-deleted = Telegram doesn't let the bot delete this message. Delete it yourself.
 ntf-customer-sessions-revoked = ✅ We've signed you out of every session in your account. If that sign-in wasn't you, contact support and we'll look into it.
 ntf-customer-subscription-purchased = To start using the service, connect a device and follow the instructions — it takes a couple of minutes.
     .title = { $is_trial ->
