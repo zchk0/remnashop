@@ -30,13 +30,9 @@ URL = "https://t.me/some_channel"
 
 async def save_settings(session, **fields):
     earning = {"legacy_key": 1, "enabled": True, "audience": "all"} | fields
-    columns = ("access", "requirements", "notifications", "referral", "menu", "backup")
-    names = ", ".join((*columns, "blacklist", "extra"))
-    empty = ", ".join(["'{}'"] * (len(columns) + 2))
     await session.execute(
-        text(f"""
-            INSERT INTO tobevpn.settings (id, default_currency, earning, {names})
-            VALUES (1, 'RUB', CAST(:earning AS jsonb), {empty})
+        text("""
+            INSERT INTO tobevpn.settings (id, earning) VALUES (1, CAST(:earning AS jsonb))
             ON CONFLICT (id) DO UPDATE SET earning = excluded.earning
         """),
         {"earning": json.dumps(earning)},

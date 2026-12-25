@@ -154,7 +154,7 @@ with tempfile.TemporaryDirectory() as tmp:
             capture=False,
         )
         print(run("ps", "-a", "--format", "{{.Service}} {{.State}} {{.Health}}"))
-        sql = "select version_num, version from public.alembic_version cross join tobevpn.revision"
+        sql = "select version_num from public.alembic_version"
         assert (
             run(
                 "exec",
@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 "-Atc",
                 sql,
             ).strip()
-            == "9001|9"
+            == "9002"
         )
         idle = run(
             "exec", "-T", "gateway", "wget", "-qO-", "http://telegram:5001/health"

@@ -18,6 +18,35 @@ _USER: Final[str] = (
     "VALUES (1, 'Customer', 'USER', 'RU', 'code', false)"
 )
 
+# every column, view, function, trigger, constraint, index and enum value of the schema
+_OBJECTS: Final[str] = """
+    SELECT string_agg(line, chr(10) ORDER BY line) FROM (
+        SELECT format('%s.%s %s %s %s', c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+                      a.attnotnull, pg_get_expr(d.adbin, d.adrelid)) AS line
+          FROM pg_class c
+          JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+         WHERE c.relnamespace = 'tobevpn'::regnamespace AND c.relkind IN ('r', 'v')
+        UNION ALL
+        SELECT relname || pg_get_viewdef(oid) FROM pg_class
+         WHERE relnamespace = 'tobevpn'::regnamespace AND relkind = 'v'
+        UNION ALL
+        SELECT pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace = 'tobevpn'::regnamespace
+        UNION ALL
+        SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t JOIN pg_proc f ON f.oid = t.tgfoid
+         WHERE NOT t.tgisinternal AND f.pronamespace = 'tobevpn'::regnamespace
+        UNION ALL
+        SELECT conrelid::regclass || pg_get_constraintdef(oid) FROM pg_constraint
+         WHERE connamespace = 'tobevpn'::regnamespace
+        UNION ALL
+        SELECT indexdef FROM pg_indexes WHERE schemaname = 'tobevpn'
+        UNION ALL
+        SELECT t.typname || e.enumsortorder || e.enumlabel
+          FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid
+         WHERE t.typnamespace = 'tobevpn'::regnamespace
+    ) AS objects
+"""
+
 
 def _alembic(connection: Connection, operation: str, revision: str) -> None:
     config = Config(str(ALEMBIC_INI))
@@ -66,7 +95,6 @@ async def test_an_empty_shop_gets_the_schema_and_its_settings(shop: AsyncEngine)
         assert await connection.scalar(text("SELECT current_schema()")) == "public"
 
     async with shop.connect() as connection:
-        assert await connection.scalar(text("SELECT version FROM tobevpn.revision")) == 9
         assert await connection.scalar(text("SELECT earning FROM tobevpn.settings")) == {}
         assert await connection.scalar(text("SELECT count(*) FROM tobevpn.transactions")) == 0
 
@@ -152,3 +180,47 @@ async def test_customers_without_the_schema_stop_the_upgrade(shop: AsyncEngine) 
         await _migrate(shop, "upgrade", "head")
 
     assert await _version(shop) == _BEFORE
+
+
+async def _objects(engine: AsyncEngine) -> list[str]:
+    async with engine.connect() as connection:
+        return str(await connection.scalar(text(_OBJECTS))).splitlines()
+
+
+async def test_the_way_back_restores_what_the_device_service_had(shop: AsyncEngine) -> None:
+    await _migrate(shop, "upgrade", "9001")
+    before = await _objects(shop)
+
+    await _migrate(shop, "upgrade", "9002")
+    assert len(await _objects(shop)) < len(before)
+    await _migrate(shop, "downgrade", "9001")
+
+    assert await _objects(shop) == before
+    async with shop.connect() as connection:
+        assert await connection.scalar(text("SELECT version FROM tobevpn.revision")) == 9
+        assert await connection.scalar(text("SELECT current_schema()")) == "public"
+
+
+async def test_the_settings_of_the_tasks_outlive_the_cleanup(shop: AsyncEngine) -> None:
+    await _migrate(shop, "upgrade", "9001")
+    await _execute(
+        shop,
+        """UPDATE tobevpn.settings SET earning = '{"enabled": true}', access = '{"mode": "x"}'""",
+    )
+
+    for operation, revision in (("upgrade", "9002"), ("downgrade", "9001"), ("upgrade", "9002")):
+        await _migrate(shop, operation, revision)
+        async with shop.connect() as connection:
+            stored = await connection.scalar(text("SELECT earning FROM tobevpn.settings"))
+        assert stored == {"enabled": True}
+
+
+async def test_no_view_holds_the_columns_upstream_drops(shop: AsyncEngine) -> None:
+    await _migrate(shop, "upgrade", "9002")
+
+    await _execute(
+        shop,
+        "ALTER TABLE public.subscriptions DROP COLUMN expiry_disabled_at",
+        "ALTER TABLE public.subscriptions DROP COLUMN paused_by_channel_leave",
+        "SELECT * FROM tobevpn.subscriptions",
+    )
