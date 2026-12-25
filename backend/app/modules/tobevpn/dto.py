@@ -193,6 +193,7 @@ class ListAppliedPromocodesDto:
 class AppliedPromocodesDto:
     items: list[AppliedPromocodeDto]
     total: int
+    discount_percent: int
 
 
 @dataclass(frozen=True, kw_only=True)

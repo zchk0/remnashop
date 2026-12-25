@@ -42,6 +42,11 @@ class DeviceCatalogue:
         ]
 
 
+def discount_percent(user: UserDto) -> int:
+    """The discount the apps show: the larger of the customer's two."""
+    return min(100, max(user.personal_discount, user.purchase_discount, 0))
+
+
 def is_renewal(snapshot: PlanSnapshot, plan: PlanDto) -> bool:
     """A plan edited since the purchase is sold to its own subscriber as a change."""
     return (

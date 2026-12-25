@@ -45,6 +45,7 @@ from app.modules.users.stats_repository import UserStatsRepository
 from app.modules.users.unsubscribe import unsubscribe_token
 from app.modules.users.usecases import (
     FindTelegramUserUseCase,
+    GetCurrentUserUseCase,
     RegisterCabinetUserUseCase,
     RegisterTelegramUserUseCase,
     SetBotBlockedUseCase,
@@ -66,6 +67,7 @@ __all__ = [
     "CurrentUserResponse",
     "FindTelegramUserUseCase",
     "FirstTouchDto",
+    "GetCurrentUserUseCase",
     "OAuthIdentityLookup",
     "PasskeyRevoker",
     "PromocodeLiveness",

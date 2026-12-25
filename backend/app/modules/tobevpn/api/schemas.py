@@ -73,6 +73,7 @@ class DevicePromocodeResponse(ResponseModel):
 
 class DevicePromocodePageResponse(ResponseModel):
     telegram_id: int
+    effective_discount_percent: int
     total: int
     limit: int
     offset: int

@@ -60,7 +60,13 @@ async def test_history_format_and_order(client, device, owner, activate, session
     data = body.pop("data")
     assert body == {"success": True}
     rows = data.pop("promocodes")
-    assert data == {"telegram_id": 123, "total": 3, "limit": 100, "offset": 0}
+    assert data == {
+        "telegram_id": 123,
+        "effective_discount_percent": 0,
+        "total": 3,
+        "limit": 100,
+        "offset": 0,
+    }
     # equal dates: the later row first
     assert [row["activation_id"] for row in rows] == [third, second, first]
     assert rows[1].pop("promocode_id")
@@ -96,11 +102,53 @@ async def test_only_own_activations(client, device, owner, activate, user_reposi
     response = await client.get(PATH, headers=HEADERS, params={"telegram_id": 124, "user_id": 124})
     assert response.json()["data"] == {
         "telegram_id": 123,
+        "effective_discount_percent": 0,
         "total": 0,
         "limit": 100,
         "offset": 0,
         "promocodes": [],
     }
+
+
+@pytest.mark.parametrize(
+    ("personal", "purchase", "shown"), [(0, 0, 0), (20, 0, 20), (10, 35, 35), (100, 5, 100)]
+)
+async def test_history_shows_the_larger_discount(
+    client, device, owner, session, personal, purchase, shown
+):
+    await session.execute(
+        text("UPDATE users SET personal_discount=:personal, purchase_discount=:purchase"),
+        {"personal": personal, "purchase": purchase},
+    )
+
+    data = (await client.get(PATH, headers=HEADERS)).json()["data"]
+
+    assert data["effective_discount_percent"] == shown
+
+
+@pytest.mark.parametrize(("active", "shown"), [(True, 40), (False, 15)])
+async def test_a_discount_of_an_ended_promocode_is_not_shown(
+    client, device, owner, session, promocode_repository, active, shown
+):
+    promocode = await promocode_repository.create(
+        CreatePromocodeDto(
+            code="SALE", reward_type=PromocodeRewardType.PERSONAL_DISCOUNT, reward=40
+        )
+    )
+    await session.execute(
+        text("UPDATE promocodes SET is_active=:active WHERE id=:id"),
+        {"active": active, "id": promocode.id},
+    )
+    await session.execute(
+        text("""UPDATE users SET personal_discount=40, personal_discount_promocode_id=:id,
+                purchase_discount=15"""),
+        {"id": promocode.id},
+    )
+    session.expire_all()
+
+    data = (await client.get(PATH, headers=HEADERS)).json()["data"]
+
+    assert data["effective_discount_percent"] == shown
 
 
 async def test_activation_through_telegram_shows_at_once(

@@ -11,7 +11,12 @@ from app.core.enums import PurchaseType
 from app.modules.plans import PlanDto, PlanRepository
 from app.modules.pricing import PricingRepository
 from app.modules.subscriptions import SubscriptionDto, SubscriptionRepository
-from app.modules.tobevpn.catalogue import DeviceCatalogue, is_renewal, list_prices
+from app.modules.tobevpn.catalogue import (
+    DeviceCatalogue,
+    discount_percent,
+    is_renewal,
+    list_prices,
+)
 from app.modules.tobevpn.dto import DeviceCatalogueDto, DeviceDurationDto, DevicePlanDto
 from app.modules.tobevpn.repository import DevicePlanRepository, DeviceSubscriptionRepository
 from app.modules.transactions import CataloguePlanDto, PlanQuotesDto, QuoteCatalogueUseCase
@@ -97,7 +102,7 @@ class GetDeviceCatalogueUseCase:
                 )
             )
         return DeviceCatalogueDto(
-            discount_percent=min(100, max(user.personal_discount, user.purchase_discount, 0)),
+            discount_percent=discount_percent(user),
             plans=listed,
         )
 

@@ -836,6 +836,7 @@ async def list_device_promocodes(
     return DevicePromocodesResponse(
         data=DevicePromocodePageResponse(
             telegram_id=telegram_id,
+            effective_discount_percent=history.discount_percent,
             total=history.total,
             limit=limit,
             offset=offset,
