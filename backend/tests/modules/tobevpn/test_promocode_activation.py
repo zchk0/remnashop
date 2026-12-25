@@ -26,6 +26,8 @@ from app.modules.promocodes.dto import (
 )
 from app.modules.promocodes.repository import PromocodeRepository
 from app.modules.promocodes.usecases import ActivatePromocodeUseCase, ListPromocodeTargetsUseCase
+from app.modules.settings.dto import UpdateShopSettingsDto
+from app.modules.settings.repository import SettingsRepository
 from app.modules.subscriptions.dto import CreateSubscriptionDto
 from app.modules.subscriptions.repository import SubscriptionRepository
 from app.modules.subscriptions.tasks import grant_addon_task
@@ -512,6 +514,59 @@ async def test_a_plan_is_given_with_its_name(
     assert subscription.plan_snapshot.plan_id == plan_id
     [purchased] = await events(session, "SubscriptionPurchasedEvent")
     assert purchased["payment_key"] is None
+
+
+async def _has_trial(session, user_id):
+    return await session.scalar(
+        text("SELECT is_trial_available FROM users WHERE id=:id"), {"id": user_id}
+    )
+
+
+async def test_a_trial_from_a_code_is_the_customers_only_one(
+    session, activate, add_promo, add_plan, owner
+):
+    plan_id = await add_plan("Trial", trial=True)
+    for code in ("TRIAL1", "TRIAL2"):
+        await add_promo(
+            code,
+            PromocodeRewardType.SUBSCRIPTION,
+            None,
+            reward_plan_id=plan_id,
+            reward_duration_days=3,
+        )
+    assert await _has_trial(session, owner.id)
+
+    response = await activate("TRIAL1")
+
+    assert response.status_code == 200, response.text
+    assert not await _has_trial(session, owner.id)
+    assert_refused(await activate("TRIAL2"))
+
+
+async def test_a_trial_that_was_not_given_is_still_available(
+    session, activate, resume, add_promo, add_plan, owner, panel
+):
+    plan_id = await add_plan("Trial", trial=True)
+    await add_promo(
+        "TRIAL",
+        PromocodeRewardType.SUBSCRIPTION,
+        None,
+        reward_plan_id=plan_id,
+        reward_duration_days=3,
+    )
+    panel.broken = ("POST /api/users", False)
+    assert_pending(await activate("TRIAL"))
+    assert not await _has_trial(session, owner.id)
+    panel.broken = None
+    await SettingsRepository(session).update_shop_settings(
+        UpdateShopSettingsDto(
+            max_active_subscriptions=0, fields_set=frozenset({"max_active_subscriptions"})
+        )
+    )
+    await resume()
+
+    assert await rows(session) == []
+    assert await _has_trial(session, owner.id)
 
 
 @pytest.mark.parametrize(

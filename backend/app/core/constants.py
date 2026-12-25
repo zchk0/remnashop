@@ -68,6 +68,9 @@ DEVICES_START_PAYLOAD: Final[str] = "devices"
 REFERRALS_START_PAYLOAD: Final[str] = "referrals"
 PROMOCODE_INPUT_START_PAYLOAD: Final[str] = "promocode"
 LEGAL_START_PAYLOAD: Final[str] = "terms"
+# the purchase confirmation's links: the offer, and the auto-renewal terms on screen
+OFFER_START_PAYLOAD: Final[str] = "terms-offer"
+RECURRING_TERMS_START_PAYLOAD: Final[str] = "terms-recurring"
 RENEW_START_PAYLOAD: Final[str] = "renew"
 TASKS_START_PAYLOAD: Final[str] = "tasks"
 BOT_SECTION_START_PAYLOADS: Final[frozenset[str]] = frozenset(
@@ -256,6 +259,9 @@ ICON_ID_KEY_SUFFIX: Final[str] = "-icon-id"
 
 # an unlimited purchase as days, for a percent-of-days referral reward
 DEFAULT_UNLIMITED_REWARD_DAYS: Final[int] = 365
+# one-time referral links: hours a link lives, links a customer may hold at once
+DEFAULT_REFERRAL_INVITE_TTL_HOURS: Final[int] = 24
+DEFAULT_REFERRAL_INVITE_MAX_ACTIVE: Final[int] = 3
 
 # an unlimited (0-day) order's paid coverage, long enough to outlast any report
 UNLIMITED_COVERAGE_DAYS: Final[int] = 36500

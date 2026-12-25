@@ -257,7 +257,13 @@ function BroadcastDetails({ id }: { id: number }) {
             <Badge tone={BROADCAST_STATUS_TONE[b.status]}>{t(`broadcasts.status.${b.status}`)}</Badge>
           </span>
         </span>
-        <div className="flex shrink-0 flex-wrap gap-2">
+        {/* phone: the bin stays by the title, the other actions take the next row */}
+        {canDelete && (
+          <IconButton size="9" tone="glass" disabled={isBusy} onClick={() => setPending("delete")} className="md:hidden">
+            <Trash2 className="size-4 text-error" />
+          </IconButton>
+        )}
+        <div className="flex shrink-0 flex-wrap gap-2 max-md:basis-full max-md:empty:hidden">
           {canEdit && (
             <Button variant="glass" onClick={() => navigate(`${LIST_PATH}/${b.id}/edit`)}>
               {t("common.edit")}
@@ -278,7 +284,7 @@ function BroadcastDetails({ id }: { id: number }) {
             trigger={{ label: t("broadcasts.details.actions.repeat.menu"), icon: RotateCcw, disabled: isBusy }}
           />
           {canDelete && (
-            <IconButton size="9" tone="glass" disabled={isBusy} onClick={() => setPending("delete")}>
+            <IconButton size="9" tone="glass" disabled={isBusy} onClick={() => setPending("delete")} className="max-md:hidden">
               {/* a glassDanger button's look, square: the bin in the error tone */}
               <Trash2 className="size-4 text-error" />
             </IconButton>
@@ -294,7 +300,7 @@ function BroadcastDetails({ id }: { id: number }) {
         </div>
       </div>
 
-      <div className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-5`}>
+      <div className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-3 md:gap-5`}>
       <DeliveryProgress broadcast={b} now={now}>
           <div className="grid lg:grid-cols-2 lg:gap-x-2">
             <InfoRow icon={Tag} label={t("broadcasts.details.params.category")}>

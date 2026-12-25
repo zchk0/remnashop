@@ -71,12 +71,12 @@ export function OAuthCallbackScreen() {
   return (
     // the shop's mark inside a spinning ring
     <div className="relative flex min-h-screen flex-col items-center justify-center gap-8 px-4 text-center">
-      <div className="absolute right-4 top-4">
+      <div className="absolute right-4 top-[calc(1rem+env(safe-area-inset-top))]">
         <LanguagePicker />
       </div>
 
       <div className="relative flex size-44 items-center justify-center text-primary">
-        <span className="absolute inset-0 animate-spin rounded-full border-2 border-white/10 border-t-primary drop-shadow-[0_0_16px_currentColor] [animation-duration:1.4s]" />
+        <span className="absolute inset-0 animate-spin rounded-full border-2 border-tint/10 border-t-primary drop-shadow-[0_0_16px_currentColor] [animation-duration:1.4s]" />
         <BrandMark className="size-20" />
       </div>
       <div className="flex flex-col items-center gap-3">

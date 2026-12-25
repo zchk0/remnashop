@@ -75,6 +75,12 @@ ntf-transaction-fulfilled-manually = { $actor } issued order #{ $order_id } for 
 ntf-paid-order-not-fulfilled = Order #{ $order_id }: { $money } via { $gateway_type } is paid, but no subscription was issued yet; check it.
     .title = Paid order not issued!
     .emoji = ⚠️
+ntf-transaction-chargeback = Order #{ $order_id }: the customer disputed { $money } paid via { $gateway_type } and got the money back. The subscription isn't switched off automatically, check it.
+    .title = Order charged back!
+    .emoji = ⚠️
+ntf-saved-charge-unknown = Order #{ $order_id }: YooKassa never confirmed the { $money } charge to a saved card. Check the payment in your YooKassa account: the money may have been taken.
+    .title = Saved card charge unconfirmed!
+    .emoji = ⚠️
 ntf-broadcast-completed = Broadcast #{ $broadcast_id } finished: { $sent } delivered, { $failed } failed, { $blocked } blocked the bot.
     .title = Broadcast finished!
 ntf-daily-report = { $new_users } new users, { $new_payers } new payers, revenue { $revenue_money }.
@@ -693,18 +699,22 @@ ntf-customer-recurring-payment-upcoming =
        *[no] Subscription #{ $subscription_id }
     } renews automatically: on { $scheduled_at } we charge { $money }. If you don't want to renew, turn off auto-renewal on the subscription card.
     .title = Your subscription will renew soon
+    .emoji = ⏳
 ntf-customer-recurring-payment-failed = We could not automatically pay for your subscription because { $reason_text }. { $has_next_attempt ->
     [yes] Next attempt: { $next_attempt_at }.
    *[no] Another attempt has not been scheduled yet.
     } Check your balance or renew manually.
     .title = Automatic payment failed
+    .emoji = ⚠️
 ntf-customer-recurring-payment-paused = Automatic renewal is paused because { $reason_text }. { $has_next_attempt ->
     [yes] The next check is scheduled for { $next_attempt_at }.
    *[no] Check your subscription settings or contact support.
     } Your paid period remains available.
     .title = Check your auto-renewal settings
+    .emoji = ⏸️
 ntf-customer-recurring-payment-exhausted = We could not automatically renew your subscription because { $reason_text }. Automatic renewal has stopped. Renew manually to keep your access.
     .title = Your subscription needs renewal
+    .emoji = ⛔
 # the payment page and the fiscal receipt name the order with this
 payment-description = Subscription “{ $plan }”, { $period }
 payment-period = { $unit ->
@@ -734,3 +744,31 @@ recurring-terms-text =
     - After a bank decline: retries at { $retry_hours } hours from the first failure
     - After a provider error: retries every { $retry_minutes } min., until { $overdue_hours } hours after expiry
     - The saved payment method is deleted { $retention_days } days after auto-renewal is disabled
+ntf-customer-subscription-switch-off = Your subscription { $action ->
+        [lift] { $expired ->
+            [yes] is on again, but its term has ended: renew it to get access back.
+           *[no] is on again and works.{ $has_extended ->
+                [yes] {" "}The days it was off are given back: it now runs until { $extended_until }.
+               *[no] {""}
+            }
+        }
+       *[other] is disabled{ $has_until ->
+            [yes] {" "}until { $until }
+           *[no] {""}
+        }.{ $reason ->
+            [TORRENT] {" "}We noticed torrent traffic, which the service rules forbid.
+            [SHARING] {" "}We noticed the subscription in use on too many devices, getting around the device limit.
+            [ABUSE] {" "}We noticed a breach of the service rules.
+            [PAYMENT_REVIEW] {" "}We are reviewing your payment.
+           *[other] {""}
+        }{ $has_comment ->
+            [yes] {" "}{ $comment }
+           *[no] {""}
+        }
+    }
+    .title = { $has_plan_name ->
+        [yes] Subscription status: “{ $plan_name }”
+       *[no] Subscription status
+    }
+    .emoji = 🚨
+recurring-terms-saved-card = - The card is saved to your account: you can pay for purchases with it without entering its details, and you confirm every payment yourself. Unlink the card at any time

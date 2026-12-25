@@ -56,9 +56,10 @@ export function EditorActions({
             value={scheduleAt}
             onChange={onScheduleChange}
             placeholder={t("broadcasts.editor.footer.sendAt")}
-            className="w-52 shrink-0"
+            // phone and tablet: the free space beside the save button; the send button under them on a phone
+            className="w-52 shrink-0 max-lg:w-auto max-lg:min-w-0 max-lg:flex-1 max-lg:basis-0"
           />
-          <Button variant="glassSolid" disabled={isBusy || sendBlocked} onClick={onSend}>
+          <Button variant="glassSolid" disabled={isBusy || sendBlocked} onClick={onSend} className="max-md:w-full">
             <Send className="size-4" />
             {/* both labels stacked, the other one invisible: the button keeps the wider one's width */}
             <span className="inline-grid">

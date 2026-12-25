@@ -1,4 +1,4 @@
-import { Bell, Play, Trash2 } from "lucide-react";
+import { Bell, Play, Settings, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import { eventTitle } from "@entities/event-log/describe-entry";
 import { EntryParticipants } from "@entities/event-log/EntryParticipants";
 import { EventTypeIcon } from "@entities/event-log/EventTypeIcon";
 import { usePermissions } from "@entities/user/use-current-user";
+import { Button } from "@shared/ui/Button";
 import { pollWhileVisible } from "@shared/lib/poll-while-visible";
 import { onServiceWorkerMessage } from "@shared/lib/push";
 import { formatRelative } from "@shared/lib/relative-time";
@@ -224,7 +225,7 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
         {...POPOVER_MOTION}
         glass
         extraGap={4}
-        className="flex max-h-[min(420px,calc(100dvh-96px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] flex-col p-1.5 max-md:top-[calc(84px+env(safe-area-inset-top))]! max-md:bottom-auto! max-md:left-2! max-md:right-2! md:max-h-[420px] md:w-80"
+        className="flex max-h-[min(420px,calc(100dvh-96px-var(--safe-top)-env(safe-area-inset-bottom)))] flex-col p-1.5 max-md:top-[calc(84px+var(--safe-top))]! max-md:bottom-auto! max-md:left-4! max-md:right-4! md:max-h-[420px] md:w-80"
       >
         {(showTabs || activeCount > 0) && (
         <div className="flex shrink-0 items-center gap-1.5 pb-1.5">
@@ -250,7 +251,7 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
           {activeCount > 0 && (
             <Pressable
               onClick={clearActive}
-              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-tint/[0.06] hover:text-foreground"
             >
               <Trash2 className="size-4" />
               {t("header.clear")}
@@ -268,6 +269,23 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
             <Spinner size="card" />
           ) : failed ? (
             <p className="px-2.5 py-8 text-center text-xs text-error">{t("header.notificationsLoadError")}</p>
+          ) : activeCount === 0 && activeTab === "events" ? (
+            // the list follows the admin's own notification settings, so an empty one may just be filtered
+            <div className="flex flex-col items-center gap-3 pb-4">
+              <EmptyState text={t("header.notificationsEmpty")} icon={Bell} />
+              <p className="-mt-6 max-w-64 text-center text-xs text-muted-foreground">{t("header.notificationsHint")}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={Settings}
+                onClick={() => {
+                  onClose();
+                  navigate("/dashboard/profile");
+                }}
+              >
+                {t("header.notificationsSettings")}
+              </Button>
+            </div>
           ) : activeCount === 0 ? (
             <EmptyState text={t("header.notificationsEmpty")} icon={Bell} />
           ) : activeTab === "events" ? (
@@ -277,9 +295,9 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
                 type="button"
                 disabled={!canOpenLog}
                 onClick={() => openEntry({ entry })}
-                className={`${ROW_CLASS} enabled:hover:bg-white/[0.06] disabled:cursor-default`}
+                className={`${ROW_CLASS} enabled:hover:bg-tint/[0.06] disabled:cursor-default`}
               >
-                <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-foreground">
+                <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-full bg-tint/[0.06] text-foreground">
                   <EventTypeIcon entry={entry} className="size-3.5" />
                 </span>
                 <CellText
@@ -304,7 +322,7 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
                 <>
                   <span
                     className={`mt-px flex size-6 shrink-0 items-center justify-center rounded-full ${
-                      critical ? "bg-warning/15 text-warning" : "bg-white/[0.06] text-foreground"
+                      critical ? "bg-warning/15 text-warning" : "bg-tint/[0.06] text-foreground"
                     }`}
                   >
                     <AnnouncementIcon icon={a.icon} className="size-3.5" />
@@ -322,7 +340,7 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
                   {!a.seen && <span className="size-1.5 shrink-0 self-center rounded-full bg-primary" />}
                   {hasSlides && (
                     <span
-                      className="relative flex h-[44px] w-[26px] shrink-0 self-center items-center justify-center overflow-hidden rounded-md bg-white/[0.08] bg-cover bg-center"
+                      className="relative flex h-[44px] w-[26px] shrink-0 self-center items-center justify-center overflow-hidden rounded-md bg-tint/[0.08] bg-cover bg-center"
                       style={cover ? { backgroundImage: `url("${cover}")` } : undefined}
                     >
                       <Play className="size-3 fill-white text-white drop-shadow" />
@@ -342,7 +360,7 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
                       markSeen(a.id);
                     }
                   }}
-                  className={`${ROW_CLASS} hover:bg-white/[0.06]`}
+                  className={`${ROW_CLASS} hover:bg-tint/[0.06]`}
                 >
                   {content}
                 </Pressable>
@@ -354,7 +372,7 @@ export function NotificationsBell({ isOpen, anchorRef, popoverRef, onToggle, onC
           <Pressable
             type="button"
             onClick={() => openEntry()}
-            className="mt-1 flex h-9 w-full shrink-0 items-center justify-center rounded-popover-item text-sm font-medium text-primary transition-colors hover:bg-white/[0.07]"
+            className="mt-1 flex h-9 w-full shrink-0 items-center justify-center rounded-popover-item text-sm font-medium text-primary transition-colors hover:bg-tint/[0.07]"
           >
             {t("header.openEventLog")}
           </Pressable>

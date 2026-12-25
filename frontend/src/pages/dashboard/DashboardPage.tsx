@@ -24,7 +24,7 @@ import { KpiTile } from "@shared/ui/KpiTile";
 import { Spinner } from "@shared/ui/Spinner";
 import { AttentionCard } from "@pages/dashboard/AttentionCard";
 import { ClientAppsCard } from "@pages/dashboard/ClientAppsCard";
-import { FollowHeight, PAIR_ROW_CLASS } from "@pages/dashboard/FollowHeight";
+import { FollowHeight, PairRow } from "@pages/dashboard/FollowHeight";
 import { NodesCard } from "@pages/dashboard/NodesCard";
 import { OnlineCard } from "@pages/dashboard/OnlineCard";
 import { RecentPaymentsCard } from "@pages/dashboard/RecentPaymentsCard";
@@ -48,7 +48,7 @@ function KpiRow({
   const liveNodes = nodes?.available ? nodes.nodes.filter((node) => !node.is_disabled) : null;
 
   return (
-    <div className="grid grid-cols-2 gap-5 md:grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
+    <div className="grid grid-cols-2 gap-3 md:gap-5 md:grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
       {users && (
         <KpiTile
           panel
@@ -150,7 +150,8 @@ export function DashboardPage() {
     <LoadGateHold
       isLoading={kpiState.kind === "loading" || hourlyOnlineState.kind === "loading" || nodesState.kind === "loading"}
     />
-    <div className="flex flex-col gap-5">
+    {/* phone: the grids below dissolve into this column, cards reordered by max-md:order */}
+    <div className="flex flex-col gap-3 md:gap-5">
       {updatedAt && (
         // the header holds it on desktop
         <span className="text-xs text-muted-foreground md:hidden">
@@ -177,24 +178,24 @@ export function DashboardPage() {
 
       {(showRevenue || subscriptions) && (
         <div
-          className={`grid grid-cols-1 gap-5 ${showRevenue && subscriptions ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}`}
+          className={`grid grid-cols-1 gap-5 max-md:contents max-md:*:order-2 ${showRevenue && subscriptions ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}`}
         >
           {showRevenue && <RevenueCard refreshKey={refreshKey} />}
           {subscriptions && <SubscriptionsCard subscriptions={subscriptions} />}
         </div>
       )}
 
-      <div className={PAIR_ROW_CLASS}>
+      <PairRow className="max-md:*:order-3">
         <OnlineCard hourlyState={hourlyOnlineState} refreshKey={refreshKey} />
         {canViewNodes && (
           <FollowHeight>
             <NodesCard state={nodesState} />
           </FollowHeight>
         )}
-      </div>
+      </PairRow>
 
       {(showClientApps || recentPayments) && (
-        <div className={PAIR_ROW_CLASS}>
+        <PairRow className="max-md:*:order-4">
           {showClientApps &&
             (recentPayments ? (
               <FollowHeight>
@@ -203,16 +204,22 @@ export function DashboardPage() {
             ) : (
               <ClientAppsCard refreshKey={refreshKey} />
             ))}
-          {recentPayments && <RecentPaymentsCard payments={recentPayments} revenue={overview?.revenue_today ?? null} />}
-        </div>
+          {recentPayments && (
+            <div className="flex flex-col max-md:order-1!">
+              <RecentPaymentsCard payments={recentPayments} revenue={overview?.revenue_today ?? null} />
+            </div>
+          )}
+        </PairRow>
       )}
 
       {kpiState.kind === "ready" && (
-        <SystemStatusCard
-          runtime={kpiState.data.runtime}
-          memory={kpiState.data.host_memory}
-          host={kpiState.data.host}
-        />
+        <div className="max-md:order-5">
+          <SystemStatusCard
+            runtime={kpiState.data.runtime}
+            memory={kpiState.data.host_memory}
+            host={kpiState.data.host}
+          />
+        </div>
       )}
     </div>
     </LoadGate>

@@ -170,6 +170,7 @@ class LegalDocumentKind(UpperStrEnum):
     OFFER = auto()
     USER_AGREEMENT = auto()
     PRIVACY_POLICY = auto()
+    PERSONAL_DATA_CONSENT = auto()
     RECURRING_TERMS = auto()
 
 
@@ -193,6 +194,18 @@ class ReferralAccrualStrategy(UpperStrEnum):
 class ReferralRewardStrategy(UpperStrEnum):
     AMOUNT = auto()
     PERCENT = auto()
+
+
+class InviteeRewardTrigger(UpperStrEnum):
+    REGISTRATION = auto()
+    # the invitee's first paid subscription
+    FIRST_PURCHASE = auto()
+
+
+class ReferralLinkMode(UpperStrEnum):
+    PERMANENT = auto()
+    # each link brings one new user and expires
+    ONE_TIME = auto()
 
 
 class RegistrationSource(UpperStrEnum):
@@ -225,6 +238,15 @@ class BlacklistSubscriptionAction(UpperStrEnum):
 class CaptchaProvider(UpperStrEnum):
     TURNSTILE = auto()
     HCAPTCHA = auto()
+
+
+# appearance_settings.background_mode
+class BackgroundMode(UpperStrEnum):
+    ANIMATED = auto()
+    # the shader's last frame, standing still
+    STATIC = auto()
+    # the base color alone, no shader
+    SOLID = auto()
 
 
 class CaptchaMode(UpperStrEnum):

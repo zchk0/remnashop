@@ -122,6 +122,12 @@ export function issueReviewAccess(): Promise<ReviewAccess> {
   return apiPost<ReviewAccess, Record<string, never>>("/settings/cabinet-auth/review-access/actions/issue", {});
 }
 
+export type UpdateReviewAccessPayload = ApiSchema<"UpdateReviewAccessRequest">;
+
+export function updateReviewAccess(payload: UpdateReviewAccessPayload): Promise<ReviewAccess> {
+  return apiPatch<ReviewAccess, UpdateReviewAccessPayload>("/settings/cabinet-auth/review-access", payload);
+}
+
 export function revokeReviewAccess(): Promise<void> {
   return apiDelete<void>("/settings/cabinet-auth/review-access");
 }
@@ -163,6 +169,10 @@ export function getBotRequirements(signal?: AbortSignal): Promise<BotRequirement
 
 export function updateBotRequirements(payload: ApiSchema<"UpdateBotRequirementsRequest">): Promise<BotRequirements> {
   return apiPut<BotRequirements, ApiSchema<"UpdateBotRequirementsRequest">>("/settings/bot/requirements", payload);
+}
+
+export function updateTelegramChannel(payload: ApiSchema<"UpdateTelegramChannelRequest">): Promise<BotRequirements> {
+  return apiPut<BotRequirements, ApiSchema<"UpdateTelegramChannelRequest">>("/settings/bot/channel", payload);
 }
 
 export function getPaymentWaitlistCount(signal?: AbortSignal): Promise<ApiSchema<"PaymentWaitlistCountResponse">> {

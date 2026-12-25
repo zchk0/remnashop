@@ -1,5 +1,10 @@
 from app.modules.notifications.di import get_notifications_providers
-from app.modules.notifications.dto import BELL_EVENT_TYPES, DeliverNotificationDto, PushMessage
+from app.modules.notifications.dto import (
+    PUSH_URL,
+    DeliverNotificationDto,
+    PushMessage,
+    bell_event_types,
+)
 from app.modules.notifications.render import CardBlock, NotificationRenderer, telegram_card
 from app.modules.notifications.repository import NotificationRepository
 from app.modules.notifications.sources import BotTokenSource, NotificationRendererFactory
@@ -9,7 +14,7 @@ from app.modules.notifications.usecases import DeliverNotificationUseCase
 from app.modules.notifications.webpush import WebPushSender
 
 __all__ = [
-    "BELL_EVENT_TYPES",
+    "PUSH_URL",
     "BotTokenSource",
     "CardBlock",
     "DeliverNotificationDto",
@@ -20,6 +25,7 @@ __all__ = [
     "PushMessage",
     "TelegramSendResult",
     "WebPushSender",
+    "bell_event_types",
     "get_notifications_providers",
     "plan_summary_block",
     "send_telegram_text",

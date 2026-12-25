@@ -78,6 +78,8 @@ class UserDto(BaseDto, TimestampMixin):
     referral_code_reset_at: Optional[datetime] = None
     points: Decimal = ZERO_AMOUNT
     bonus_days: int = 0
+    invitee_reward_points: int = 0
+    invitee_reward_days: int = 0
     notifications_seen_at: Optional[datetime] = None
     notifications_cleared_at: Optional[datetime] = None
     notification_channels: Optional[dict[str, list[str]]] = None
@@ -195,12 +197,16 @@ class BindTelegramDto:
     user_id: int
     telegram_id: int
     client_ip: str
+    # the caller's own, kept when the change ends the account's sessions
+    current_session_id: Optional[int] = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class UnbindTelegramDto:
     user_id: int
     client_ip: str
+    # the caller's own, kept when the change ends the account's sessions
+    current_session_id: Optional[int] = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -485,3 +491,49 @@ class SetUserTrialAvailabilityDto:
 class UnblockUserDto:
     user_id: int
     client_ip: str
+
+
+class UserBulkAction(StrEnum):
+    DELETE = "delete"
+    BLOCK = "block"
+    UNBLOCK = "unblock"
+
+
+@dataclass(frozen=True, kw_only=True)
+class UserBulkFilterDto:
+    search: Optional[str] = None
+    is_blocked: Optional[bool] = None
+    created_from: Optional[datetime] = None
+    created_to: Optional[datetime] = None
+    has_discount: Optional[bool] = None
+    has_subscription: Optional[bool] = None
+    is_trial_available: Optional[bool] = None
+    blocked_by: Optional[BlacklistMatchOrigin] = None
+
+    def is_empty(self) -> bool:
+        return not self.search and all(
+            value is None
+            for value in (
+                self.is_blocked,
+                self.created_from,
+                self.created_to,
+                self.has_discount,
+                self.has_subscription,
+                self.is_trial_available,
+                self.blocked_by,
+            )
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class StartUserBulkJobDto:
+    ids: Optional[list[int]] = None
+    filter: Optional[UserBulkFilterDto] = None
+    dry_run: bool = False
+    client_ip: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunUserBulkLaneDto:
+    job_id: str
+    lane: int

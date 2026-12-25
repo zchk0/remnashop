@@ -101,6 +101,7 @@ async def open_offer(
         raise HTTPException(422, "Invalid target for this purchase")
     previous = None
     plan_id, days = payload.plan_id, payload.days
+    known_squads = await pricer.known_squads()
     async with mandates.uow:
         if kind is PurchaseType.NEW:
             await eligibility.assert_below_cap(
@@ -123,6 +124,7 @@ async def open_offer(
             plan_id,
             payload.plan_code,
             payload.target if kind is PurchaseType.RENEW else None,
+            known_squads=known_squads,
         )
     if (
         plan.is_trial

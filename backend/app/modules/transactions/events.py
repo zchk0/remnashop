@@ -17,6 +17,18 @@ class TransactionRefundedEvent(SystemEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class TransactionChargebackEvent(SystemEvent):
+    """Published beside TransactionRefundedEvent, which carries a refund's consequences."""
+
+    category: ClassVar[EventCategory] = EventCategory.PAYMENT
+    order_id: int
+    user_id: int
+    gateway_type: PaymentGatewayType
+    amount: str
+    currency: Currency
+
+
+@dataclass(frozen=True, kw_only=True)
 class TransactionPartiallyRefundedEvent(SystemEvent):
     category: ClassVar[EventCategory] = EventCategory.PAYMENT
     order_id: int
@@ -35,6 +47,17 @@ class PaidOrderNotFulfilledEvent(SystemEvent):
     user_id: int
     payment_key: str
     gateway_type: Optional[PaymentGatewayType]
+    amount: str
+    currency: Currency
+
+
+@dataclass(frozen=True, kw_only=True)
+class SavedChargeUnknownEvent(SystemEvent):
+    """Charged to a saved card, and YooKassa never said whether the money left it."""
+
+    category: ClassVar[EventCategory] = EventCategory.PAYMENT
+    order_id: int
+    user_id: int
     amount: str
     currency: Currency
 
@@ -92,6 +115,8 @@ class TransactionCanceledEvent(SystemEvent):
     category: ClassVar[EventCategory] = EventCategory.PAYMENT
     order_id: int
     user_id: int
+    # the customer was told in the checkout itself
+    answered: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)

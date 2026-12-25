@@ -46,10 +46,18 @@ interface HeaderProps {
 }
 
 export function Header({ onLogout }: HeaderProps) {
-  const [mobile, setMobile] = useState(() => window.matchMedia("(width < 768px)").matches);
+  const [mobile, setMobile] = useState(() => window.matchMedia("not all and (min-width: 768px)").matches);
   const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
+  // iOS snapshots the page for the back swipe when the route changes: navigate once the closed menu is painted
+  const pendingPathRef = useRef<string | null>(null);
+  const navigateAfterMenu = () => {
+    const to = pendingPathRef.current;
+    pendingPathRef.current = null;
+    if (to) requestAnimationFrame(() => requestAnimationFrame(() => navigate(to)));
+  };
   useEffect(() => {
-    const query = window.matchMedia("(width < 768px)");
+    const query = window.matchMedia("not all and (min-width: 768px)");
     const update = () => { setMobile(query.matches); setMenuOpen(false); };
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
@@ -102,7 +110,7 @@ export function Header({ onLogout }: HeaderProps) {
 
   const header = (
     <header className={mobile
-      ? "fixed inset-x-2 top-[calc(8px+env(safe-area-inset-top))] z-30 flex h-16 items-center justify-between gap-3 rounded-card border border-glass-border bg-surface/50 px-3 text-foreground shadow-2xl backdrop-blur-[28px] backdrop-saturate-150"
+      ? "fixed inset-x-4 top-[calc(8px+var(--safe-top))] z-30 flex h-16 items-center justify-between gap-3 rounded-card border border-glass-border bg-surface/50 px-3 text-foreground shadow-2xl backdrop-blur-[28px] backdrop-saturate-150"
       : "px-4 py-3 md:px-5 md:py-5"}>
       {/* desktop: one 48px glass capsule across the page, title in it, 36px items 6px in; mobile: the bar is the frame */}
       <div className={mobile ? "contents" : "glass-panel flex h-12 items-center justify-between gap-5 rounded-full p-1.5"}>
@@ -115,7 +123,7 @@ export function Header({ onLogout }: HeaderProps) {
             type="button"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="group flex size-9 shrink-0 items-center justify-center rounded-full border border-glass-border bg-white/[0.05] text-foreground transition-colors enabled:hover:bg-white/[0.08]"
+            className="group flex size-9 shrink-0 items-center justify-center rounded-full border border-glass-border bg-tint/[0.05] text-foreground transition-colors enabled:hover:bg-tint/[0.08]"
           >
             {isRefreshing ? (
               <RefreshCw className="size-4 animate-spin" />
@@ -164,7 +172,7 @@ export function Header({ onLogout }: HeaderProps) {
           />
         </div>
 
-        {!mobile && <span className="mx-1 h-5 w-px shrink-0 bg-white/[0.08]" />}
+        {!mobile && <span className="mx-1 h-5 w-px shrink-0 bg-tint/[0.08]" />}
 
         <div ref={menuRef} className={`relative shrink-0 ${coveredClass}`}>
           <Pressable
@@ -200,7 +208,7 @@ export function Header({ onLogout }: HeaderProps) {
             <Pressable as="link"
               to="/dashboard/profile"
               onClick={() => setOpenPopover(null)}
-              className="flex h-9 items-center gap-2.5 rounded-popover-item px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-white/[0.07]"
+              className="flex h-9 items-center gap-2.5 rounded-popover-item px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-tint/[0.07]"
             >
               <UserIcon className="size-4 shrink-0" />
               {t("header.profile")}
@@ -208,7 +216,7 @@ export function Header({ onLogout }: HeaderProps) {
             <Pressable
               type="button"
               onClick={onLogout}
-              className="flex h-9 w-full items-center gap-2.5 rounded-popover-item px-2.5 text-left text-sm font-medium text-error transition-colors hover:bg-white/[0.07]"
+              className="flex h-9 w-full items-center gap-2.5 rounded-popover-item px-2.5 text-left text-sm font-medium text-error transition-colors hover:bg-tint/[0.07]"
             >
               <LogOut className="size-4 shrink-0" />
               {t("header.logout")}
@@ -223,8 +231,17 @@ export function Header({ onLogout }: HeaderProps) {
   return (
     <>
       {mobile ? createPortal(header, document.body) : header}
-      <AnimatePresence>
-        {mobile && menuOpen && <MobileMenu key="mobile-menu" onClose={() => setMenuOpen(false)} />}
+      <AnimatePresence onExitComplete={navigateAfterMenu}>
+        {mobile && menuOpen && (
+          <MobileMenu
+            key="mobile-menu"
+            onClose={() => setMenuOpen(false)}
+            onNavigate={(to) => {
+              pendingPathRef.current = to;
+              setMenuOpen(false);
+            }}
+          />
+        )}
       </AnimatePresence>
       {isRecapOpen && <RecapDialog onClose={() => setIsRecapOpen(false)} />}
     </>
@@ -241,7 +258,7 @@ function MaintenanceBadge() {
     // the capsule's first item, 36px like the rest; leads to the switch that set it
     <Pressable
       onClick={() => navigate(`/dashboard/settings#${ACCESS_SECTION_ID}`)}
-      className="flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-warning transition-colors hover:bg-white/[0.06]"
+      className="flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium text-warning transition-colors hover:bg-tint/[0.06]"
     >
       <span className="size-1.5 shrink-0 rounded-full bg-current" />
       {t("header.maintenance")}

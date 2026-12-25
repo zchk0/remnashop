@@ -10,10 +10,12 @@ from app.core.exceptions import PaymentGatewayError, PermissionDeniedError
 from app.core.ports import EventPublisher
 from app.core.usecase import UseCase
 from app.modules.gateways import VERIFY_IP_FIELD_KEY, GatewayRepository, gateway_flags
+from app.modules.saved_methods import SavedMethodRepository
 from app.modules.subscriptions import PurchaseSubscriptionDispatch
 from app.modules.transactions.dto import HandleWebhookDto, TransactionDto
 from app.modules.transactions.events import (
     TransactionCanceledEvent,
+    TransactionChargebackEvent,
     TransactionPartiallyRefundedEvent,
     TransactionRefundedEvent,
 )
@@ -27,6 +29,7 @@ from app.modules.transactions.gateways.base import (
 from app.modules.transactions.gateways.factory import PaymentGatewayFactory
 from app.modules.transactions.ports import RecurringOrderHooks
 from app.modules.transactions.repository import TransactionRepository
+from app.modules.transactions.saved_cards import withdraw_unusable_card
 from app.modules.transactions.unpaid_orders import (
     UNPAID_FINAL,
     give_back_purchase_discount,
@@ -65,8 +68,10 @@ class HandlePaymentWebhookUseCase(UseCase[HandleWebhookDto, WebhookAck]):
         uow: UnitOfWork,
         purchase_dispatch: PurchaseSubscriptionDispatch,
         recurring_hooks: RecurringOrderHooks,
+        saved_method_repository: SavedMethodRepository,
     ) -> None:
         self._recurring_hooks = recurring_hooks
+        self._saved_method_repository = saved_method_repository
         self._user_repository = user_repository
         self._transaction_repository = transaction_repository
         self._gateway_repository = gateway_repository
@@ -144,6 +149,7 @@ class HandlePaymentWebhookUseCase(UseCase[HandleWebhookDto, WebhookAck]):
             event_publisher=self._event_publisher,
             uow=self._uow,
             dispatch=self._purchase_dispatch,
+            saved_method_repository=self._saved_method_repository,
         )
         if moved and order.is_test:
             logger.info(f"Test transaction '{order.id}' confirmed by {gateway_type.value}")
@@ -237,14 +243,21 @@ class HandlePaymentWebhookUseCase(UseCase[HandleWebhookDto, WebhookAck]):
                 current=allowed_from,
                 external_payment_id=(
                     signal.provider_payment_id
-                    if order.is_recurring
+                    if (order.is_recurring or order.saved_charge_at is not None)
                     and gateway_type is PaymentGatewayType.YOOKASSA
                     and status is TransactionStatus.CANCELED
                     else None
                 ),
+                is_chargeback=signal.is_chargeback,
             )
             if changed and order.is_recurring and status is TransactionStatus.CANCELED:
                 await self._recurring_hooks.on_canceled(order.id, signal.cancellation_reason)
+            if changed and order.saved_charge_at is not None:
+                await withdraw_unusable_card(
+                    order,
+                    signal.cancellation_reason,
+                    saved_methods=self._saved_method_repository,
+                )
             if changed and restores_discount:
                 await give_back_purchase_discount(
                     self._user_repository, self._transaction_repository, order
@@ -265,6 +278,16 @@ class HandlePaymentWebhookUseCase(UseCase[HandleWebhookDto, WebhookAck]):
                         currency=order.currency,
                     )
                 )
+                if signal.is_chargeback:
+                    await self._event_publisher.publish(
+                        TransactionChargebackEvent(
+                            order_id=order.id,
+                            user_id=order.user_id,
+                            gateway_type=gateway_type,
+                            amount=str(order.final_price),
+                            currency=order.currency,
+                        )
+                    )
         if not changed:
             return
         logger.info(f"Order '{order.id}' marked {status.value} by {gateway_type.value} webhook")

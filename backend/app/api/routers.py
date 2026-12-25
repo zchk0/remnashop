@@ -29,6 +29,7 @@ from app.modules.emoji_packs.api import admin_router as emoji_packs_admin_router
 from app.modules.emoji_packs.api import router as emoji_packs_router
 from app.modules.event_log.api import admin_router as event_log_admin_router
 from app.modules.gateways.api import admin_router as gateways_admin_router
+from app.modules.identity_links.api import admin_router as identity_links_admin_router
 from app.modules.identity_links.api import router as identity_links_router
 from app.modules.legal.api import admin_router as legal_admin_router
 from app.modules.legal.api import cabinet_router as legal_cabinet_router
@@ -53,7 +54,9 @@ from app.modules.recurring_payments.api import admin_router as recurring_payment
 from app.modules.recurring_payments.api import public_router as recurring_payments_public_router
 from app.modules.referrals.api import admin_router as referrals_admin_router
 from app.modules.referrals.api import public_router as referrals_public_router
+from app.modules.referrals.api import router as referrals_router
 from app.modules.referrals.api import user_router as referrals_user_router
+from app.modules.saved_methods.api import public_router as saved_methods_public_router
 from app.modules.settings.api import admin_router as settings_admin_router
 from app.modules.settings.api import router as settings_router
 from app.modules.settings.api import shop_router as settings_shop_router
@@ -88,6 +91,7 @@ ROUTERS: Final[tuple[APIRouter, ...]] = (
     legal_cabinet_router,
     users_router,
     identity_links_router,
+    identity_links_admin_router,
     oauth_admin_router,
     passkeys_router,
     passkeys_admin_router,
@@ -108,6 +112,7 @@ ROUTERS: Final[tuple[APIRouter, ...]] = (
     referrals_admin_router,
     referrals_user_router,
     referrals_public_router,
+    referrals_router,
     loyalty_admin_router,
     loyalty_user_router,
     subscriptions_admin_router,
@@ -136,6 +141,7 @@ ROUTERS: Final[tuple[APIRouter, ...]] = (
     transactions_router,
     recurring_payments_admin_router,
     recurring_payments_public_router,
+    saved_methods_public_router,
     api_tokens_admin_router,
     translations_admin_router,
     translations_locales_router,
@@ -164,10 +170,12 @@ CABINET_ROUTERS: Final[tuple[APIRouter, ...]] = (
     promocodes_public_router,
     advertising_public_router,
     referrals_public_router,
+    referrals_router,
     subscriptions_public_router,
     subscriptions_own_router,
     transactions_public_router,
     recurring_payments_public_router,
+    saved_methods_public_router,
     customer_notifications_public_router,
     notifications_public_router,
 )

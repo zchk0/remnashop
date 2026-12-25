@@ -61,6 +61,8 @@ class BotAnswerDto:
     profile: Optional[TelegramProfileDto]
     codes: InviteCodesDto = field(default_factory=InviteCodesDto)
     binding_hash: Optional[str] = None
+    # declined by the bot itself: the Telegram belongs to another account
+    taken: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -74,15 +76,12 @@ class BotSignInRequestDto:
 class BotSignInGrantDto:
     profile: TelegramProfileDto
     codes: InviteCodesDto
-    link_user_id: Optional[int] = None
     binding_hash: Optional[str] = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class BotSignInLinkDto:
     url: str
-    # the cabinet asked to link Telegram to an account, not to sign in
-    is_link: bool
 
 
 @dataclass(frozen=True, kw_only=True)

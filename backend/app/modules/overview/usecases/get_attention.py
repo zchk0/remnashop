@@ -42,12 +42,15 @@ from app.modules.subscriptions import (
     SubscriptionStatsRepository,
     missing_squads,
     read_panel_sync_status,
+    read_webhook_rejection,
 )
 from app.modules.transactions import TransactionRepository, TransactionStatsRepository
 from app.modules.users import UserRepository, UserStatsRepository
 
 _UNFULFILLED_AFTER: Final[timedelta] = timedelta(minutes=10)
 _UNFULFILLED_WINDOW: Final[timedelta] = timedelta(days=7)
+# an admin may let the subscription run: the item has to leave on its own
+_CHARGEBACK_WINDOW: Final[timedelta] = timedelta(days=30)
 # checkout orders expire after 30 min, so this has to be shorter to ever fire
 _STALE_PENDING_AFTER: Final[timedelta] = timedelta(minutes=15)
 # a few abandoned checkouts are normal
@@ -112,6 +115,7 @@ class GetAttentionUseCase(UseCase[None, AttentionDto]):
         items: list[AttentionItemDto] = await self._system_health()
         items += await self._smtp_failed(perms)
         items += await self._panel_users_missing(perms)
+        items += await self._panel_webhook_secret(perms)
         async with self._uow:
             items += await self._outbox_stuck()
             items += await self._outbox_poisoned()
@@ -123,6 +127,7 @@ class GetAttentionUseCase(UseCase[None, AttentionDto]):
             items += await self._email_undeliverable(perms)
             items += await self._api_tokens_expiring(perms)
             items += await self._paid_not_fulfilled(perms)
+            items += await self._chargebacks(perms)
             items += await self._stale_pending(perms)
             items += await self._expiring_paid(perms)
             active_plans = (
@@ -134,8 +139,10 @@ class GetAttentionUseCase(UseCase[None, AttentionDto]):
                 if Permission.BOT_STATUS_VIEW in perms
                 else None
             )
-        nodes, bot = await asyncio.gather(self._nodes(perms), self._bot_webhook(bot_settings))
-        items += nodes + bot
+        nodes, bot, panel_webhooks = await asyncio.gather(
+            self._nodes(perms), self._bot_webhook(bot_settings), self._panel_webhooks_off(perms)
+        )
+        items += nodes + bot + panel_webhooks
         items += await self._plan_squads_missing(active_plans)
         items = [i for i in items if i.count > 0]
         items.sort(key=lambda i: (i.severity != "critical", _ORDER.index(i.kind)))
@@ -168,6 +175,39 @@ class GetAttentionUseCase(UseCase[None, AttentionDto]):
                 since=since.get(name),
             )
             for name in offline
+        ]
+
+    async def _panel_webhooks_off(self, perms: set[Permission]) -> list[AttentionItemDto]:
+        if Permission.REMNAWAVE_NODES_VIEW not in perms:
+            return []
+        try:
+            configuration = await self._remnawave_sdk.system.get_configuration()
+        except (
+            RemnawavePanelUnavailableError,
+            ApiError,
+            ValidationError,
+            httpx.HTTPError,
+        ) as error:
+            # an older panel has no such endpoint and a token may lack its scope:
+            # unknown isn't off, and an outage is the nodes' request to report
+            logger.debug(f"Remnawave configuration unavailable: {type(error).__name__}")
+            return []
+        if configuration.notifications.webhook:
+            return []
+        return [
+            AttentionItemDto(kind=AttentionKind.PANEL_WEBHOOKS_OFF, severity="warning", count=1)
+        ]
+
+    async def _panel_webhook_secret(self, perms: set[Permission]) -> list[AttentionItemDto]:
+        if Permission.REMNAWAVE_NODES_VIEW not in perms:
+            return []
+        since = await read_webhook_rejection(self._redis)
+        if since is None:
+            return []
+        return [
+            AttentionItemDto(
+                kind=AttentionKind.PANEL_WEBHOOK_SECRET, severity="warning", count=1, since=since
+            )
         ]
 
     async def _panel_users_missing(self, perms: set[Permission]) -> list[AttentionItemDto]:
@@ -266,6 +306,18 @@ class GetAttentionUseCase(UseCase[None, AttentionDto]):
                 severity="critical",
                 count=len(stuck),
                 since=min((t.paid_at for t in stuck if t.paid_at), default=None),
+            )
+        ]
+
+    async def _chargebacks(self, perms: set[Permission]) -> list[AttentionItemDto]:
+        if Permission.TRANSACTIONS_VIEW not in perms:
+            return []
+        count, since = await self._transaction_stats.count_working_chargebacks(
+            datetime_now() - _CHARGEBACK_WINDOW
+        )
+        return [
+            AttentionItemDto(
+                kind=AttentionKind.CHARGEBACK, severity="warning", count=count, since=since
             )
         ]
 

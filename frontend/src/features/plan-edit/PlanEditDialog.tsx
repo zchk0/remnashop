@@ -445,7 +445,7 @@ function PlanEditDialogBody({
                       className={`flex flex-col items-start gap-2 rounded-[10px] border p-3 text-left transition-colors ${
                         isSelected
                           ? "border-primary/35 bg-primary/15 text-primary"
-                          : "border-glass-border bg-white/[0.03] text-foreground hover:bg-white/[0.06]"
+                          : "border-glass-border bg-tint/[0.03] text-foreground hover:bg-tint/[0.06]"
                       }`}
                     >
                       <Icon className={`size-4 ${isSelected ? "" : "text-muted-foreground"}`} />
@@ -545,7 +545,8 @@ function PlanEditDialogBody({
                   </Button>
                 )}
                 {canAddDuration && (
-                  <div className="flex items-center gap-1.5">
+                  // phone: three a row, six don't fit the dialog's width
+                  <div className="grid grid-cols-3 gap-1.5 md:flex md:items-center">
                     {presets.map((days) => (
                       <PresetButton key={days} onClick={() => addDuration(String(days))}>
                         {days}

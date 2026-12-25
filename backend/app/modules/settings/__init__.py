@@ -1,4 +1,8 @@
-from app.modules.settings.bootstrap import enable_password_login, read_bot_settings
+from app.modules.settings.bootstrap import (
+    disable_appearance_themes,
+    enable_password_login,
+    read_bot_settings,
+)
 from app.modules.settings.bot_commands import BOT_COMMANDS
 from app.modules.settings.branding import push_icon_path
 from app.modules.settings.captcha_surge import keep_surge_captcha_on, surge_captcha_on
@@ -24,6 +28,7 @@ from app.modules.settings.dto import (
 from app.modules.settings.events import AccessSettingsChangedEvent
 from app.modules.settings.ports import AudienceSessionRevoker, OidcIdentityCleaner
 from app.modules.settings.repository import SettingsRepository
+from app.modules.settings.review_access import review_recurring_consent
 from app.modules.settings.telegram_status import (
     bot_username,
     fetch_bot_status,
@@ -69,6 +74,7 @@ __all__ = [
     "ShopSettingsDto",
     "SmtpProfileDto",
     "bot_username",
+    "disable_appearance_themes",
     "enable_password_login",
     "fetch_bot_status",
     "get_settings_providers",
@@ -76,5 +82,6 @@ __all__ = [
     "keep_surge_captcha_on",
     "push_icon_path",
     "read_bot_settings",
+    "review_recurring_consent",
     "surge_captcha_on",
 ]

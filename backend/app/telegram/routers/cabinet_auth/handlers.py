@@ -92,28 +92,34 @@ async def on_start_webauth(
     config: FromDishka[AppConfig],
     describe_link: FromDishka[DescribeTelegramLinkUseCase],
     describe_signin: FromDishka[DescribeBotSignInUseCase],
+    answer_link: FromDishka[AnswerTelegramLinkUseCase],
 ) -> None:
     if message.from_user is None:
         return
     runner = _runner(i18n, user, message.from_user)
-    if not config.cabinet.url:
-        logger.warning("Bot sign-in link requested, but CABINET_DOMAIN is not set")
-        await answer_notice(message, runner.get("ntf-cabinet-login.unavailable"))
-        return
     start = (message.text or "").split(maxsplit=1)[-1].removeprefix(WEBAUTH_START_PREFIX)
     request = await describe_link.execute(start)
     if request is not None:
         # confirmed here, finished in the cabinet tab that asked: whichever browser
         # Telegram would open a link in plays no part
-        merge = user is not None and user.id != request.user_id
+        taken = user is not None and user.id != request.user_id
+        if request.is_staff and taken:
+            # a staff account never merges: asking to confirm would only end in a refusal
+            await answer_link.execute(start, None, taken=True)
+            await answer_notice(message, runner.get("ntf-cabinet-link.staff-taken"), important=True)
+            return
+        if request.is_staff:
+            text = "ntf-cabinet-link.confirm-staff"
+        elif taken:
+            text = "ntf-cabinet-link.confirm-merge"
+        else:
+            text = "ntf-cabinet-link.confirm"
         await _ask(
             message,
             runner,
             telegram_card(
                 runner.get("ntf-cabinet-link.confirm-title"),
-                runner.get(
-                    "ntf-cabinet-link.confirm-merge" if merge else "ntf-cabinet-link.confirm"
-                ),
+                runner.get(text),
                 emoji="",
                 blocks=[
                     ("", "", [(runner.get("ntf-cabinet-link.account"), request.account, False)])
@@ -124,6 +130,10 @@ async def on_start_webauth(
             (TELEGRAM_LINK_CONFIRM_PREFIX, TELEGRAM_LINK_DECLINE_PREFIX),
             start,
         )
+        return
+    if not config.cabinet.url:
+        logger.warning("Bot sign-in link requested, but CABINET_DOMAIN is not set")
+        await answer_notice(message, runner.get("ntf-cabinet-login.unavailable"), important=True)
         return
     signin = await describe_signin.execute(start)
     if signin is not None:
@@ -157,13 +167,12 @@ async def on_start_webauth(
     if link is None:
         await answer_notice(message, runner.get("ntf-cabinet-login.expired"))
         return
-    prefix = "cabinet-link" if link.is_link else "cabinet-login"
     sent = await message.answer(
-        plain_to_html(runner.get(f"ntf-{prefix}.link")),
+        plain_to_html(runner.get("ntf-cabinet-login.link")),
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
-                [label_with_icon(runner, f"btn-{prefix}.open").inline_button(url=link.url)]
+                [label_with_icon(runner, "btn-cabinet-login.open").inline_button(url=link.url)]
             ]
         ),
     )

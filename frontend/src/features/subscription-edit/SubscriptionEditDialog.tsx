@@ -19,7 +19,6 @@ import {
   PackagePlus,
   Pencil,
   Plug,
-  PowerOff,
   RefreshCw,
   Replace,
   Server,
@@ -35,6 +34,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   SUBSCRIPTION_STATUS_BADGE_TONE,
+  isPaused,
   type SubscriptionListItem,
   TRAFFIC_LIMIT_STRATEGIES,
   type TrafficLimitStrategy,
@@ -59,6 +59,7 @@ import { SubscriptionDevicesTab } from "@features/subscription-edit/Subscription
 import { ChangePlanDialog } from "@features/subscription-edit/ChangePlanDialog";
 import { SubscriptionPlanTab } from "@features/subscription-edit/SubscriptionPlanTab";
 import { SubscriptionField } from "@features/subscription-edit/SubscriptionField";
+import { SwitchOffCard } from "@features/subscription-edit/SwitchOffCard";
 import { useSquadName } from "@features/subscription-edit/use-squad-name";
 import { useSubscriptionActions } from "@features/subscription-edit/use-subscription-actions";
 import { getErrorMessage } from "@shared/api/http";
@@ -220,6 +221,26 @@ function SubscriptionEditDialogBody({
     }
   };
 
+  const badges = (
+    <>
+      {current.is_trial && (
+        <Badge tone="warning">
+          {t("subscriptions.trial")}
+        </Badge>
+      )}
+      {current.grace_until && (
+        <Badge tone="warning">
+          {isUnlimitedExpiry(current.grace_until)
+            ? t("subscriptions.grace")
+            : t("subscriptions.graceUntil", { date: formatDate(current.grace_until, i18n.language) })}
+        </Badge>
+      )}
+      <Badge tone={isPaused(current) ? "violet" : SUBSCRIPTION_STATUS_BADGE_TONE[current.status]}>
+        {t(isPaused(current) ? "subscriptions.status.PAUSED" : `subscriptions.status.${current.status}`)}
+      </Badge>
+    </>
+  );
+
   return (
     <>
       <DialogHeader
@@ -227,30 +248,16 @@ function SubscriptionEditDialogBody({
         title={current.plan_snapshot.name}
         id={current.id}
         subtitle={
-          <span className="flex min-w-0 gap-1">
-            <span className="truncate">{userName || t("users.unnamed")}</span>
-            <span className="shrink-0 font-mono">#{current.user_id}</span>
-          </span>
-        }
-        actions={
           <>
-            {current.is_trial && (
-              <Badge tone="warning">
-                {t("subscriptions.trial")}
-              </Badge>
-            )}
-            {current.grace_until && (
-              <Badge tone="warning">
-                {isUnlimitedExpiry(current.grace_until)
-                  ? t("subscriptions.grace")
-                  : t("subscriptions.graceUntil", { date: formatDate(current.grace_until, i18n.language) })}
-              </Badge>
-            )}
-            <Badge tone={SUBSCRIPTION_STATUS_BADGE_TONE[current.status]}>
-              {t(`subscriptions.status.${current.status}`)}
-            </Badge>
+            <span className="flex min-w-0 gap-1">
+              <span className="truncate">{userName || t("users.unnamed")}</span>
+              <span className="shrink-0 font-mono">#{current.user_id}</span>
+            </span>
+            {/* phone: the badges move under the title, which needs the header's width */}
+            <span className="mt-1.5 flex gap-1.5 md:hidden">{badges}</span>
           </>
         }
+        actions={<span className="flex items-center gap-2 max-md:hidden">{badges}</span>}
       />
 
       {isEditing ? (
@@ -356,6 +363,7 @@ function SubscriptionParamsView({ subscription }: { subscription: SubscriptionLi
   return (
     <div className="flex flex-col gap-3">
       <SubscriptionCard subscription={subscription} used={panel?.used_traffic ?? null} />
+      <SwitchOffCard subscription={subscription} />
       <DialogCard title={t("subscriptions.details.subscription")} icon={Layers}>
         <SubscriptionField
           icon={Wallet}
@@ -372,14 +380,6 @@ function SubscriptionParamsView({ subscription }: { subscription: SubscriptionLi
           }
           mono={!isUnlimitedExpiry(subscription.expire_at)}
         />
-        {subscription.expiry_disabled_at && (
-          <SubscriptionField
-            icon={PowerOff}
-            label={t("subscriptions.disabledByExpiry")}
-            value={dateTime(subscription.expiry_disabled_at)}
-            mono
-          />
-        )}
         <SubscriptionField
           icon={CalendarDays}
           label={t("subscriptions.details.createdAt")}

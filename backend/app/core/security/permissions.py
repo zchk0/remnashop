@@ -58,6 +58,7 @@ class Permission(UpperStrEnum):
     CABINET_REVIEW_ACCESS_VIEW = auto()
     CABINET_REVIEW_ACCESS_ISSUE = auto()
     CABINET_REVIEW_ACCESS_REVOKE = auto()
+    CABINET_REVIEW_ACCESS_UPDATE = auto()
     CONNECT_GUIDE_VIEW = auto()
     CONNECT_GUIDE_MANAGE = auto()
     CONNECT_GUIDE_DETAIL_VIEW = auto()
@@ -120,6 +121,8 @@ class Permission(UpperStrEnum):
     APPEARANCE_SETTINGS_MANAGE = auto()
     APPEARANCE_IMAGE_UPLOAD = auto()
     APPEARANCE_IMAGE_DELETE = auto()
+    APPEARANCE_THEME_MANAGE = auto()
+    APPEARANCE_THEME_VIEW = auto()
     GATEWAYS_VIEW = auto()
     GATEWAYS_UPDATE = auto()
     GATEWAYS_ACTIVE_SET = auto()
@@ -158,6 +161,8 @@ class Permission(UpperStrEnum):
     SUBSCRIPTIONS_GRANT = auto()
     SUBSCRIPTIONS_PLAN_CHANGE = auto()
     SUBSCRIPTIONS_STATUS_MANAGE = auto()
+    SUBSCRIPTIONS_HOLD_PLACE = auto()
+    SUBSCRIPTIONS_HOLD_LIFT = auto()
     SUBSCRIPTIONS_TRAFFIC_RESET = auto()
     SUBSCRIPTIONS_LINK_REISSUE = auto()
     SUBSCRIPTIONS_DEVICES_VIEW = auto()
@@ -266,6 +271,11 @@ class Permission(UpperStrEnum):
     USERS_BOT_MENU_RESET = auto()
     USERS_TRIAL_MANAGE = auto()
     USERS_UNBLOCK = auto()
+    USERS_BULK_DELETE = auto()
+    USERS_BULK_BLOCK = auto()
+    USERS_BULK_UNBLOCK = auto()
+    SUBSCRIPTIONS_BULK_DELETE = auto()
+    SUBSCRIPTIONS_BULK_EXTEND = auto()
     USERS_UNBLOCK_BLACKLIST_MATCHES = auto()
     USERS_MERGE_PREVIEW = auto()
     USERS_MERGE = auto()
@@ -342,6 +352,9 @@ PERMISSION_METADATA: Final[dict[Permission, PermissionMeta]] = {
     Permission.CABINET_REVIEW_ACCESS_REVOKE: PermissionMeta(
         resource="cabinet_auth_settings", kind="write"
     ),
+    Permission.CABINET_REVIEW_ACCESS_UPDATE: PermissionMeta(
+        resource="cabinet_auth_settings", kind="write"
+    ),
     Permission.CONNECT_GUIDE_VIEW: PermissionMeta(resource="connect_guide", kind="read"),
     Permission.CONNECT_GUIDE_MANAGE: PermissionMeta(resource="connect_guide", kind="write"),
     Permission.CONNECT_GUIDE_DETAIL_VIEW: PermissionMeta(resource="connect_guide", kind="read"),
@@ -408,6 +421,8 @@ PERMISSION_METADATA: Final[dict[Permission, PermissionMeta]] = {
     Permission.APPEARANCE_SETTINGS_MANAGE: PermissionMeta(resource="appearance", kind="write"),
     Permission.APPEARANCE_IMAGE_UPLOAD: PermissionMeta(resource="appearance", kind="write"),
     Permission.APPEARANCE_IMAGE_DELETE: PermissionMeta(resource="appearance", kind="write"),
+    Permission.APPEARANCE_THEME_MANAGE: PermissionMeta(resource="appearance", kind="write"),
+    Permission.APPEARANCE_THEME_VIEW: PermissionMeta(resource="appearance", kind="read"),
     Permission.GATEWAYS_VIEW: PermissionMeta(resource="gateways", kind="read"),
     Permission.GATEWAYS_UPDATE: PermissionMeta(resource="gateways", kind="write"),
     Permission.GATEWAYS_ACTIVE_SET: PermissionMeta(resource="gateways", kind="write"),
@@ -444,6 +459,8 @@ PERMISSION_METADATA: Final[dict[Permission, PermissionMeta]] = {
     Permission.SUBSCRIPTIONS_GRANT: PermissionMeta(resource="subscriptions", kind="write"),
     Permission.SUBSCRIPTIONS_PLAN_CHANGE: PermissionMeta(resource="subscriptions", kind="write"),
     Permission.SUBSCRIPTIONS_STATUS_MANAGE: PermissionMeta(resource="subscriptions", kind="write"),
+    Permission.SUBSCRIPTIONS_HOLD_PLACE: PermissionMeta(resource="subscriptions", kind="write"),
+    Permission.SUBSCRIPTIONS_HOLD_LIFT: PermissionMeta(resource="subscriptions", kind="write"),
     Permission.SUBSCRIPTIONS_TRAFFIC_RESET: PermissionMeta(resource="subscriptions", kind="write"),
     Permission.SUBSCRIPTIONS_LINK_REISSUE: PermissionMeta(resource="subscriptions", kind="write"),
     Permission.SUBSCRIPTIONS_DEVICES_VIEW: PermissionMeta(resource="subscriptions", kind="read"),
@@ -569,6 +586,11 @@ PERMISSION_METADATA: Final[dict[Permission, PermissionMeta]] = {
     Permission.USERS_BOT_MENU_RESET: PermissionMeta(resource="users", kind="write"),
     Permission.USERS_TRIAL_MANAGE: PermissionMeta(resource="users", kind="write"),
     Permission.USERS_UNBLOCK: PermissionMeta(resource="users", kind="write"),
+    Permission.USERS_BULK_DELETE: PermissionMeta(resource="users", kind="write"),
+    Permission.USERS_BULK_BLOCK: PermissionMeta(resource="users", kind="write"),
+    Permission.USERS_BULK_UNBLOCK: PermissionMeta(resource="users", kind="write"),
+    Permission.SUBSCRIPTIONS_BULK_DELETE: PermissionMeta(resource="subscriptions", kind="write"),
+    Permission.SUBSCRIPTIONS_BULK_EXTEND: PermissionMeta(resource="subscriptions", kind="write"),
     Permission.USERS_MERGE_PREVIEW: PermissionMeta(resource="users", kind="read"),
     Permission.USERS_MERGE: PermissionMeta(resource="users", kind="write"),
     Permission.USERS_TELEGRAM_BIND: PermissionMeta(resource="users", kind="write"),
@@ -613,8 +635,9 @@ PERMISSION_METADATA: Final[dict[Permission, PermissionMeta]] = {
 GRANTABLE_PERMISSIONS: Final[frozenset[Permission]] = frozenset(PERMISSION_METADATA)
 
 # A token is a bearer string living in a script: it can't take over a login,
-# the bot or the payment flow, can't wipe data in bulk, and isn't offered what
-# it can't call.
+# the bot or the payment flow, and isn't offered what it can't call. Nor what
+# can't be undone or overwrites everything at once, except USERS_DELETE and the
+# bulk actions on users and subscriptions, which scripts are given on purpose.
 _TOKEN_EXCLUDED_PERMISSIONS: Final[frozenset[Permission]] = frozenset(
     {
         # login methods: an issuer of one's own logs in as any linked identity
@@ -626,6 +649,8 @@ _TOKEN_EXCLUDED_PERMISSIONS: Final[frozenset[Permission]] = frozenset(
         # a working cabinet sign-in: shown in the clear, or made anew
         Permission.CABINET_REVIEW_ACCESS_VIEW,
         Permission.CABINET_REVIEW_ACCESS_ISSUE,
+        # the review account saves a real card for auto-renewal
+        Permission.CABINET_REVIEW_ACCESS_UPDATE,
         # bot token and the proxy every Telegram call (token in its URL) goes through
         Permission.BOT_SETTINGS_MANAGE,
         Permission.BOT_PROXY_SET,
@@ -646,6 +671,8 @@ _TOKEN_EXCLUDED_PERMISSIONS: Final[frozenset[Permission]] = frozenset(
         Permission.TRANSACTIONS_RECURRING_RETRY,
         # who gets alerted, and from where
         Permission.NOTIFICATION_SETTINGS_MANAGE,
+        # custom CSS can restyle or hide anything on the page, staff sign-in included
+        Permission.APPEARANCE_THEME_MANAGE,
         # text customers agree to
         Permission.LEGAL_DOCUMENTS_UPDATE,
         Permission.LEGAL_TEXT_SET,
@@ -668,7 +695,6 @@ _TOKEN_EXCLUDED_PERMISSIONS: Final[frozenset[Permission]] = frozenset(
         Permission.REFERRALS_INVITED_ATTACH,
         Permission.REFERRALS_INVITED_DETACH,
         # irreversible for the customer
-        Permission.USERS_DELETE,
         Permission.USERS_MERGE,
         Permission.USERS_MERGE_PREVIEW,
         # a Telegram id is how a customer logs into the bot
@@ -767,6 +793,11 @@ _OWNER_DEFAULT_PERMISSIONS: Final[frozenset[Permission]] = frozenset(
         Permission.USERS_BLOCK,
         Permission.USERS_UNBLOCK,
         Permission.USERS_DELETE,
+        Permission.USERS_BULK_DELETE,
+        Permission.USERS_BULK_BLOCK,
+        Permission.USERS_BULK_UNBLOCK,
+        Permission.SUBSCRIPTIONS_BULK_DELETE,
+        Permission.SUBSCRIPTIONS_BULK_EXTEND,
         Permission.USERS_MERGE,
         Permission.USERS_MERGE_PREVIEW,
         Permission.USERS_TELEGRAM_BIND,

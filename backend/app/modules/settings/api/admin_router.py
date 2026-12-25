@@ -9,6 +9,7 @@ from app.core.actor import Actor
 from app.modules.settings.api.schemas import (
     AccessSettingsResponse,
     AppearanceResponse,
+    AppearanceThemeResponse,
     BotCommandResponse,
     BotCommandsResponse,
     BotLogsResponse,
@@ -25,6 +26,7 @@ from app.modules.settings.api.schemas import (
     ShopTimezoneResponse,
     UpdateAccessSettingsRequest,
     UpdateAppearanceRequest,
+    UpdateAppearanceThemeRequest,
     UpdateBotCommandsRequest,
     UpdateBotCommandsResponse,
     UpdateBotRequirementsRequest,
@@ -33,7 +35,9 @@ from app.modules.settings.api.schemas import (
     UpdateEmailSettingsRequest,
     UpdateGraceSettingsRequest,
     UpdateOAuthSettingsRequest,
+    UpdateReviewAccessRequest,
     UpdateShopSettingsRequest,
+    UpdateTelegramChannelRequest,
 )
 from app.modules.settings.appearance_images import MAX_APPEARANCE_IMAGE_SIZE_BYTES
 from app.modules.settings.dto import (
@@ -44,6 +48,7 @@ from app.modules.settings.dto import (
     SetBotProxyDto,
     UpdateAccessSettingsDto,
     UpdateAppearanceSettingsDto,
+    UpdateAppearanceThemeDto,
     UpdateBotCommandsDto,
     UpdateBotRequirementsDto,
     UpdateBotSettingsDto,
@@ -51,12 +56,15 @@ from app.modules.settings.dto import (
     UpdateEmailSettingsDto,
     UpdateGraceSettingsDto,
     UpdateOAuthSettingsDto,
+    UpdateReviewAccessDto,
     UpdateShopSettingsDto,
+    UpdateTelegramChannelDto,
     UploadAppearanceImageDto,
 )
 from app.modules.settings.usecases import (
     DeleteAppearanceImageUseCase,
     GetAccessSettingsUseCase,
+    GetAppearanceThemeUseCase,
     GetBotCommandsUseCase,
     GetBotLogsUseCase,
     GetBotRequirementsUseCase,
@@ -79,6 +87,7 @@ from app.modules.settings.usecases import (
     SetBotProxyUseCase,
     UpdateAccessSettingsUseCase,
     UpdateAppearanceSettingsUseCase,
+    UpdateAppearanceThemeUseCase,
     UpdateBotCommandsUseCase,
     UpdateBotRequirementsUseCase,
     UpdateBotSettingsUseCase,
@@ -86,7 +95,9 @@ from app.modules.settings.usecases import (
     UpdateEmailSettingsUseCase,
     UpdateGraceSettingsUseCase,
     UpdateOAuthSettingsUseCase,
+    UpdateReviewAccessUseCase,
     UpdateShopSettingsUseCase,
+    UpdateTelegramChannelUseCase,
     UploadAppearanceImageUseCase,
 )
 from app.modules.users import UserDto
@@ -194,6 +205,30 @@ async def update_bot_requirements(
             trial_captcha_mode=payload.trial_captcha_mode,
             revoke_trial_on_channel_leave=payload.revoke_trial_on_channel_leave,
             revoke_trial_on_bot_block=payload.revoke_trial_on_bot_block,
+            channel_fields_set=frozenset(
+                payload.model_fields_set & UpdateTelegramChannelRequest.model_fields.keys()
+            ),
+        ),
+    )
+    return BotRequirementsResponse.model_validate(settings, from_attributes=True)
+
+
+@router.put(
+    "/bot/channel",
+    response_model=BotRequirementsResponse,
+    responses=error_responses(400),
+)
+@inject
+async def update_telegram_channel(
+    payload: UpdateTelegramChannelRequest,
+    use_case: FromDishka[UpdateTelegramChannelUseCase],
+    actor: Actor = Depends(require_admin),
+) -> BotRequirementsResponse:
+    settings = await use_case(
+        actor,
+        UpdateTelegramChannelDto(
+            channel_id=payload.channel_id,
+            channel_url=str(payload.channel_url) if payload.channel_url else None,
         ),
     )
     return BotRequirementsResponse.model_validate(settings, from_attributes=True)
@@ -350,6 +385,19 @@ async def issue_review_access(
     actor: Actor = Depends(require_admin),
 ) -> ReviewAccessResponse:
     access = await use_case(actor)
+    return ReviewAccessResponse.model_validate(access, from_attributes=True)
+
+
+@router.patch("/cabinet-auth/review-access", response_model=ReviewAccessResponse)
+@inject
+async def update_review_access(
+    payload: UpdateReviewAccessRequest,
+    use_case: FromDishka[UpdateReviewAccessUseCase],
+    actor: Actor = Depends(require_admin),
+) -> ReviewAccessResponse:
+    access = await use_case(
+        actor, UpdateReviewAccessDto(recurring_consent=payload.recurring_consent)
+    )
     return ReviewAccessResponse.model_validate(access, from_attributes=True)
 
 
@@ -539,12 +587,44 @@ async def update_appearance_settings(
             primary_color=payload.primary_color,
             shader_base=payload.shader_base,
             shader_tones=payload.shader_tones,
-            shader_enabled=payload.shader_enabled,
+            background_mode=payload.background_mode,
             snow_enabled=payload.snow_enabled,
             snow_drifts_enabled=payload.snow_drifts_enabled,
+            app_icon_maskable=payload.app_icon_maskable,
         ),
     )
     return AppearanceResponse.model_validate(settings, from_attributes=True)
+
+
+@router.get("/appearance/{target}/theme", response_model=AppearanceThemeResponse)
+@inject
+async def get_appearance_theme(
+    target: AppearanceTarget,
+    use_case: FromDishka[GetAppearanceThemeUseCase],
+    actor: Actor = Depends(require_admin),
+) -> AppearanceThemeResponse:
+    settings = await use_case(actor, target)
+    return AppearanceThemeResponse.model_validate(settings, from_attributes=True)
+
+
+@router.put("/appearance/{target}/theme", response_model=AppearanceThemeResponse)
+@inject
+async def update_appearance_theme(
+    target: AppearanceTarget,
+    payload: UpdateAppearanceThemeRequest,
+    use_case: FromDishka[UpdateAppearanceThemeUseCase],
+    actor: Actor = Depends(require_admin),
+) -> AppearanceThemeResponse:
+    settings = await use_case(
+        actor,
+        UpdateAppearanceThemeDto(
+            target=target,
+            theme_enabled=payload.theme_enabled,
+            theme_colors=payload.theme_colors,
+            custom_css=payload.custom_css,
+        ),
+    )
+    return AppearanceThemeResponse.model_validate(settings, from_attributes=True)
 
 
 @router.post("/appearance/{target}/actions/reset", response_model=AppearanceResponse)

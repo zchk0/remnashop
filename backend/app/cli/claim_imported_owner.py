@@ -12,7 +12,7 @@ from app.core.config import AppConfig
 from app.core.db.crypt_key import assert_crypt_key_matches
 from app.core.db.standalone import standalone_session
 from app.core.security import hash_password, verify_password
-from app.modules.auth import BootstrapRequest
+from app.modules.auth import BootstrapRequest, owner_setup_code
 from app.modules.settings import SettingsRepository
 from app.modules.users import UserRepository
 
@@ -69,7 +69,11 @@ async def main() -> None:
     password = getpass.getpass("Password: ")
     if password != getpass.getpass("Repeat password: "):
         raise ClaimDeniedError("Passwords differ.")
-    credentials = BootstrapRequest(login=login, password=password)
+    credentials = BootstrapRequest(
+        login=login,
+        password=password,
+        setup_code=owner_setup_code(config.jwt_secret.get_secret_value()),
+    )
     async with standalone_session(config) as session, session.begin():
         await claim(session, expected, credentials, config.crypt_key.get_secret_value())
     sys.stdout.write("Owner login configured. Public registration is closed.\n")

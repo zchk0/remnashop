@@ -70,8 +70,11 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
         quotes: dict[int, PlanQuotesDto] = {}
         fixed: list[tuple[CataloguePlanDto, PlanDto]] = []
         credited: list[CataloguePlanDto] = []
+        known_squads = await self._pricer.known_squads()
         async with self._uow:
-            loaded, user = await self._pricer.load_purchasable_plans(actor.id, data)
+            loaded, user = await self._pricer.load_purchasable_plans(
+                actor.id, data, known_squads=known_squads
+            )
             targets: dict[int, SubscriptionDto] = {}
             for item in data:
                 plan = loaded[item.plan_id]

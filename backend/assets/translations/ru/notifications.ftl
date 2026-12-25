@@ -72,6 +72,12 @@ ntf-transaction-fulfilled-manually = Заказ #{ $order_id }, клиент { $
 ntf-paid-order-not-fulfilled = Заказ #{ $order_id }: { $money } через { $gateway_type } оплачен, но подписка ещё не выдана. Проверьте заказ.
     .title = Оплаченный заказ не выдан!
     .emoji = ⚠️
+ntf-transaction-chargeback = Заказ #{ $order_id }: клиент оспорил платёж { $money } через { $gateway_type }, деньги вернулись ему. Подписка не отключается сама, проверьте её.
+    .title = Чарджбэк по заказу!
+    .emoji = ⚠️
+ntf-saved-charge-unknown = Заказ #{ $order_id }: ЮKassa не подтвердила списание { $money } с сохранённой карты. Проверьте платёж в личном кабинете ЮKassa: деньги могли списаться.
+    .title = Списание с карты не подтверждено!
+    .emoji = ⚠️
 ntf-broadcast-completed = Рассылка #{ $broadcast_id } завершена: доставлено { $sent }, ошибок { $failed }, заблокировали бота { $blocked }.
     .title = Рассылка завершена!
 ntf-daily-report = Новых пользователей: { $new_users }, новых платящих: { $new_payers }, выручка { $revenue_money }.
@@ -699,18 +705,22 @@ ntf-customer-recurring-payment-upcoming =
        *[no] Подписка #{ $subscription_id }
     } продлится автоматически: { $scheduled_at } спишем { $money }. Если не хотите продлевать — выключите автопродление в карточке подписки.
     .title = Скоро автоматическое продление
+    .emoji = ⏳
 ntf-customer-recurring-payment-failed = Не удалось автоматически оплатить подписку: { $reason_text }. { $has_next_attempt ->
     [yes] Следующая попытка: { $next_attempt_at }.
    *[no] Новая попытка пока не назначена.
     } Проверьте баланс или продлите подписку вручную.
     .title = Автоплатёж не прошёл
+    .emoji = ⚠️
 ntf-customer-recurring-payment-paused = Автоматическое продление подписки приостановлено: { $reason_text }. { $has_next_attempt ->
     [yes] Повторная проверка: { $next_attempt_at }.
    *[no] Проверьте настройки подписки или обратитесь в поддержку.
     } Оплаченный срок сохраняется.
     .title = Проверьте автопродление
+    .emoji = ⏸️
 ntf-customer-recurring-payment-exhausted = Автоматическое продление остановлено: { $reason_text }. Чтобы сохранить доступ, оплатите продление вручную.
     .title = Требуется продлить подписку
+    .emoji = ⛔
 # the payment page and the fiscal receipt name the order with this
 payment-description = Подписка «{ $plan }», { $period }
 payment-period = { $unit ->
@@ -743,3 +753,31 @@ recurring-terms-text =
     - После отказа банка: повторы через { $retry_hours } ч. от первого отказа
     - При сбое кассы: повторы каждые { $retry_minutes } мин., не позднее { $overdue_hours } ч. после окончания подписки
     - Сохранённый способ оплаты удаляется через { $retention_days } дн. после отказа от автопродления
+ntf-customer-subscription-switch-off = Ваша подписка { $action ->
+        [lift] { $expired ->
+            [yes] снова включена, но её срок закончился — продлите её, чтобы вернуть доступ.
+           *[no] снова включена и работает.{ $has_extended ->
+                [yes] {" "}Дни отключения вернули: подписка действует до { $extended_until }.
+               *[no] {""}
+            }
+        }
+       *[other] отключена{ $has_until ->
+            [yes] {" "}до { $until }
+           *[no] {""}
+        }.{ $reason ->
+            [TORRENT] {" "}Мы заметили торрент-трафик — он запрещён правилами сервиса.
+            [SHARING] {" "}Мы заметили, что подписка используется на слишком большом числе устройств в обход ограничения.
+            [ABUSE] {" "}Мы заметили нарушение правил сервиса.
+            [PAYMENT_REVIEW] {" "}Мы проверяем ваш платёж.
+           *[other] {""}
+        }{ $has_comment ->
+            [yes] {" "}{ $comment }
+           *[no] {""}
+        }
+    }
+    .title = { $has_plan_name ->
+        [yes] Статус подписки «{ $plan_name }»
+       *[no] Статус подписки
+    }
+    .emoji = 🚨
+recurring-terms-saved-card = - Карта сохранится в вашем аккаунте: ею можно оплачивать покупки без ввода данных, каждую оплату вы подтверждаете сами. Отвязать карту можно в любой момент

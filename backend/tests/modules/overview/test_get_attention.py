@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Optional
 from uuid import UUID, uuid4
 
@@ -8,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 from redis.asyncio import Redis
 from remnapy import RemnawaveSDK
+from remnapy.exceptions import ApiError, ApiErrorResponse
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,6 +57,7 @@ from app.modules.subscriptions.events import PanelSyncDirection
 from app.modules.subscriptions.panel_sync import finish_panel_sync
 from app.modules.subscriptions.repository import SubscriptionRepository
 from app.modules.subscriptions.stats_repository import SubscriptionStatsRepository
+from app.modules.subscriptions.webhook_rejection import record_webhook_rejection
 from app.modules.transactions.repository import TransactionRepository
 from app.modules.transactions.stats_repository import TransactionStatsRepository
 from app.modules.users.dto import CreateUserDto, UserDto
@@ -62,7 +65,12 @@ from app.modules.users.repository import UserRepository
 from app.modules.users.stats_repository import UserStatsRepository
 from tests.fakes.panel_squads import FixedPanelSquads
 from tests.modules.broadcasts.test_repository import save_dto
-from tests.modules.overview.test_get_nodes_overview import _node, _NodesStub, _sdk
+from tests.modules.overview.test_get_nodes_overview import (
+    _node,
+    _NodesStub,
+    _sdk,
+    _SystemStub,
+)
 from tests.modules.overview.test_usecases import _paid_order_dto
 from tests.modules.subscriptions.factories import create_subscription
 
@@ -694,3 +702,115 @@ async def test_a_held_order_stays_listed_however_long_ago_it_was_paid(
     (item,) = (await _kinds(session, settings_repository, uow, redis_alive))["paid_not_fulfilled"]
     # the held one waits for an admin; the old unheld one left the sweep's window
     assert item.count == 1
+
+
+@pytest.mark.parametrize(
+    ("system", "listed"),
+    [
+        (_SystemStub(webhook=False), True),
+        (_SystemStub(webhook=True), False),
+        # a panel without the endpoint, or a token without its scope
+        (_SystemStub(error=ApiError(404, ApiErrorResponse(message="no"))), False),
+        (_SystemStub(error=ValidationError.from_exception_data("X", [])), False),
+        (_SystemStub(error=httpx.ConnectError("down")), False),
+        (_SystemStub(error=RemnawavePanelUnavailableError("down")), False),
+    ],
+)
+async def test_panel_webhooks_are_listed_only_when_the_panel_says_they_are_off(
+    session: AsyncSession,
+    settings_repository: SettingsRepository,
+    uow: UnitOfWork,
+    redis_alive: Redis,
+    system: _SystemStub,
+    listed: bool,
+) -> None:
+    sdk = _sdk(_NodesStub([]), system)
+
+    result = await _use_case(session, sdk, uow, settings_repository, redis_alive)(OWNER)
+
+    assert [i.kind for i in result.items] == (["panel_webhooks_off"] if listed else [])
+
+
+async def test_panel_webhooks_with_a_wrong_secret_are_listed(
+    session: AsyncSession,
+    settings_repository: SettingsRepository,
+    uow: UnitOfWork,
+    redis_alive: Redis,
+) -> None:
+    now = datetime_now()
+    await record_webhook_rejection(redis_alive, now)
+
+    (item,) = (await _kinds(session, settings_repository, uow, redis_alive))["panel_webhook_secret"]
+
+    assert item.since == now
+
+
+async def _charged_back(
+    session: AsyncSession,
+    user_repository: UserRepository,
+    subscription_repository: SubscriptionRepository,
+    uow: UnitOfWork,
+    plan_id: int,
+    *,
+    n: int,
+    status: SubscriptionStatus = SubscriptionStatus.ACTIVE,
+    is_chargeback: bool = True,
+    renewal: bool = False,
+    age: timedelta = timedelta(days=1),
+) -> None:
+    repo = TransactionRepository(session)
+    subscription = await create_subscription(
+        subscription_repository,
+        user_repository,
+        telegram_id=841_000 + n,
+        remnawave_user_id=841_000 + n,
+        status=status,
+    )
+    async with uow:
+        order = await repo.create(
+            _paid_order_dto(
+                user_id=subscription.user_id, plan_id=plan_id, idempotency_key=f"att-cb{n}"
+            )
+        )
+        await repo.mark_status(order.id, TransactionStatus.PAID)
+        await repo.mark_status_if(
+            order.id,
+            TransactionStatus.REFUNDED,
+            current=frozenset({TransactionStatus.PAID}),
+            is_chargeback=is_chargeback,
+        )
+        # a renewal charged back before its delivery was recorded knows only its target
+        link = "target_subscription_id" if renewal else "fulfilled_subscription_id"
+        values: dict[str, object] = {link: subscription.id}
+        if is_chargeback:
+            values["chargeback_at"] = datetime_now() - age
+        await session.execute(
+            update(Transaction).where(Transaction.id == order.id).values(**values)
+        )
+
+
+async def test_chargebacks_are_listed_while_their_subscription_works(
+    session: AsyncSession,
+    settings_repository: SettingsRepository,
+    user_repository: UserRepository,
+    subscription_repository: SubscriptionRepository,
+    uow: UnitOfWork,
+    redis_alive: Redis,
+    plan_id: int,
+) -> None:
+    seed = partial(_charged_back, session, user_repository, subscription_repository, uow, plan_id)
+    await seed(n=1, age=timedelta(days=3))
+    await seed(n=2, status=SubscriptionStatus.LIMITED)
+    await seed(n=3, renewal=True)
+    # paused, over, deleted, an ordinary refund, too long ago
+    await seed(n=4, status=SubscriptionStatus.DISABLED)
+    await seed(n=5, status=SubscriptionStatus.EXPIRED)
+    await seed(n=6, status=SubscriptionStatus.DELETED)
+    await seed(n=7, is_chargeback=False)
+    await seed(n=8, age=timedelta(days=31))
+
+    (item,) = (await _kinds(session, settings_repository, uow, redis_alive))["chargeback"]
+
+    assert item.count == 3
+    assert item.since is not None
+    assert timedelta(days=2) < datetime_now() - item.since < timedelta(days=4)

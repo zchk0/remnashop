@@ -39,8 +39,10 @@ from app.modules.subscriptions import (
     SubscriptionNotConnectedEvent,
     SubscriptionPurchasedEvent,
     SubscriptionRenewedEvent,
+    SubscriptionSwitchOffEvent,
     SubscriptionTrafficLimitedEvent,
     SubscriptionTrafficThresholdEvent,
+    SwitchOffSource,
     TorrentBlockerReportEvent,
     is_unlimited_expiry,
 )
@@ -146,6 +148,8 @@ async def _on_not_fulfilled(event: PaidOrderNotFulfilledEvent, entry: StoredEven
 async def _on_abandoned(
     event: Union[TransactionCanceledEvent, TransactionExpiredEvent], entry: StoredEvent
 ) -> None:
+    if isinstance(event, TransactionCanceledEvent) and event.answered:
+        return
     await _show_payment_canceled.kiq(order_id=event.order_id)
 
 
@@ -231,6 +235,32 @@ def _torrent_cooldown_until(event: TorrentBlockerReportEvent, now: datetime) -> 
     if event.block_duration_s == 0:
         return (now + timedelta(seconds=TTL_1D)).isoformat()
     return event.blocked_until
+
+
+async def _on_switch_off(event: SubscriptionSwitchOffEvent, entry: StoredEvent) -> None:
+    # the other sources tell the customer through their own events
+    if event.source is not SwitchOffSource.ADMIN or not event.notify_customer:
+        return
+    # lifted with the panel left off: nothing came back on
+    if event.action == "lift" and not event.restored:
+        return
+    await _notify(
+        entry,
+        event.target.id,
+        {
+            "action": event.action,
+            # a moment: the notification writes it as the shop's date and time
+            "until": event.until or "",
+            "has_until": _yes(event.until is not None),
+            "reason": event.reason or "",
+            "comment": event.comment or "",
+            "has_comment": _yes(bool(event.comment)),
+            "expired": _yes(event.expired),
+            "extended_until": event.extended_until or "",
+            "has_extended": _yes(event.extended_until is not None),
+        },
+        subscription_id=event.subscription_id,
+    )
 
 
 def _amount(value: Union[str, int]) -> Union[str, int]:
@@ -326,6 +356,7 @@ def register_subscribers(bus: EventBus) -> None:
     bus.subscribe(SubscriptionExpiredAgoEvent, _on_hours)
     bus.subscribe(TorrentBlockerReportEvent, _on_torrent)
     bus.subscribe(DeviceLinkResetEvent, _on_subscription)
+    bus.subscribe(SubscriptionSwitchOffEvent, _on_switch_off)
     bus.subscribe(CabinetNewDeviceSignInEvent, _on_new_device)
     bus.subscribe(AccountsMergedEvent, _on_accounts_merged)
     bus.subscribe(ReferralRewardIssuedEvent, _on_reward)

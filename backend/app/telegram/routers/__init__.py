@@ -10,6 +10,7 @@ from app.telegram.routers import (
     promocode,
     purchase,
     referrals,
+    saved_methods,
     subscriptions,
     tasks,
 )
@@ -49,6 +50,7 @@ def setup_routers(router: Router) -> None:
         menu.dialog.router,
         menu.trial_captcha.router,
         subscriptions.dialog.router,
+        saved_methods.dialog.router,
         purchase.dialog.router,
         buy_link.dialog,
         payment_result.dialog.router,

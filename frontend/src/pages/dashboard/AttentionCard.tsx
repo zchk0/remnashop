@@ -21,6 +21,7 @@ import {
   MegaphoneOff,
   MemoryStick,
   Network,
+  Landmark,
   PackageX,
   ServerCrash,
   ServerOff,
@@ -30,6 +31,7 @@ import {
   X,
   Gift,
   UserPlus,
+  Webhook,
 } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,7 +39,7 @@ import { useNavigate } from "react-router-dom";
 
 import type { BackupKind } from "@entities/backups/api";
 import { getAttention } from "@entities/overview/api";
-import { UNFULFILLED_STATUS } from "@entities/transactions/api";
+import { CHARGEBACK_STATUS, UNFULFILLED_STATUS } from "@entities/transactions/api";
 import type { AttentionItem, AttentionKind } from "@entities/overview/api";
 import { usePermissions } from "@entities/user/use-current-user";
 import { formatDateTime } from "@shared/lib/relative-time";
@@ -90,6 +92,7 @@ const KIND_ICON: Record<AttentionKind, ComponentType<{ className?: string }>> = 
   backup_overdue: DatabaseBackup,
   broadcast_failed: MegaphoneOff,
   paid_not_fulfilled: PackageX,
+  chargeback: Landmark,
   panel_users_missing: UserX,
   stale_pending: TimerOff,
   broadcast_stalled: Hourglass,
@@ -97,6 +100,8 @@ const KIND_ICON: Record<AttentionKind, ComponentType<{ className?: string }>> = 
   expiring_paid: CalendarClock,
   api_token_expiring: KeyRound,
   bot_webhook: BotOff,
+  panel_webhooks_off: Webhook,
+  panel_webhook_secret: Webhook,
   plan_squads_missing: Network,
   unrated_anchor_amounts: Coins,
 };
@@ -157,6 +162,7 @@ const KIND_LINK: Partial<Record<AttentionKind, AttentionLink>> = {
   broadcast_failed: broadcastsLink,
   broadcast_stalled: broadcastsLink,
   paid_not_fulfilled: transactionsLink(UNFULFILLED_STATUS),
+  chargeback: transactionsLink(CHARGEBACK_STATUS),
   panel_users_missing: {
     to: "/dashboard/subscriptions",
     label: "dashboard.attention.actions.subscriptions",
@@ -291,6 +297,8 @@ function itemText(item: AttentionItem, t: TFunction, language: string): { title:
         title: t("dashboard.attention.paidNotFulfilled.title"),
         sub: counted("dashboard.attention.paidNotFulfilled.sub"),
       };
+    case "chargeback":
+      return { title: t("dashboard.attention.chargeback.title"), sub: counted("dashboard.attention.chargeback.sub") };
     case "panel_users_missing":
       return {
         title: t("dashboard.attention.panelUsersMissing.title"),
@@ -330,6 +338,16 @@ function itemText(item: AttentionItem, t: TFunction, language: string): { title:
         sub: item.subject
           ? t("dashboard.attention.botWebhook.error", { error: item.subject })
           : t("dashboard.attention.botWebhook.noWebhook"),
+      };
+    case "panel_webhooks_off":
+      return {
+        title: t("dashboard.attention.panelWebhooksOff.title"),
+        sub: t("dashboard.attention.panelWebhooksOff.sub"),
+      };
+    case "panel_webhook_secret":
+      return {
+        title: t("dashboard.attention.panelWebhookSecret.title"),
+        sub: t("dashboard.attention.panelWebhookSecret.sub", { since }),
       };
     case "plan_squads_missing":
       return {
@@ -372,12 +390,15 @@ const KIND_KEY: Record<AttentionKind, string> = {
   broadcast_failed: "broadcastFailed",
   broadcast_stalled: "broadcastStalled",
   paid_not_fulfilled: "paidNotFulfilled",
+  chargeback: "chargeback",
   panel_users_missing: "panelUsersMissing",
   stale_pending: "stalePending",
   email_undeliverable: "emailUndeliverable",
   expiring_paid: "expiringPaid",
   api_token_expiring: "apiTokenExpiring",
   bot_webhook: "botWebhook",
+  panel_webhooks_off: "panelWebhooksOff",
+  panel_webhook_secret: "panelWebhookSecret",
   plan_squads_missing: "planSquadsMissing",
   unrated_anchor_amounts: "unratedAnchorAmounts",
 };
@@ -506,12 +527,12 @@ export function AttentionCard({ refreshKey }: { refreshKey: number }) {
         (critical > 0 || warning > 0) && (
           <>
             {critical > 0 && (
-              <StatusPill tone="error">
+              <StatusPill tone="error" short={critical.toLocaleString(i18n.language)}>
                 {t("dashboard.attention.critical", { value: critical.toLocaleString(i18n.language) })}
               </StatusPill>
             )}
             {warning > 0 && (
-              <StatusPill tone="warning">
+              <StatusPill tone="warning" short={warning.toLocaleString(i18n.language)}>
                 {t("dashboard.attention.warning", { value: warning.toLocaleString(i18n.language) })}
               </StatusPill>
             )}

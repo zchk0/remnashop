@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Final, Optional, Union
 
 from loguru import logger
@@ -6,7 +7,7 @@ from app.core.actor import Actor
 from app.core.config import AppConfig
 from app.core.db.uow import UnitOfWork
 from app.core.enums import Locale, Role, SessionAudience
-from app.core.events import visible_event_ip
+from app.core.events import visible_event_ip, visible_payload
 from app.core.exceptions import RetryableTaskError
 from app.core.security.permissions import Permission, PermissionPolicy
 from app.core.usecase import UseCase
@@ -28,7 +29,7 @@ from app.modules.notifications.webpush import WebPushSender
 from app.modules.recurring_payments import (
     RecurringReason,
 )
-from app.modules.users import UserDto, UserRepository
+from app.modules.users import UserDto, UserRepository, visible_user
 
 _RECIPIENT_ROLES: Final[tuple[Role, ...]] = (Role.ADMIN, Role.OWNER)
 # push services cap the payload near 4 KB and Telegram a message at 4096 chars;
@@ -75,6 +76,12 @@ def _with_gateway_name(
         return args
     # the provider's name as the shop shows it, not the enum value
     return {**args, "gateway_type": renderer.text(locale, f"gateway-name.{gateway}") or gateway}
+
+
+def _visible_card_data(reader: UserDto, data: CardData) -> CardData:
+    if data.owner is not None and visible_user(reader, data.owner) is None:
+        return replace(data, user=None, order=None, subscription=None, used_traffic=None)
+    return data
 
 
 def _coalescing_notes(
@@ -143,10 +150,18 @@ class DeliverNotificationUseCase(UseCase[DeliverNotificationDto, None]):
             # nothing sent yet, so running the whole task again is safe
             raise RetryableTaskError(f"Notification for {data.event_type} not sent") from error
         card_data = await self._card_data(data, targets) if token else CardData()
+        staff_roles = {user.id: user.role for user in users}
         for user, channels in targets:
-            ip = visible_event_ip(user, data.event_type, data.payload, data.ip_address)
+            payload = visible_payload(user, data.payload, staff_roles)
+            ip = visible_event_ip(
+                user,
+                data.event_type,
+                data.payload,
+                data.ip_address,
+                staff_roles.get(data.actor_id) if data.actor_id is not None else None,
+            )
             args = _with_gateway_name(
-                renderer, user.language, notification_args(data.payload, ip, user.language)
+                renderer, user.language, notification_args(payload, ip, user.language)
             )
             title, body = renderer.render(user.language, data.event_type, args)
             if len(body) > MAX_BODY_LENGTH:
@@ -173,9 +188,9 @@ class DeliverNotificationUseCase(UseCase[DeliverNotificationDto, None]):
                             renderer,
                             user.language,
                             event_type=data.event_type,
-                            payload=data.payload,
+                            payload=payload,
                             args={k: _cut(v) for k, v in args.items()},
-                            data=card_data,
+                            data=_visible_card_data(user, card_data),
                             build=self._config.build,
                             title=title,
                             body=body,

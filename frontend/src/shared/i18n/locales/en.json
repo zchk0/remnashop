@@ -5,11 +5,6 @@
     "done": "Done",
     "copyFailed": "Failed to copy — the browser blocked clipboard access."
   },
-  "mobileNotice": {
-    "title": "Better on a computer",
-    "description": "The control panel is not yet adapted for small screens.",
-    "continueButton": "Continue"
-  },
   "common": {
     "daysSuffix": "days",
     "today": "Today",
@@ -79,6 +74,8 @@
     "confirmPassword": "Confirm password",
     "confirmPasswordPlaceholder": "Repeat your password",
     "passwordHint": "At least 24 characters, with an uppercase letter, a lowercase letter, and a digit.",
+    "setupCode": "Setup code",
+    "setupCodePlaceholder": "XXXX-XXXX-XXXX-XXXX",
     "generatePassword": "Generate password",
     "copiedToClipboard": "Copied to clipboard",
     "createOwnerAccount": "Create owner account",
@@ -266,6 +263,14 @@
         "why": "The customer paid but has no access. This leads to support requests and refunds.",
         "fix": "The shop retries delivery automatically. If the item persists, check the panel connection and the worker, then fulfill the order manually in transactions. Two kinds of orders wait for you: one paid after its cancel whose one-shot discount was already used again, and a renewal of a subscription whose plan has changed since (fulfilling renews the new plan). Fulfill the order or refund it."
       },
+      "chargeback": {
+        "title": "Chargeback, but the subscription works",
+        "sub_one": "{{formatted}} order in the last 30 days",
+        "sub_other": "{{formatted}} orders in the last 30 days",
+        "what": "The customer disputed the payment and got the money back. The subscription from that order still works: the shop doesn’t switch it off on its own.",
+        "why": "The customer is using a subscription the shop has lost the money for. The payment provider may also charge a dispute fee.",
+        "fix": "Open the order and find its subscription. If no other order paid for it, pause it with the reason “Payment review” or delete it. If you decide to keep it, the item goes away 30 days after the chargeback."
+      },
       "stalePending": {
         "title": "Payments awaiting confirmation",
         "sub_one": "{{formatted}} transaction without a reply for longer than 15 minutes",
@@ -305,6 +310,20 @@
         "what": "Telegram reports an error delivering updates to the bot, or the webhook is not set.",
         "why": "The bot does not receive messages or button presses, and customers cannot use it.",
         "fix": "Check that the server is reachable from the internet over HTTPS on the APP_DOMAIN domain: the webhook URL is built from it. Restarting the bot usually helps."
+      },
+      "panelWebhooksOff": {
+        "title": "Remnawave webhooks are off",
+        "sub": "The panel does not send events to the shop",
+        "what": "Sending webhooks is turned off in the Remnawave panel’s .env (WEBHOOK_ENABLED).",
+        "why": "The shop does not receive events about first connections, devices, reissued links, expired subscriptions, used-up traffic or lost nodes. Admins and customers are not notified of these events, and changes made in the panel are not applied to subscriptions.",
+        "fix": "In the panel’s .env, set WEBHOOK_ENABLED=true and WEBHOOK_URL=https://<APP_DOMAIN>/api/v1/remnawave, and copy the WEBHOOK_SECRET_HEADER value to REMNAWAVE_WEBHOOK_SECRET in the shop’s .env. Then run docker compose up -d in both the panel and shop folders."
+      },
+      "panelWebhookSecret": {
+        "title": "Remnawave webhook secret does not match",
+        "sub": "Webhooks rejected since {{since}}",
+        "what": "The shop rejects Remnawave webhooks because of an invalid signature. No correctly signed webhook has arrived since the first rejection.",
+        "why": "The shop does not receive events about first connections, devices, reissued links, expired subscriptions, used-up traffic or lost nodes. Admins and customers are not notified of these events, and changes made in the panel are not applied to subscriptions.",
+        "fix": "Copy the WEBHOOK_SECRET_HEADER value from the panel’s .env to REMNAWAVE_WEBHOOK_SECRET in the shop’s .env and run docker compose up -d in the shop folder. The item clears after the first accepted webhook. If the secrets match, the requests with an invalid signature come from a third party: the item clears a day after the last of them."
       },
       "panelUsersMissing": {
         "title": "Subscriptions without a panel user",
@@ -352,7 +371,7 @@
     },
     "revenue": {
       "title": "Revenue",
-      "description": "Paid total for the selected period",
+      "description": "Paid total for the period",
       "orders_one": "{{formatted}} transaction",
       "orders_other": "{{formatted}} transactions",
       "valueName": "Revenue",
@@ -425,7 +444,13 @@
       "empty": "No nodes",
       "connected_one": "{{connected}} of {{nodes}} node",
       "connected_other": "{{connected}} of {{nodes}} nodes",
-      "offlineSince": "offline {{time}}"
+      "online": "Online",
+      "traffic": "Traffic",
+      "onlineShort": "Online {{n}}",
+      "disabled": "disabled",
+      "offline": "offline",
+      "offlineFor": "Offline",
+      "connectedShort": "{{connected}} of {{nodes}}"
     },
     "clientApps": {
       "title": "Apps and platforms",
@@ -569,7 +594,7 @@
       "arppu": "Per payer",
       "newPayers": "New payers",
       "conversion": "Paid within {{days}} days",
-      "conversionHint": "Share of users who registered {{days}}+ days before the period’s end and paid within {{days}} days of registering.",
+      "conversionHint": "Share of users who paid within {{days}} days of registering. Counts those registered in the same period shifted {{days}} days back, so each has the full {{days}} days.",
       "conversionCaption": "Of registered up to {{date}}",
       "churn": "Paid churn",
       "churnHint": "Share of paid subscribers active at the start of the period who did not renew by its end.",
@@ -863,10 +888,15 @@
       "UsersBulkUnblockedEvent": "Users bulk unblocked",
       "TransactionRefundedEvent": "Transaction refunded",
       "PaidOrderNotFulfilledEvent": "Paid order not issued",
+      "SavedChargeUnknownEvent": "Saved card charge unconfirmed",
+      "SavedMethodRemovedEvent": "Saved card unlinked",
+      "SubscriptionBulkJobEvent": "Bulk subscription action",
+      "UserBulkJobEvent": "Bulk user action",
       "PanelSyncStartedEvent": "Panel sync started",
       "PanelSyncCompletedEvent": "Panel sync finished",
       "SubscriptionConfigSyncedEvent": "Subscription settings updated from panel",
       "TransactionPartiallyRefundedEvent": "Transaction partially refunded",
+      "TransactionChargebackEvent": "Order charged back",
       "TransactionFulfilledManuallyEvent": "Order issued manually",
       "TransactionPaymentConfirmedEvent": "Payment confirmed with the gateway",
       "TransactionRefundedManuallyEvent": "Stars refunded manually",
@@ -884,6 +914,7 @@
       "ReferralSettingsChangedEvent": "Referral settings changed",
       "SubscriptionEditedEvent": "Subscription edited by admin",
       "SubscriptionGrantedEvent": "Subscription granted",
+      "SubscriptionSwitchOffEvent": "Subscription stopped",
       "SubscriptionExpiringEvent": "Subscription expiring",
       "SubscriptionExpiredEvent": "Subscription expired",
       "SubscriptionGraceStartedEvent": "Grace period started",
@@ -981,7 +1012,8 @@
         "reset_owner_access": "Owner access reset (console)",
         "enable_password_login": "Password sign-in enabled (console)",
         "restore_backup": "Backup restored (console)",
-        "reset_encrypted_secrets": "Secrets erased (console)"
+        "reset_encrypted_secrets": "Secrets erased (console)",
+        "disable_appearance_themes": "Custom colors and CSS switched off (console)"
       },
       "subscriptionExpiredDays_one": "Subscription expired ({{count}} day ago)",
       "subscriptionExpiredDays_other": "Subscription expired ({{count}} days ago)",
@@ -1121,7 +1153,8 @@
       },
       "CabinetReviewAccessChangedEvent": {
         "issue": "Site review access issued",
-        "revoke": "Site review access disabled"
+        "revoke": "Site review access disabled",
+        "update": "Site review auto-renewal changed"
       },
       "AppearanceSettingsChangedEvent": {
         "update": "Appearance changed",
@@ -1131,11 +1164,12 @@
         "favicon_upload": "Favicon uploaded",
         "favicon_delete": "Favicon removed",
         "app_icon_upload": "PWA icon uploaded",
-        "app_icon_delete": "PWA icon removed"
+        "app_icon_delete": "PWA icon removed",
+        "theme_update": "Colors and CSS changed"
       },
       "SubscriptionEditedEvent": {
         "update": "Subscription edited by admin",
-        "enable": "Subscription enabled",
+        "enable": "Subscription resumed",
         "disable": "Subscription disabled",
         "delete": "Subscription deleted",
         "reissue": "Subscription link reissued",
@@ -1146,7 +1180,13 @@
         "link_panel_user": "Subscription linked from the panel",
         "pull_from_panel": "Subscription pulled from panel",
         "push_to_panel": "Subscription pushed to panel",
-        "refund_rollback": "Subscription rolled back after refund"
+        "refund_rollback": "Subscription rolled back after refund",
+        "extend": "Subscription extended"
+      },
+      "SubscriptionSwitchOffEvent": {
+        "add": "Subscription stopped",
+        "update": "Subscription stop changed",
+        "lift": "Subscription stop lifted"
       },
       "TranslationChangedEvent": {
         "update": "Translations changed",
@@ -1462,6 +1502,7 @@
       },
       "warning": "This can’t be undone. The merged-in account is deleted.",
       "referrerCycle": "The link to inviter #{{id}} will be removed: they were themselves invited through one of these accounts.",
+      "staffTelegram": "Telegram {{id}} moves to the admin’s account: it can then sign in to the dashboard if Telegram sign-in is on.",
       "confirm": "Merge",
       "done": "Accounts merged.",
       "error": "Failed to merge accounts."
@@ -1556,9 +1597,11 @@
     "searchPromocode": "Promocode",
     "searchPlan": "Plan",
     "tabNews": "News",
-    "tabEvents": "Events",
+    "tabEvents": "Notifications",
     "clear": "Clear",
     "notificationsEmpty": "No notifications",
+    "notificationsHint": "Events you pick in the notification settings show up here",
+    "notificationsSettings": "Set up",
     "openEventLog": "Open the event log",
     "searching": "Searching…",
     "notificationsLoadError": "Failed to load notifications.",
@@ -1631,7 +1674,18 @@
       "brandNameLabel": "Brand name",
       "accentColorLabel": "Accent color",
       "presetsLabel": "Presets",
-      "shaderEnabledLabel": "Background animation",
+      "backgroundLabel": "Background",
+      "backgroundModes": {
+        "ANIMATED": "Animated",
+        "STATIC": "Gradient",
+        "SOLID": "Solid"
+      },
+      "backgroundModeHints": {
+        "ANIMATED": "A slow animation of the base color and three tones",
+        "STATIC": "The same gradient, standing still",
+        "SOLID": "One color, no gradient — the lightest on the GPU"
+      },
+      "backgroundColor": "Background color",
       "snowEnabledLabel": "Snow",
       "snowHint": "A seasonal touch: snow falls while you work and settles when you step away",
       "snowHintCabinet": "A seasonal touch: snow falls while a customer browses and settles when they step away",
@@ -1639,6 +1693,28 @@
       "snowOnlyFlakesHint": "No snowdrifts",
       "snowWithDrifts": "Snowfall and drifts",
       "snowWithDriftsHint": "Snow settles on the cards",
+      "advancedLabel": "Advanced settings",
+      "advancedHint": "Interface colors and custom CSS",
+      "theme": {
+        "colorsLabel": "Interface colors",
+        "cssLabel": "Custom CSS",
+        "cssHint": "Applied on top of the dashboard’s styles, except the sign-in page and this one, so a CSS mistake can’t lock you out. --color-* and --radius-* variables stay stable across versions; interface classes may change. Fonts and images from other sites won’t load",
+        "cssHintCabinet": "Applied on top of the cabinet’s styles once saved. --color-* and --radius-* variables stay stable across versions; interface classes may change. Fonts and images from other sites won’t load",
+        "resetAll": "Reset colors and CSS",
+        "colors": {
+          "foreground": "Main text",
+          "muted-foreground": "Secondary text",
+          "surface": "Main panel",
+          "popover": "Dialogs and menus",
+          "border": "Borders",
+          "glass-border": "Panel edges",
+          "tint": "Glass highlights and fill",
+          "well": "Input fields",
+          "success": "Success",
+          "warning": "Warning",
+          "error": "Error"
+        }
+      },
       "shaderOwnBaseLabel": "Custom base color",
       "shaderBase": "Base color",
       "shaderToneAuto": "Tone {{number}} · auto",
@@ -1649,6 +1725,8 @@
       "logoHint": "SVG, PNG, JPG or WebP · square 128–1024 px · up to 1 MB",
       "faviconHint": "SVG, PNG, JPG or WebP · square 32–512 px · up to 256 KB",
       "appIconHint": "SVG, PNG, JPG or WebP · square 512–1024 px · up to 1 MB",
+      "appIconMaskableLabel": "Fill the icon shape on Android",
+      "appIconMaskableHint": "For an icon with an opaque background to the edges and the artwork inside the central circle (80%): Android may crop the rest. Off: the icon sits on a white backdrop.",
       "imageTooLarge": "File is too large (max {{maxKb}} KB).",
       "imageUnreadable": "Failed to read the image.",
       "imageNotSquare": "The image must be square.",
@@ -1794,7 +1872,9 @@
       "deviceSingleResetLabel": "Single device reset",
       "deviceSingleResetHint": "The customer can remove one device from their subscription in the bot and the cabinet to make room for a new one.\n\nHours are the cooldown before the next removal, per subscription. 0 means no wait. Off: the customer has no such button.",
       "deviceAllResetLabel": "Reset all devices",
-      "deviceAllResetHint": "The customer can unlink every device at once. The subscription is reissued with it: the old link stops working and every app has to be connected again with the new one.\n\nHours are the cooldown, per subscription. 0 means no wait. Off: the customer has no such button.",
+      "deviceAllResetHint": "The customer can unlink every device at once. They lose access to the subscription.\n\nHours are the cooldown, per subscription. 0 means no wait. Off: the customer has no such button.",
+      "deviceAllResetChangesLinkLabel": "Change the link when resetting all devices",
+      "deviceAllResetChangesLinkHint": "On: the old link stops working with the reset, and apps have to be connected again with the new one.\n\nOff: the link stays the same, and apps lose access until the subscription is refreshed. If someone else got hold of the link, they can connect again too.",
       "linkResetLabel": "Subscription link reset",
       "linkResetHint": "The customer can reissue their subscription link, for example if someone else got hold of it. The old link stops working, devices are unlinked and apps have to be connected again.\n\nHours are the cooldown, per subscription. 0 means no wait. Off: the customer has no such button.",
       "referralResetLabel": "Referral link reset",
@@ -1821,6 +1901,7 @@
       "testPaymentTelegram": "Test payment (Telegram)",
       "testPaymentCabinet": "Test payment (Web cabinet)",
       "testPaymentMethod": "Method to test",
+      "docs": "Gateway docs",
       "recommended": "Recommended method",
       "markup": {
         "title": "Payment method markup",
@@ -1855,7 +1936,8 @@
         "CLOUDPAYMENTS": "Defaults to RUB.",
         "PAYPALYCH": "Must match the shop currency. Defaults to RUB.",
         "CISPAY": "USD means crypto (USDT) only. Defaults to RUB: the customer picks SBP, card or crypto on the cisPay page.",
-        "PAY_2328": "Defaults to RUB."
+        "PAY_2328": "Defaults to RUB.",
+        "PAYPEAR": "Defaults to RUB."
       },
       "apiUrlHints": {
         "HELEKET": "Defaults to https://api.heleket.com. If it is unreachable, enter https://api.heleket.hk."
@@ -1900,7 +1982,8 @@
         "relay_enabled": "Every channel pays through one paygate relay, which holds its shop’s key; the shop fields aren’t used for new payments. Set paygate’s FORWARD_URL to the webhook URL above: its notifications are checked by signature instead of the YooKassa IP.",
         "payment_mode": "Single payments do not enable auto-renewal. Recurring only requires separate customer consent before payment. Single + recurring lets customers choose whether to enable auto-renewal. Enable recurring payments for the shop in YooKassa first.",
         "payment_methods": "Each enabled method is its own button in the bot and the cabinet, in this order; the customer lands straight on that method's page. “All methods” is the full YooKassa page. None enabled: one YooKassa button, as before. A method must be enabled in the contract of every YooKassa shop. SBP with auto-renewal consent lists only banks that support recurring payments.",
-        "recurring_consent_prechecked": "The auto-renewal consent box at checkout starts ticked; the customer can untick it. A pre-ticked consent to further charges may breach consumer protection law and YooKassa’s rules — turn on at your own risk."
+        "recurring_consent_prechecked": "At checkout the auto-renewal consent box is already ticked; the customer can untick it. A pre-ticked box may breach consumer protection law and YooKassa’s rules: turn on at your own risk.",
+        "one_tap_enabled": "A customer who agrees to auto-renewal also saves the card to their account and pays for later purchases with it in one tap, without the payment page. The consent text gains a line about it. Cards saved earlier become available for one-tap payment after the customer’s next consent."
       },
       "title": "Payment gateways",
       "description": "Configure payment gateways and their availability to customers",
@@ -1978,7 +2061,8 @@
         "recurring_retry_minutes": "Retry after a provider error",
         "recurring_max_overdue_hours": "Stop retrying after expiry",
         "recurring_notice_lead_hours": "Notice before charge",
-        "recurring_consent_prechecked": "Auto-renewal box ticked in advance",
+        "recurring_consent_prechecked": "Auto-renewal on by default",
+        "one_tap_enabled": "One-tap payment with a saved card",
         "min_amount": "Minimum payment amount",
         "rivara_methods": "Rivara Pay payment methods"
       },
@@ -2049,12 +2133,19 @@
       "waitlist_one": "{{count}} waiting to pay",
       "waitlist_other": "{{count}} waiting to pay"
     },
+    "telegramChannel": {
+      "title": "Telegram channel",
+      "description": "For the required subscription and broadcast posts, the bot must be its admin",
+      "id": "Channel ID",
+      "url": "Channel link",
+      "idInvalid": "Digits only, a minus in front allowed.",
+      "urlInvalid": "A t.me, telegram.me or telegram.dog link.",
+      "urlPlaceholder": "E.g. https://t.me/channel"
+    },
     "botRequirements": {
       "title": "Requirements",
       "description": "What a customer must do before using the bot",
       "channelLabel": "Subscribe to the channel",
-      "channelId": "Channel ID",
-      "channelUrl": "Channel link",
       "trialOnLeave": "Trial on unsubscribe",
       "trialOnLeaveKeep": "Keep",
       "trialOnLeavePause": "Pause",
@@ -2067,10 +2158,8 @@
       "trialCaptcha": "Captcha before the trial",
       "trialCaptchaHint": "Before granting a free trial, the bot asks to pass a robot check",
       "trialCaptchaMode": "When to ask",
-      "channelUrlInvalid": "A t.me, telegram.me or telegram.dog link.",
-      "channelIdInvalid": "Digits only, a minus in front allowed.",
       "channelHint": "The bot asks to subscribe to the channel and opens the menu only after subscribing",
-      "channelUrlPlaceholder": "E.g. https://t.me/channel"
+      "channelMissingHint": "Set the ID and link in the “Telegram channel” card first"
     },
     "email": {
       "title": "Mail server",
@@ -2131,6 +2220,8 @@
       "revokeTitle": "Disable review access?",
       "revokeMessage": "The login and password will stop working and the reviewer’s active sessions will be ended.",
       "revokeAction": "Disable",
+      "recurringConsent": "Auto-renewal",
+      "recurringConsentHint": "The reviewer can turn on auto-renewal at checkout in the web cabinet even while gateways take one-time payments only. The payment is real and the card is saved, but it is never charged automatically. Turns off when the access is disabled.",
       "status": {
         "enabled": "Enabled",
         "disabled": "Disabled"
@@ -2331,6 +2422,7 @@
         "OFFER": "Public offer",
         "USER_AGREEMENT": "User agreement",
         "PRIVACY_POLICY": "Privacy policy",
+        "PERSONAL_DATA_CONSENT": "Personal data consent",
         "RECURRING_TERMS": "Auto-renewal terms"
       },
       "tabs": {
@@ -2409,7 +2501,7 @@
     },
     "oauthAccounts": {
       "title": "Sign-in methods",
-      "description": "Sign in without a password — using a linked account or a passkey",
+      "description": "Sign-in to the dashboard and the cabinet, Telegram for the bot and notifications",
       "github": "GitHub",
       "telegram": "Telegram",
       "oidcFallback": "SSO",
@@ -2421,7 +2513,43 @@
       "google": "Google",
       "yandex": "Yandex",
       "disconnectTelegramTitle": "Disconnect Telegram",
-      "disconnectTelegramWarning": "This also unlinks your Telegram from the bot: your bot account will no longer be tied to this profile."
+      "disconnectTelegramWarning": "This also unlinks your Telegram from the bot: your bot account will no longer be tied to this profile.",
+      "email": "Email",
+      "emailNotConnected": "Not connected",
+      "telegramPurpose": "Not connected, needed for the bot and notifications",
+      "dashboardGroup": "Dashboard",
+      "dashboardGroupHint": "Sign in to the dashboard",
+      "cabinetGroup": "Cabinet and bot",
+      "cabinetGroupHint": "For the cabinet, the bot and notifications",
+      "takenHint": "To move it, open that account in “Users” and merge it with yours.",
+      "linkTelegram": {
+        "title": "Connect Telegram",
+        "text": "Open the bot and confirm the link. This window closes once you answer.",
+        "waiting": "Waiting for your answer in the bot…",
+        "openBot": "Open the bot",
+        "retry": "Try again"
+      },
+      "linkEmail": {
+        "title": "Connect email",
+        "address": "Email address",
+        "addressHint": "We’ll send a confirmation code to it",
+        "send": "Send code",
+        "sent": "We sent a code to {{email}}. If it isn’t there, check your spam folder.",
+        "code": "Code from the email",
+        "confirm": "Confirm",
+        "change": "Another address",
+        "resend": "Send again",
+        "resendIn": "Send again in {{seconds}} s"
+      },
+      "takenAskOwner": "Ask the shop owner to merge that account with yours.",
+      "cabinetLink": {
+        "title": "Connect {{provider}} in the cabinet?",
+        "text": "This opens your cabinet profile. Sign in there with the email or Telegram linked here, not with {{provider}}, or a new account is created. Then tap “Connect” next to {{provider}}.",
+        "open": "Open the cabinet"
+      },
+      "emailConnectedAs": "Connected as {{login}}",
+      "takenTelegram": "This Telegram is already linked to another account.",
+      "takenEmail": "This email is already linked to another account."
     },
     "passkeys": {
       "title": "Passkeys",
@@ -2454,8 +2582,8 @@
     },
     "notifications": {
       "title": "Notifications",
-      "description": "Choose which events reach you by push and in the bot.",
-      "descriptionPushOnly": "Choose which events reach you by push.",
+      "description": "Choose which events appear in the bell, as push notifications and in the bot.",
+      "descriptionPushOnly": "Choose which events appear in the bell and as push notifications.",
       "saveError": "Failed to save notification settings.",
       "groups": {
         "security": {
@@ -2464,11 +2592,11 @@
         },
         "failures": {
           "title": "Failures",
-          "description": "Backup, Telegram webhook, channel check and bonus day errors"
+          "description": "Unissued orders, stopped broadcasts and errors in backups, the Telegram webhook, channel checks and bonus days"
         },
         "broadcasts": {
           "title": "Broadcasts",
-          "description": "Sent and stopped by an error"
+          "description": "Sent"
         },
         "reports": {
           "title": "Reports",
@@ -2476,11 +2604,11 @@
         },
         "money": {
           "title": "Transactions",
-          "description": "Purchases, renewals, plan changes, refunds, manual issues and unissued orders"
+          "description": "Purchases, renewals, plan changes, refunds, manual issues and auto-renewal failures"
         },
         "infrastructure": {
           "title": "Infrastructure",
-          "description": "Node, panel and bot uptime, node traffic and hosting payments"
+          "description": "Node, panel and bot uptime, node traffic, hosting payments, server health, panel version and backup restores"
         },
         "customers": {
           "title": "Customers",
@@ -2566,6 +2694,7 @@
     "CABINET_REVIEW_ACCESS_VIEW": "View site review access",
     "CABINET_REVIEW_ACCESS_ISSUE": "Issue site review access",
     "CABINET_REVIEW_ACCESS_REVOKE": "Disable site review access",
+    "CABINET_REVIEW_ACCESS_UPDATE": "Edit site review auto-renewal",
     "CONNECT_GUIDE_VIEW": "View the connect guide",
     "CONNECT_GUIDE_MANAGE": "Edit the connect guide",
     "CONNECT_GUIDE_DETAIL_VIEW": "Open a connect guide",
@@ -2610,6 +2739,8 @@
     "APPEARANCE_SETTINGS_MANAGE": "Edit appearance",
     "APPEARANCE_IMAGE_UPLOAD": "Upload images",
     "APPEARANCE_IMAGE_DELETE": "Delete images",
+    "APPEARANCE_THEME_MANAGE": "Edit interface colors and custom CSS",
+    "APPEARANCE_THEME_VIEW": "View interface colors and custom CSS",
     "GATEWAYS_VIEW": "View payment gateways",
     "GATEWAYS_UPDATE": "Edit gateway settings",
     "GATEWAYS_ACTIVE_SET": "Enable and disable gateways",
@@ -2647,7 +2778,9 @@
     "SUBSCRIPTIONS_DELETE_ALL": "Delete all subscriptions of a user",
     "SUBSCRIPTIONS_GRANT": "Grant subscriptions",
     "SUBSCRIPTIONS_PLAN_CHANGE": "Change subscription plans",
-    "SUBSCRIPTIONS_STATUS_MANAGE": "Enable and disable subscriptions",
+    "SUBSCRIPTIONS_STATUS_MANAGE": "Force-resume and disable subscriptions",
+    "SUBSCRIPTIONS_HOLD_PLACE": "Pause subscriptions",
+    "SUBSCRIPTIONS_HOLD_LIFT": "Lift subscription pauses",
     "SUBSCRIPTIONS_TRAFFIC_RESET": "Reset subscription traffic",
     "SUBSCRIPTIONS_LINK_REISSUE": "Reissue subscription links",
     "SUBSCRIPTIONS_DEVICES_VIEW": "View subscription devices",
@@ -2749,6 +2882,11 @@
     "USERS_EMAIL_UNDELIVERABLE_CLEAR": "Clear the undeliverable email mark",
     "USERS_TRIAL_MANAGE": "Allow or revoke the trial",
     "USERS_UNBLOCK": "Unblock users",
+    "USERS_BULK_DELETE": "Delete users in bulk",
+    "USERS_BULK_BLOCK": "Block users in bulk",
+    "USERS_BULK_UNBLOCK": "Unblock users in bulk",
+    "SUBSCRIPTIONS_BULK_DELETE": "Delete subscriptions in bulk",
+    "SUBSCRIPTIONS_BULK_EXTEND": "Extend subscriptions in bulk",
     "USERS_UNBLOCK_BLACKLIST_MATCHES": "Unblock all blacklist matches",
     "AD_LINKS_VIEW": "View ad links",
     "AD_LINKS_DETAIL_VIEW": "View ad link details",
@@ -2891,7 +3029,7 @@
     },
     "rates": {
       "title": "Currency rates",
-      "description": "Conversion rates, rounding and minimum amounts per currency",
+      "description": "Conversion rates and price rounding per currency",
       "rateLabel": "Rate",
       "rateInvalid": "The rate must be greater than 0.",
       "roundingModeLabel": "Rounding",
@@ -3205,7 +3343,6 @@
       "durationUnderSecond": "under a second",
       "durationSeconds": "{{seconds}}s",
       "durationMinutes": "{{minutes}}m {{seconds}}s",
-      "downloadButton": "Download",
       "downloadError": "Failed to download the backup.",
       "dequeueButton": "Remove from queue",
       "stopButton": "Stop",
@@ -3385,6 +3522,7 @@
       "subscription_is_unlimited": "Subscription is unlimited (1/0)",
       "subscription_block": "Subscription block",
       "referral_url": "Referral link",
+      "cabinet_referral_url": "Referral link for a browser",
       "plan_name": "Plan",
       "status": "Status",
       "expire_at": "Expires",
@@ -3393,6 +3531,7 @@
       "is_unlimited": "Unlimited (1/0)",
       "traffic_limit": "Traffic limit",
       "device_limit": "Device limit",
+      "referral_link_note": "Referral link line",
       "referrals_level_1": "Level 1 referrals",
       "referrals_level_2": "Level 2 referrals",
       "promocode": "Promocode",
@@ -3632,7 +3771,7 @@
       },
       "rewardTypeLabel": "Reward",
       "rewardType": {
-        "EXTRA_DAYS": "Subscription days",
+        "EXTRA_DAYS": "Bonus days",
         "POINTS": "Points"
       },
       "rewardStrategyLabel": "Reward size",
@@ -3653,18 +3792,42 @@
       "daysRequirePaidHint": "Days aren’t credited to someone who has never paid for a subscription.",
       "unlimitedRewardDaysLabel": "Unlimited counts as",
       "unlimitedRewardDaysHint": "A percent of days needs a number of days: a purchase of an unlimited subscription counts as this many.",
+      "links": {
+        "label": "Referral links",
+        "mode": {
+          "PERMANENT": "Permanent",
+          "ONE_TIME": "One-time"
+        },
+        "modeDescription": {
+          "PERMANENT": "One link per customer, brings any number of people",
+          "ONE_TIME": "Each one brings one new person and expires"
+        },
+        "ttlLabel": "Link lifetime",
+        "ttlHint": "An unused link stops working after this many hours.",
+        "hoursUnit": "h",
+        "maxActiveLabel": "Links per customer at once",
+        "maxActiveHint": "How many unused links a customer can hold at once. A new one can be created once one of them is used or expires.",
+        "switchWarning": {
+          "ONE_TIME": "Permanent links customers have already posted will stop bringing referrals.",
+          "PERMANENT": "Permanent links will work again, including ones posted publicly before. One-time links already given out keep working until they expire."
+        }
+      },
       "invitee": {
         "title": "Invited user reward",
+        "off": "New customers get nothing for signing up through a link.",
         "description": {
           "EXTRA_DAYS": "The customer adds them to a subscription",
           "POINTS": "The customer withdraws them on request"
         },
-        "amountLabel": "On sign-up through a link",
-        "hint": "Credited once, when someone registers through a referral link.",
-        "pointsWarning": "Points are credited without a payment and can be farmed with fake accounts."
+        "trigger": {
+          "REGISTRATION": "Right at sign-up",
+          "FIRST_PURCHASE": "After the first purchase"
+        },
+        "triggerDescription": {
+          "REGISTRATION": "Once the friend signs up",
+          "FIRST_PURCHASE": "Once the friend first pays for a subscription"
+        }
       },
-      "levelsTitle": "Levels & rewards",
-      "levelsDescription": "Chain depth and the reward at each level",
       "status": {
         "enabled": "Enabled",
         "disabled": "Disabled"
@@ -4174,8 +4337,8 @@
       "availabilitySection": "Access",
       "availabilityHint": {
         "ALL": "Any user",
-        "NEW": "Never bought a paid subscription",
-        "EXISTING": "Bought a subscription before",
+        "NEW": "No subscription besides a trial",
+        "EXISTING": "Has at least one subscription besides a trial",
         "INVITED": "Came via a referral link",
         "ALLOWED": "Telegram IDs and emails from the list below",
         "LINK": "Hidden from the catalog, bought via a direct link"
@@ -4198,7 +4361,7 @@
       "limitLabel": "Discounted purchases per customer",
       "limitPlaceholder": "Unlimited",
       "limitHint": "Paid purchases of this plan since the start date, or ever without one; refunds don’t count",
-      "stackingHint": "Applies to every duration of the plan. A user’s own discount comes off after it: 1000 − 20% = 800, then 800 − 10% = 720.",
+      "stackingHint": "Applies to every duration of the plan. The customer’s discount — personal, promocode or loyalty, whichever is largest — comes off after it: 1000 − 20% = 800, then 800 − 10% = 720.",
       "saved": "Discount saved.",
       "error": "Failed to save the discount.",
       "badge": "−{{percent}}%",
@@ -4292,8 +4455,10 @@
       "statusAll": "All statuses",
       "gatewayAll": "All gateways",
       "purchaseTypeAll": "All types",
-      "unfulfilled": "Paid, not issued"
+      "unfulfilled": "Paid, not issued",
+      "chargeback": "Chargeback"
     },
+    "chargeback": "Chargeback",
     "status": {
       "PENDING": "Pending",
       "PAID": "Paid",
@@ -4347,6 +4512,7 @@
       "customerEmail": "Receipt email",
       "idempotencyKey": "Idempotency key",
       "createdAt": "Created at",
+      "chargebackAt": "Chargeback",
       "id": "ID",
       "gateway": "Gateway",
       "channel": "Channel",
@@ -4496,7 +4662,6 @@
     "trial": "Trial",
     "grace": "Grace period",
     "graceUntil": "Grace period until {{date}}",
-    "disabledByExpiry": "Switched off after expiry",
     "unlimited": "Unlimited",
     "trafficUnlimited": "Traffic ∞",
     "devicesUnlimited": "Devices ∞",
@@ -4511,8 +4676,9 @@
       "ACTIVE": "Active",
       "LIMITED": "Limited",
       "EXPIRED": "Expired",
-      "DISABLED": "Disabled",
-      "DELETED": "Deleted"
+      "DISABLED": "Stopped",
+      "DELETED": "Deleted",
+      "PAUSED": "Paused"
     },
     "fields": {
       "traffic": "Traffic",
@@ -4584,7 +4750,7 @@
     "groups": {
       "soon": "Expiring within 7 days",
       "active": "Active",
-      "inactive": "Expired and disabled"
+      "inactive": "Expired and stopped"
     },
     "grant": {
       "open": "Grant subscription",
@@ -4651,17 +4817,65 @@
       "error": "Failed to delete the device."
     },
     "actions": {
-      "enable": "Enable",
-      "disable": "Disable",
-      "enabled": "Subscription enabled.",
-      "disabled": "Subscription disabled.",
+      "resume": "Resume",
+      "resumed": "Subscription resumed.",
+      "showQr": "Show QR code",
+      "qrTitle": "Connection QR code",
+      "qrCopy": "Copy image",
+      "qrCopied": "QR code copied.",
+      "qrCopyFailed": "Failed to copy the QR code.",
+      "qrFailed": "Failed to build a QR code for this link.",
       "resetTraffic": "Reset traffic",
       "trafficReset": "Traffic reset.",
       "reissue": "Reissue link",
       "reissueConfirmTitle": "Reissue the link?",
       "reissueConfirm": "The current link will stop working for the client.",
       "reissued": "Link reissued.",
-      "error": "Failed to apply the action."
+      "error": "Failed to apply the action.",
+      "hold": "Pause",
+      "changeHold": "Change pause",
+      "held": "Subscription paused.",
+      "holdChanged": "Pause updated.",
+      "liftedStillOff": "Pause lifted, but the subscription is still stopped {{reasons}}.",
+      "resumeConfirmTitle": "Resume the subscription?",
+      "resumeConfirmReasons": "The stop {{reasons}} is lifted.",
+      "resumeConfirm": "The subscription will work again.",
+      "resumeConfirmWithPause": "Along with the pause, the stop {{reasons}} is lifted.",
+      "resumeExpired": "Its term has expired: it fully works again only after a renewal.",
+      "stopBy": {
+        "EXPIRY": "on expiry",
+        "BLACKLIST": "by the blacklist",
+        "CHANNEL": "for leaving the channel",
+        "PANEL": "in the panel"
+      }
+    },
+    "hold": {
+      "title": "Pause the subscription",
+      "comment": "Comment",
+      "submit": "Pause",
+      "error": "Failed to pause the subscription.",
+      "torrents_one": "Torrent reports in 7 days: {{count}}",
+      "torrents_other": "Torrent reports in 7 days: {{count}}",
+      "reasons": {
+        "TORRENT": "Torrents",
+        "SHARING": "Subscription sharing",
+        "ABUSE": "Rule violation",
+        "PAYMENT_REVIEW": "Payment review",
+        "OTHER": "Other"
+      },
+      "short": {
+        "m30": "30 min",
+        "h1": "1 h",
+        "h24": "24 h",
+        "d7": "7 d",
+        "forever": "∞",
+        "custom": "Date"
+      },
+      "pickDate": "Pick a date",
+      "notify": "Notify the customer",
+      "returnDays": "Give the days back when lifted",
+      "returnDaysHint": "The term is extended by the time paused",
+      "notifyHint": "The customer gets a message about the pause with the comment"
     },
     "panelSync": {
       "menuItem": "Sync with panel",
@@ -4745,9 +4959,20 @@
       "expiring": "Expiring soon",
       "expiringHint": "Within 7 days, {{count}} in 24 hours",
       "limited": "Limited",
-      "disabledHint": "Disabled: {{count}}",
+      "disabledHint": "Stopped: {{count}}",
       "neverConnected": "Never connected",
       "neverConnectedHint": "{{percent}} of paid"
+    },
+    "switchOff": {
+      "pause": "Pause",
+      "noEnd": "No end date",
+      "EXPIRY": "Expired",
+      "CHANNEL": "Left the channel",
+      "BLACKLIST": "Blacklisted",
+      "PANEL": "Disabled in the panel",
+      "until": "Until {{date}}",
+      "returnDays": "days given back when lifted",
+      "afterLift": "Still off after the pause is lifted"
     }
   },
   "donate": {
@@ -5189,6 +5414,9 @@
     "BACKUP_S3_LIST_FAILED": "Could not list S3 backups. {{detail}}",
     "BACKUP_RESTORE_IN_PROGRESS": "A backup restore is already in progress.",
     "BACKUP_RESTORE_NOT_FOUND": "Restore job not found.",
+    "BULK_FILTER_REQUIRED": "This action needs a filter with at least one field set.",
+    "BULK_JOB_NOT_FOUND": "Bulk action not found.",
+    "BULK_JOB_RUNNING": "A bulk action is already running.",
     "BROADCAST_NOT_FOUND": "Broadcast not found.",
     "BROADCAST_INVALID_STATUS": "This action isn’t available for the broadcast in its current status.",
     "BROADCAST_HTML_INVALID": "The text has invalid or unsupported HTML.",
@@ -5200,7 +5428,7 @@
     "BROADCAST_DEFAULT_LOCALE_MISSING": "Fill in the text for the default language.",
     "BROADCAST_TEXT_EMPTY": "Fill in the text for every language or remove the empty one.",
     "BROADCAST_CHANNEL_PERSONAL_VARIABLES": "A channel post can’t contain personal variables.",
-    "BROADCAST_CHANNEL_NOT_CONFIGURED": "Set the channel in the bot requirements first.",
+    "BROADCAST_CHANNEL_NOT_CONFIGURED": "Set the Telegram channel in the bot settings first.",
     "BROADCAST_AUDIENCE_INVALID": "Check the audience filters.",
     "BROADCAST_MEDIA_INVALID": "The file type or size isn’t supported.",
     "BROADCAST_SCHEDULE_IN_PAST": "The send time is in the past.",
@@ -5232,7 +5460,7 @@
     "BONUS_DAYS_TRIAL_SUBSCRIPTION": "Bonus days can’t be added to a trial subscription.",
     "BONUS_DAYS_TRAFFIC_SPENT": "The subscription’s traffic is used up and never resets, so bonus days won’t help.",
     "BOT_COMMANDS_MISMATCH": "The command list is out of date — reload the page.",
-    "BOT_REQUIREMENTS_INCOMPLETE": "Fill in the link (and the channel ID) for every enabled requirement.",
+    "BOT_REQUIREMENTS_INCOMPLETE": "Set the ID and link in the “Telegram channel” card.",
     "CABINET_EMAIL_DISABLED": "Email sign-in is turned off.",
     "CABINET_TELEGRAM_DISABLED": "Telegram sign-in is turned off.",
     "CANNOT_DELETE_SELF": "You can’t delete your own account.",
@@ -5450,6 +5678,8 @@
     "PUSH_SUBSCRIPTION_NOT_FOUND": "Device not found.",
     "RATE_LIMITED": "Too many requests — try again later.",
     "REFERRAL_CYCLE": "The invitee is above this user in the referral chain.",
+    "REFERRAL_INVITE_LIMIT": "You can’t have more active links.",
+    "REFERRAL_INVITES_DISABLED": "One-time referral links are turned off.",
     "REFERRAL_NOT_FOUND": "This user isn’t one of their invitees.",
     "REFERRAL_REWARD_ALREADY_GRANTED": "This reward was already granted.",
     "REFERRAL_REWARD_NEGATIVE": "A reward can’t be negative.",
@@ -5465,14 +5695,22 @@
     "REMNAWAVE_UNAVAILABLE": "The Remnawave panel is temporarily unavailable.",
     "RENEW_PLAN_MISMATCH": "Renewing to a different plan is a plan change.",
     "REQUEST_INVALID": "Some fields are filled in incorrectly.",
+    "SAVED_CHARGE_IN_PROGRESS": "The previous payment is still being processed. Don’t pay again: wait for its result.",
+    "SAVED_METHOD_CHARGING": "A payment with this card is still being processed. You can unlink the card once it has a result.",
+    "SAVED_METHOD_DECLINED": "The bank declined the payment. Choose another payment method.",
+    "SAVED_METHOD_NOT_AVAILABLE": "This saved card can’t be used for this payment. Choose another payment method.",
+    "SAVED_METHOD_NOT_FOUND": "Saved card not found.",
+    "SAVED_METHOD_PRICE_REQUIRED": "Paying with a saved card needs the price the customer saw.",
     "SESSION_AUDIENCE_MISMATCH": "This session can’t be used here. Sign in again.",
     "SESSION_NOT_FOUND": "Session not found.",
+    "SETUP_CODE_INVALID": "Wrong setup code.",
     "GRACE_SETTINGS_INVALID": "The grace period settings are invalid.",
     "EXPIRY_DISABLE_SETTINGS_INVALID": "The settings for switching off expired subscriptions are invalid.",
     "SHOP_SUBSCRIPTION_LIMIT_INVALID": "The limit must be positive, or empty for unlimited.",
     "SUBSCRIPTION_DELETED": "The subscription has been deleted.",
     "SUBSCRIPTION_DISABLED": "This subscription is disabled.",
     "SUBSCRIPTION_EXPIRE_AT_IN_PAST": "The expiry date must be in the future.",
+    "SUBSCRIPTION_HOLD_UNTIL_INVALID": "Pick a pause end in the future, no more than a year ahead.",
     "TRIAL_NOT_RENEWABLE": "A trial can’t be renewed or changed. Buy a subscription instead.",
     "SUBSCRIPTION_LIMIT_REACHED": "The subscription limit is reached.",
     "SUBSCRIPTION_MISSING_IN_PANEL": "The panel has no user for this subscription: send it to the panel or delete it.",
@@ -5486,6 +5724,7 @@
     "TARGET_SUBSCRIPTION_NOT_OWNED": "This subscription belongs to another user.",
     "TARGET_SUBSCRIPTION_REQUIRED": "Choose a subscription.",
     "TASKER_SETTINGS_MISSING": "Task settings are missing from the database.",
+    "TELEGRAM_CHANNEL_IN_USE": "The required subscription uses this channel: set the ID and link, or turn it off first.",
     "STAFF_TELEGRAM_BIND_REFUSED": "An admin links Telegram from their profile by signing in with it.",
     "TELEGRAM_ID_BLACKLISTED": "This Telegram ID is blacklisted.",
     "TELEGRAM_ID_TAKEN": "This Telegram account is already registered.",
@@ -5713,7 +5952,7 @@
       },
       "buttons": {
         "title": "Buttons",
-        "hint": "Button text follows the message language",
+        "hint": "Up to {{max}} buttons; button text follows the message language",
         "add": "Button",
         "kind": {
           "URL": "Link",
@@ -5730,10 +5969,9 @@
           "LEGAL_DOCUMENTS": "Documents",
           "TASKS": "Tasks"
         },
-        "limit_one": "Up to {{count}} button",
-        "limit_other": "Up to {{count}} buttons",
         "label": "Button text",
         "section": "Bot section",
+        "referralLinksOff": "One-time referral links are on: the broadcast won’t include a referral link or the “Share” button. Add a “Referrals” button instead, where the bot gives the customer a fresh link.",
         "sectionShort": "Section",
         "target": {
           "CLOSE": "Deletes the message",
@@ -5791,7 +6029,8 @@
       "channel": {
         "title": "Post to the channel",
         "titleNamed": "Post to the channel {{name}}",
-        "hint": "A post in the default language, without personal variables"
+        "hint": "A post in the default language, without personal variables",
+        "missing": "Set the channel in the bot settings first"
       },
       "preview": {
         "title": "Telegram preview",
@@ -5806,7 +6045,9 @@
         "others": "Others → get {{locale}}",
         "error": "Failed to count the recipients.",
         "excluded": "Except those who blocked the bot",
-        "excludedMarketing": "Except those who blocked the bot or opted out"
+        "excludedMarketing": "Except those who blocked the bot or opted out",
+        "unit_one": "recipient",
+        "unit_other": "recipients"
       },
       "footer": {
         "sendNow": "Send now",

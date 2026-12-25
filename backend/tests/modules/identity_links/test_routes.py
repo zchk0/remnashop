@@ -130,6 +130,24 @@ async def test_unlink_telegram_keeps_email(
     assert fresh is not None and fresh.telegram_id is None and fresh.email == "me@gmail.com"
 
 
+async def test_unlink_ends_the_other_cabinet_sessions(
+    client: httpx.AsyncClient,
+    user_repository: UserRepository,
+    session_repository: SessionRepository,
+    config: AppConfig,
+) -> None:
+    user = await user_repository.create(
+        CreateUserDto(name="me", telegram_id=6014, email="stolen@gmail.com")
+    )
+    thief = await bearer(user.id, session_repository, config, device="thief")
+    own = await bearer(user.id, session_repository, config)
+
+    assert (await client.delete(f"{IDENTITIES}/email", headers=own)).status_code == 204
+
+    assert (await client.get(IDENTITIES, headers=thief)).status_code == 401
+    assert (await client.get(IDENTITIES, headers=own)).status_code == 200
+
+
 async def test_unlink_email_with_only_non_cabinet_identity_conflict(
     client: httpx.AsyncClient,
     user_repository: UserRepository,
@@ -242,17 +260,13 @@ async def test_merge_after_identity_moved(
 @pytest.mark.parametrize(
     ("method", "url", "body"),
     [
-        ("DELETE", f"{IDENTITIES}/email", None),
         ("DELETE", f"{IDENTITIES}/telegram", None),
         ("POST", MERGE, {"merge_token": "x"}),
-        ("POST", f"{IDENTITIES}/email/code", {"email": "a@gmail.com"}),
-        ("POST", f"{IDENTITIES}/email/verify", {"email": "a@gmail.com", "code": "123456"}),
         ("POST", f"{IDENTITIES}/telegram/deeplink", None),
-        ("POST", f"{IDENTITIES}/telegram/signin", {"token": "x"}),
         ("POST", f"{IDENTITIES}/oauth/telegram/authorize", None),
     ],
 )
-async def test_staff_cabinet_session_forbidden_outside_cabinet_only_providers(
+async def test_staff_cabinet_session_forbidden_for_telegram_and_merge(
     client: httpx.AsyncClient,
     user_repository: UserRepository,
     session_repository: SessionRepository,
@@ -294,7 +308,7 @@ async def test_without_session(client: httpx.AsyncClient) -> None:
     assert (await client.post(MERGE, json={"merge_token": "x"})).status_code == 401
 
 
-async def test_staff_lists_identities_with_only_cabinet_providers_editable(
+async def test_staff_lists_identities_with_all_but_telegram_editable(
     client: httpx.AsyncClient,
     user_repository: UserRepository,
     session_repository: SessionRepository,
@@ -315,7 +329,7 @@ async def test_staff_lists_identities_with_only_cabinet_providers_editable(
 
     assert response.status_code == 200
     editable = {item["kind"]: item["editable"] for item in response.json()["items"]}
-    assert editable == {"TELEGRAM": False, "EMAIL": False, "GOOGLE": True}
+    assert editable == {"TELEGRAM": False, "EMAIL": True, "GOOGLE": True}
 
 
 async def test_staff_unlinks_a_cabinet_only_provider(

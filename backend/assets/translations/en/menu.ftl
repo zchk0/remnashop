@@ -108,6 +108,15 @@ frg-subscription-card-grace = • <b>Grace period</b>{ $grace_until ->
         [none] {""}
        *[other] {" "}until { $grace_until }
     }
+frg-subscription-card-hold = • <b>Disabled until</b>: { $until }
+    { $reason ->
+        [TORRENT] We noticed torrent traffic, which the service rules forbid.
+        [SHARING] We noticed the subscription in use on too many devices, getting around the device limit.
+        [ABUSE] We noticed a breach of the service rules.
+        [PAYMENT_REVIEW] We are reviewing your payment.
+       *[other] { $reason }
+    }
+    <i>{ $comment }</i>
 frg-subscription-traffic-limit = { $traffic_limit } GB
 msg-window-gone = This screen is no longer available.
 msg-start-welcome = Welcome!
@@ -148,6 +157,7 @@ msg-menu-device =
 msg-menu-device-rename = Send a new name for “{ $device_name }”, up to { $device_name_max_length } characters.
 msg-menu-devices-confirm-delete = Delete this device?
 msg-menu-devices-confirm-delete-all = Delete every device? The connection link changes and every device loses access — each one has to be connected again with the new link.
+msg-menu-devices-confirm-delete-all-keep-link = Delete every device? They lose access, but the connection link stays the same. To connect again, refresh the subscription in the app.
 msg-menu-devices-confirm-reissue = Reissue the connection link? The old link will stop working.
 
 btn-menu =
@@ -183,11 +193,14 @@ btn-menu =
     .referrals-icon = 👥
     .legal = Documents
     .legal-icon = 📄
+    .saved-methods = Saved payment methods
+    .saved-methods-icon = 💳
 
 btn-legal =
     .OFFER = Public offer
     .USER_AGREEMENT = User agreement
     .PRIVACY_POLICY = Privacy policy
+    .PERSONAL_DATA_CONSENT = Personal data consent
     .RECURRING_TERMS = Auto-renewal terms
 
 msg-legal-list = Legal documents. Pick one to read it.
@@ -198,8 +211,13 @@ msg-legal-gate-update =
     <b>We’ve updated our documents</b>
     Review the new version and accept it to continue.
 
+msg-legal-gate-consent =
+    <b>Consent to personal data processing</b>
+    To continue, read the consent and confirm it.
+
 btn-legal-gate =
     .accept = ✅ I accept
+    .consent = ✅ I give my consent
 
 btn-devices =
     .item = { $platform_icon } { $device_name } — { $created_at }
@@ -259,13 +277,18 @@ msg-subscription-card =
     }
     • <b>Expires</b>: { $expire_at_local }
     { $grace }
+    { $hold }
     </blockquote>
 
     { $auto_renew }
 msg-referrals =
     <b>👥 Invite friends</b>
 
-    Share your unique link and get rewards!
+    { $referral_link_note }
+    <blockquote>
+    • <b>Telegram</b>: <code>{ $referral_url }</code>
+    • <b>Browser</b>: <code>{ $cabinet_referral_url }</code>
+    </blockquote>
 
     <b>📊 Statistics</b>:
     <blockquote>
@@ -274,6 +297,9 @@ msg-referrals =
     • <b>Points</b>: { $points }
     • <b>Bonus days</b>: { $bonus_days }
     </blockquote>
+
+frg-referral-link = Share your unique link and get rewards!
+frg-referral-one-time-link = Share your unique link and get rewards! This is a one-time link: it brings in one friend and works until { $expires_at }.
 
 btn-subscriptions =
     .purchase = Buy a subscription
@@ -314,7 +340,10 @@ msg-referrals-about =
                 [one] bonus day
                *[other] bonus days
             }
-        } right away.
+        } { $invitee_reward_trigger ->
+            [FIRST_PURCHASE] after their first purchase
+           *[REGISTRATION] right away
+        }.
     }
     </blockquote>
 
@@ -387,6 +416,8 @@ btn-referrals =
     .confirm-reset-code-icon = ✅
     .cancel-reset-code = Cancel
     .cancel-reset-code-icon = ❌
+    .add-link = New referral link
+    .add-link-icon = 🔄
 
 btn-back =
     .general = Back
@@ -452,6 +483,9 @@ ntf-purchase =
     .no-plans = ❌ No plans are available.
     .no-methods = ❌ No payment methods are available.
     .invalid-email = ❌ That doesn't look like an email address. Check it and send it again.
+    .charge-sent = ⏳ The payment is being processed. The result will come in a separate message.
+    .card-declined = ❌ The bank declined the payment. Choose another payment method.
+    .charge-in-progress = ⏳ Your previous payment is still being processed. There’s no need to pay again.
 
 msg-purchase-plan = <b>💳 Choose a plan</b>
 msg-purchase-duration =
@@ -488,10 +522,6 @@ frg-purchase-plan =
     </blockquote>
 frg-purchase-discount = <i>Prices include your { $percent }% discount</i>
 frg-purchase-plan-changed = <i>ℹ️ The plan's terms have changed since your purchase. After renewal your subscription moves to the new terms shown above.</i>
-frg-purchase-type-notice = { $purchase_type ->
-        [RENEW] <i>⚠️ Your current subscription will be <u>extended</u> by the chosen term.</i>
-       *[other] <i>⚠️ Your current subscription will be <u>replaced</u> with the chosen plan. The unused part of your payment is added to the new term.</i>
-    }
 msg-purchase-confirm =
     <b>🛒 { $purchase_type ->
         [RENEW] Confirm renewal
@@ -500,7 +530,7 @@ msg-purchase-confirm =
     }</b>
 
     <blockquote>
-    • <b>Plan</b>: { $plan_name }
+    • <b>Plan</b>: { $plan_name } · { $period }
     • <b>Traffic limit</b>: { $traffic_limit ->
         [0] Unlimited
        *[other] { $traffic_limit } GB
@@ -509,35 +539,49 @@ msg-purchase-confirm =
         [0] Unlimited
        *[other] { $device_limit }
     }
-    • <b>Duration</b>: { $period }
     • <b>Payment method</b>: { $method }
-    • <b>Without discount</b>: <s>{ $original_price } { $currency_symbol }</s>
-    • <b>To pay</b>: { $is_free ->
-        [1] Free
-       *[0] { $price } { $currency_symbol }
-    }
     </blockquote>
 
-    { $type_notice }
+    <blockquote>
+    • <b>Plan price</b>: { $base_price }
+    • <b>Credit for your current plan</b>: −{ $credit }
+    • <b>Plan promotion</b>: { $promo_percent }%
+    • <b>Your discount</b>: { $discount_percent }%
+    • <b>Minimum payment</b>: { $min_amount }
+    • <b>Total</b>: { $is_free ->
+        [1] Free
+       *[0] { $has_saving ->
+            [1] <s>{ $total_before }</s> <b>{ $total }</b>
+           *[0] <b>{ $total }</b>
+        }
+    }
+    <i>You save { $savings }</i>
+    </blockquote>
 
     { $plan_changed_notice }
 
-    { $terms_notice }
-
     { $recurring_notice }
+
+    { $type_notice }
+
+    { $terms_notice }
 frg-purchase-change-unlimited-notice = { $kind ->
         [credit] <i>⚠️ Your current subscription will be <u>replaced</u> with the chosen plan. What you paid for your current unlimited subscription is already taken off the price.</i>
        *[other] <i>⚠️ Your current subscription will be <u>replaced</u> with the chosen plan. The unused part of your payment <u>is not carried over</u>.</i>
     }
 frg-purchase-change-credit-days-notice = <i>⚠️ Your current subscription will be <u>replaced</u> with the chosen plan. The unused part of your payment adds <b>{ $days }</b> to the new term.</i>
-frg-purchase-terms-notice = <i>By paying you accept the terms — /terms</i>
+frg-purchase-terms-notice = <i>By paying you accept { $documents ->
+        [offer] the <a href="https://t.me/{ $bot_username }?start={ $offer_payload }">Public offer</a>
+        [recurring] the <a href="https://t.me/{ $bot_username }?start={ $recurring_payload }">auto-renewal terms</a>
+       *[both] the <a href="https://t.me/{ $bot_username }?start={ $offer_payload }">Public offer</a> and the <a href="https://t.me/{ $bot_username }?start={ $recurring_payload }">auto-renewal terms</a>
+    }</i>
 frg-subscription-recurring = <b>Auto-renewal on</b>
 frg-subscription-recurring-off = <b>Auto-renewal off</b>
 frg-subscription-recurring-paused = <b>Auto-renewal paused</b>
 btn-recurring =
-    .consent-off = Auto-renewal: off
+    .consent-off = Turn on auto-renewal
     .consent-off-icon = ⬜
-    .consent-on = Auto-renewal: on
+    .consent-on = Auto-renewal on
     .consent-on-icon = ✅
     .terms = Auto-renewal terms
     .terms-icon = 📄
@@ -583,8 +627,10 @@ btn-purchase =
            *[other] {" "}(+{ $markup }%)
         }
     }
-    .pay = Pay
+    .pay = Pay { $amount }
     .pay-icon = 💳
+    .get-free = Get it free
+    .get-free-icon = 🎁
     .go-to-payment = Go to payment
     .go-to-payment-icon = 💳
     .menu = Main menu
@@ -603,6 +649,31 @@ btn-purchase =
     .renew-instead-icon = 🔄
     .buy-another = Buy another one
     .buy-another-icon = 💸
+
+saved-method =
+    .unlink-card = card •• { $last4 }
+    .unlink-method = the payment method “{ $name }”
+    .card = Saved card •• { $last4 }
+    .unnumbered = { $name } (saved)
+btn-saved-method =
+    .item = { $card }
+    .remove = Unlink
+    .remove-icon = 🗑
+ntf-saved-method =
+    .removed = ✅ Card unlinked.
+    .gone = ⚠️ This card has already been unlinked.
+    .charging = ⏳ A payment with this card is still being processed. You can unlink the card once it has a result.
+msg-saved-methods =
+    <b>💳 Saved payment methods</b>
+
+    { $count ->
+        [0] You have no saved cards.
+       *[other] Purchases and auto-renewal are paid with these cards. Choose a card to unlink it.
+    }
+msg-saved-method-remove =
+    <b>Unlink { $card }?</b>
+
+    Auto-renewal will be turned off for: { $subscriptions }. The subscriptions themselves stay until they expire.
 
 msg-payment-result-success =
     <b>✅ Payment successful!</b>
@@ -672,6 +743,9 @@ ntf-referrals =
     .invalid-days = ❌ Send a whole number of days from 1 to { $max_days }.
     .code-reset = ✅ Your referral link has been updated. The old one will no longer work.
     .reset-cooldown = ⏳ You can update your referral link again in { $wait }.
+    .link-added = ✅ Your referral link has been updated.
+    .link-limit = ❌ You can’t have more active links. You can create a new one once one of the current links is used or expires.
+    .link-invalid = ⚠️ This invitation link is no longer valid: it was already used or has expired.
 
 ntf-promocode =
     .limit-reached = Promocode activation limit reached.
@@ -852,9 +926,10 @@ btn-cabinet-login =
     .decline-icon = ❌
 
 ntf-cabinet-link =
-    .link = Tap the button to link this Telegram to your web cabinet account. The link is single-use and valid for 5 minutes.
     .confirm-title = 🔗 Link request
     .confirm = Someone wants to link this Telegram to a cabinet account. If it's you, tap “Link”.
+    .confirm-staff = Someone wants to link this Telegram to a dashboard account. If it's you, tap “Link”.
+    .staff-taken = ⚠️ This Telegram is already linked to another account in the shop, so it can't be linked to the dashboard. See the dashboard for details.
     .confirm-merge = Someone wants to link this Telegram to a cabinet account, merging your bot profile into it. If it's you, tap “Link”.
     .account = Account
     .confirm-footer = If you didn't ask to link, tap “Cancel”.
@@ -864,8 +939,6 @@ ntf-cabinet-link =
     .expired = ⚠️ This link request has expired. Request a new one in the cabinet.
 
 btn-cabinet-link =
-    .open = Link to cabinet
-    .open-icon = 🔗
     .confirm = Link
     .confirm-icon = ✅
     .decline = Cancel
@@ -924,10 +997,6 @@ frg-subscription-recurring-reason = Reason: { $reason }.
 frg-subscription-recurring-next-retry = We will try again on { $when }. You don't have to wait: renew the subscription by hand.
 frg-subscription-recurring-next-payment = Next payment: { $when }.
 frg-subscription-recurring-next-check = Next payment check: { $when }.
-
-frg-purchase-recurring-preserved = A one-time payment does not cancel auto-renewal you turned on earlier. You can turn it off on the subscription card.
-
-frg-purchase-recurring-plan-change = Changing the plan turns off auto-renewal of the previous subscription. The new plan needs separate consent.
 
 msg-trial-captcha =
     Confirm you are not a robot. Tap the emoji from the picture — it is the largest one.

@@ -17,6 +17,7 @@ import type { Broadcast } from "@entities/broadcasts/api";
 import { BROADCAST_STATUS_TONE, broadcastTitle, isEditable } from "@entities/broadcasts/display";
 import { listPlans } from "@entities/plans/api";
 import { listPromocodes } from "@entities/promocodes/api";
+import { getReferralSettings } from "@entities/referrals/api";
 import { getBotRequirements } from "@entities/settings/api";
 import { listActiveLocales } from "@entities/translations/api";
 import { usePermissions } from "@entities/user/use-current-user";
@@ -153,6 +154,11 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
   const plans = plansState.kind === "ready" ? plansState.data : [];
   const adLinks = adLinksState.kind === "ready" ? adLinksState.data.items : [];
   const promocodes = promocodesState.kind === "ready" ? promocodesState.data.items : [];
+  const [referralSettingsState] = useAsyncResource((signal) =>
+    can("REFERRALS_SETTINGS_VIEW") ? getReferralSettings(signal) : Promise.resolve(null),
+  );
+  const referralLinksOff =
+    referralSettingsState.kind === "ready" && referralSettingsState.data?.link_mode === "ONE_TIME";
   const requirements = requirementsState.kind === "ready" ? requirementsState.data : null;
   const channelMissing = requirements !== null && requirements.channel_id === null;
   const channelMatch = requirements?.channel_url ? CHANNEL_NAME_RE.exec(requirements.channel_url) : null;
@@ -245,7 +251,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
     setIsTesting(true);
     await run(async () => {
       const saved = await persist();
-      await sendTestBroadcast(saved.id);
+      await sendTestBroadcast(saved.id, activeLocale);
       toast.success(t("broadcasts.editor.testSent"));
     });
     setIsTesting(false);
@@ -289,7 +295,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
 
   return (
     <div data-fills-main className={PAGE_CLASS}>
-      <div className={PAGE_TOOLBAR_CLASS}>
+      <div className={`${PAGE_TOOLBAR_CLASS} md:max-lg:flex-wrap`}>
         <IconButton size="9" tone="glass" onClick={() => navigate(LIST_PATH)}>
           <ChevronLeft className="size-4 text-foreground" />
         </IconButton>
@@ -300,7 +306,8 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
           disabled={!canEdit}
           placeholder={broadcastTitle({ ...form, title: null }, t("broadcasts.untitled"))}
           onChange={(event) => setForm({ ...form, title: event.target.value || null })}
-          className="min-w-40 flex-1"
+          className="min-w-40 flex-1 max-lg:basis-[calc(100%-2.75rem)]"
+          // phone and tablet: the rest of the back button's row, the actions under it
           // the status inside the field's end: a ~20px badge 8px in, on the 36px well's curve
           end={
             <span className="flex shrink-0 pr-1">
@@ -322,7 +329,10 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
         />
       </div>
 
-      <div className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-5`}>
+      {/* tablet: the floating bar's second row is 44px more to clear */}
+      <div
+        className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-3 md:gap-5 md:max-lg:pt-28 md:max-lg:scroll-pt-28 md:max-lg:[--fade-rest-start:92px]`}
+      >
       {/* full width: the rows read better long, and both columns follow from them */}
       <Section
         icon={Settings2}
@@ -348,7 +358,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
           />
         </SectionRows>
       </Section>
-      <div className="flex flex-wrap items-start gap-5">
+      <div className="flex flex-wrap items-start gap-3 md:gap-5">
         {/* cards that come and go (delivery, the content tabs) fold like the settings' spoilers: height
             and opacity together; their 20px gap rides inside them, so it folds away too */}
         <div className="flex min-w-0 flex-[999_1_560px] flex-col">
@@ -418,6 +428,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
               activeLocale={activeLocale}
               promocodes={promocodes}
               disabled={!canEdit}
+              referralLinksOff={referralLinksOff}
             />
           </Collapse>
           {/* one preview card under the buttons, its own Telegram | email switch, apart from the content card's */}

@@ -109,7 +109,7 @@ const STEP_ICON_COMPONENTS: Record<StepIcon, LucideIcon> = {
 // the backend catalog's limits
 const MAX_APPS = 12;
 const MAX_STEPS = 10;
-const MAX_BUTTONS = 4;
+const MAX_BUTTONS = 8;
 const APP_NAME_MAX_LENGTH = 40;
 const LINE_MAX_LENGTH = 120;
 const PARAGRAPH_MAX_LENGTH = 1000;
@@ -299,7 +299,7 @@ function AddRow({ label, disabled, onClick }: { label: ReactNode; disabled: bool
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex min-h-11 items-center gap-3 rounded-full px-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-white/[0.04] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex min-h-11 items-center gap-3 rounded-full px-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-tint/[0.04] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
     >
       <IconCircle icon={Plus} />
       {label}
@@ -333,10 +333,10 @@ function StepEditor({
   return (
     <div className={BLOCK_CLASS}>
       <div className="flex items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-glass-border bg-white/[0.03] text-sm font-semibold">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-glass-border bg-tint/[0.03] text-sm font-semibold">
           {index + 1}
         </span>
-        <div className="w-44">
+        <div className="w-44 min-w-0">
           <SelectDropdown
             value={step.icon}
             onChange={(icon) => onChange({ ...step, icon: icon as ConnectStep["icon"] })}
@@ -693,7 +693,8 @@ export function ConnectGuideSettingsPage() {
   }
 
   const guidePicker = (value: number | undefined, onChange: (id: number) => void, isDisabled: boolean) => (
-    <div className="w-56">
+    // phone: fills the header's line, beside the ⋮
+    <div className="w-56 max-md:w-auto max-md:min-w-0 max-md:flex-1">
       <SelectDropdown
         value={value === undefined ? "" : String(value)}
         onChange={(next) => onChange(Number(next))}
@@ -723,6 +724,7 @@ export function ConnectGuideSettingsPage() {
         icon={Smartphone}
         title={title}
         description={description}
+        asideFullOnPhone
         aside={guidePicker(guides.find((g) => g.is_primary)?.id, (id) => void handleOpen(id), !canDetail || isSaving)}
       >
         {switchRows}
@@ -799,6 +801,7 @@ export function ConnectGuideSettingsPage() {
           icon={Smartphone}
           title={title}
           description={description}
+          asideFullOnPhone
           aside={
             <>
               {guidePicker(saved.id, (id) => leaveDraft(() => void handleOpen(id)), isSaving)}
@@ -882,7 +885,7 @@ export function ConnectGuideSettingsPage() {
               )}
             </div>
 
-            <div className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)]">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[16rem_minmax(0,1fr)]">
               <div className="flex flex-col gap-1">
                 <span className="px-3 pb-1 text-sm font-medium text-foreground">{t("connectGuide.apps")}</span>
                 {apps.map((candidate, index) => (
@@ -891,7 +894,7 @@ export function ConnectGuideSettingsPage() {
                     type="button"
                     onClick={() => setAppIndex(index)}
                     className={`flex h-10 items-center gap-2 rounded-full px-3 text-left text-sm font-medium transition-colors ${
-                      index === appIndex ? "bg-accent text-primary" : "text-foreground/90 hover:bg-white/[0.04]"
+                      index === appIndex ? "bg-accent text-primary" : "text-foreground/90 hover:bg-tint/[0.04]"
                     } ${isAppInvalid(candidate) ? "ring-1 ring-inset ring-error" : ""}`}
                   >
                     <span className="min-w-0 flex-1 truncate">{candidate.name}</span>

@@ -9,7 +9,7 @@ from app.core.enums import Locale, OAuthProvider, Role
 from app.core.error_codes import ErrorCode
 from app.core.exceptions import AuthenticationError, ConflictError, PermissionDeniedError
 from app.core.ports import EventPublisher
-from app.modules.auth import SessionIssuer, SessionRepository
+from app.modules.auth import SessionIssuer, SessionRepository, owner_setup_code
 from app.modules.auth.sign_in_methods import SignInMethodGuard
 from app.modules.auth.usecases import BootstrapOwnerUseCase
 from app.modules.blacklist import BlacklistRepository
@@ -43,6 +43,10 @@ PASSWORD = "Sup3rSecretPassw0rd1234567890"
 CLIENT_IP = "203.0.113.1"
 REGULAR_USER = UserDto(id=999, name="Bob", role=Role.USER, language=Locale.EN)
 USER_AGENT = "pytest"
+
+
+def _setup_code(config: AppConfig) -> str:
+    return owner_setup_code(config.jwt_secret.get_secret_value())
 
 
 async def _newest_outbox_row(session: AsyncSession, event_type: str) -> EventOutboxEntry:
@@ -105,7 +109,13 @@ async def _bootstrap_owner(
 ) -> UserDto:
     owner, _ = await _bootstrap_use_case(
         user_repository, uow, config, event_publisher, session_repository
-    ).execute(login="admin", password=PASSWORD, client_ip=CLIENT_IP, user_agent=USER_AGENT)
+    ).execute(
+        login="admin",
+        password=PASSWORD,
+        setup_code=_setup_code(config),
+        client_ip=CLIENT_IP,
+        user_agent=USER_AGENT,
+    )
     return owner
 
 
@@ -346,6 +356,7 @@ async def test_oauth_login_callback_succeeds_for_linked_identity(
     ).execute(
         login="admin",
         password=PASSWORD,
+        setup_code=_setup_code(config),
         client_ip=CLIENT_IP,
         user_agent=USER_AGENT,
     )
@@ -457,6 +468,7 @@ async def test_connect_callback_links_identity_to_actor(
         oauth_state_store,
         oauth_identity_repository,
         user_repository,
+        SessionRepository(user_repository.session),
         BlacklistRepository(user_repository.session),
         uow,
         config,
@@ -503,6 +515,7 @@ async def test_connect_callback_reports_provider_exchange_failure(
         oauth_state_store,
         oauth_identity_repository,
         user_repository,
+        SessionRepository(user_repository.session),
         BlacklistRepository(user_repository.session),
         uow,
         config,
@@ -548,6 +561,7 @@ async def test_connect_callback_rejects_state_bound_to_different_actor(
         oauth_state_store,
         oauth_identity_repository,
         user_repository,
+        SessionRepository(user_repository.session),
         BlacklistRepository(user_repository.session),
         uow,
         config,
@@ -607,6 +621,7 @@ async def test_connect_callback_rejects_identity_already_linked_to_another_user(
         oauth_state_store,
         oauth_identity_repository,
         user_repository,
+        SessionRepository(user_repository.session),
         BlacklistRepository(user_repository.session),
         uow,
         config,
@@ -643,7 +658,12 @@ async def test_disconnect_removes_identity(
         )
     )
     interactor = OAuthDisconnectUseCase(
-        oauth_identity_repository, user_repository, uow, event_publisher, sign_in_method_guard
+        oauth_identity_repository,
+        user_repository,
+        SessionRepository(user_repository.session),
+        uow,
+        event_publisher,
+        sign_in_method_guard,
     )
 
     await interactor(owner, OAuthDisconnectDto(provider=OAuthProvider.GITHUB, client_ip=CLIENT_IP))
@@ -665,7 +685,12 @@ async def test_disconnect_is_idempotent_when_nothing_linked(
         user_repository, uow, config, event_publisher, session_repository
     )
     interactor = OAuthDisconnectUseCase(
-        oauth_identity_repository, user_repository, uow, event_publisher, sign_in_method_guard
+        oauth_identity_repository,
+        user_repository,
+        SessionRepository(user_repository.session),
+        uow,
+        event_publisher,
+        sign_in_method_guard,
     )
 
     await interactor(owner, OAuthDisconnectDto(provider=OAuthProvider.GITHUB, client_ip=CLIENT_IP))
@@ -815,6 +840,7 @@ async def test_connect_callback_refuses_an_identity_from_a_replaced_oidc_issuer(
         oauth_state_store,
         oauth_identity_repository,
         user_repository,
+        SessionRepository(user_repository.session),
         BlacklistRepository(user_repository.session),
         uow,
         config,

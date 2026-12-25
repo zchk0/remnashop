@@ -169,6 +169,7 @@ class ActivateDevicePromocodeUseCase:
             if await self._activations.has_unresolved(user.id):
                 raise _refused("Another activation of this customer isn't finished")
             assert_discount_improves(promo, customer)
+            await self._spend_trial(customer, promo)
             if not await self._set_discount(customer, promo):
                 return await self._activations.create(reservation, lease=ACTIVATION_LEASE), True
             activation = await self._activations.create(reservation, lease=None)
@@ -178,6 +179,14 @@ class ActivateDevicePromocodeUseCase:
                 )
             )
             return activation, True
+
+    async def _spend_trial(self, customer: UserDto, promo: PromocodeDto) -> None:
+        """One trial per customer, whether from the button or a promocode."""
+        if promo.reward_plan_id is None:
+            return
+        plan = await self._plan_repository.get_by_id(promo.reward_plan_id)
+        if plan.is_trial and not await self._user_repository.spend_trial(customer.id):
+            raise _refused("The customer has used the trial", ErrorCode.TRIAL_NOT_AVAILABLE)
 
     async def _pick_target(
         self, user: UserDto, promo: PromocodeDto, flags: PromocodeFlagsDto
@@ -248,7 +257,11 @@ class ActivateDevicePromocodeUseCase:
         plan_snapshot: Optional[dict[str, object]] = None
         if promo.reward_type is PromocodeRewardType.SUBSCRIPTION:
             plan = await assert_subscription_reward_grantable(
-                promo, user, self._plan_repository, self._eligibility
+                promo,
+                user,
+                self._plan_repository,
+                self._eligibility,
+                await self._eligibility.known_squads(),
             )
             plan_snapshot = {"name": plan.name, "duration": promo.reward_duration_days}
         elif promo.reward_addon_id is not None:

@@ -52,6 +52,7 @@ from app.modules.emoji_packs.repository import EmojiPackRepository
 from app.modules.event_log.repository import EventLogRepository
 from app.modules.gateways.repository import GatewayRepository
 from app.modules.legal.repository import LegalRepository
+from app.modules.notifications import sources as notification_sources
 from app.modules.notifications.repository import NotificationRepository
 from app.modules.oauth.providers.state_store import OAuthStateStore
 from app.modules.oauth.repository import OAuthIdentityRepository
@@ -62,6 +63,8 @@ from app.modules.plans.repository import PlanRepository
 from app.modules.pricing import repository as pricing_repository_module
 from app.modules.pricing.repository import PricingRepository
 from app.modules.promocodes.repository import PromocodeRepository
+from app.modules.referrals.invitations import ReferralInvitations
+from app.modules.referrals.invite_repository import ReferralInviteRepository
 from app.modules.referrals.repository import ReferralRepository
 from app.modules.settings.repository import SettingsRepository
 from app.modules.subscriptions.credit_segment_repository import CreditSegmentRepository
@@ -192,6 +195,15 @@ def session_repository(session: AsyncSession) -> SessionRepository:
 
 
 @pytest.fixture
+def referral_invitations(
+    session: AsyncSession, user_repository: UserRepository
+) -> ReferralInvitations:
+    return ReferralInvitations(
+        ReferralInviteRepository(session), ReferralRepository(session), user_repository
+    )
+
+
+@pytest.fixture
 def uow(session: AsyncSession) -> UnitOfWork:
     return UnitOfWork(session)
 
@@ -223,6 +235,13 @@ def settings_repository(session: AsyncSession) -> SettingsRepository:
 @pytest.fixture
 def pricing_repository(session: AsyncSession) -> PricingRepository:
     return PricingRepository(session)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_notification_renderer() -> None:
+    # the factory trusts its last fingerprint for a few seconds; a test edits
+    # translations right after another test built a renderer
+    notification_sources._RECHECK_AT[0] = 0.0
 
 
 @pytest.fixture(autouse=True)

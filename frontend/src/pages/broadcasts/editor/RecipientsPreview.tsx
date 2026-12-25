@@ -75,7 +75,7 @@ export function RecipientsPreview({ state, category, delivery, appAudience, defa
         <>
           <div className="flex items-baseline gap-2">
             <span className={`${KPI_VALUE_CLASS} text-foreground`}>{format(total)}</span>
-            <span className="text-sm text-muted-foreground">{t(isInstallations ? "broadcasts.editor.app.installations" : "broadcasts.editor.recipients.title").toLowerCase()}</span>
+            <span className="text-sm text-muted-foreground">{isInstallations ? t("broadcasts.editor.app.installations").toLowerCase() : t("broadcasts.editor.recipients.unit", { count: total })}</span>
           </div>
           {/* a share bar each, of the total: one customer can be counted on both channels */}
           {channelCounts.length > 0 && (
@@ -91,7 +91,7 @@ export function RecipientsPreview({ state, category, delivery, appAudience, defa
               ))}
             </div>
           )}
-          {channelCounts.length > 0 && rows.length > 0 && <div className="h-px bg-white/[0.08]" />}
+          {channelCounts.length > 0 && rows.length > 0 && <div className="h-px bg-tint/[0.08]" />}
           {rows.length > 0 && (
             <div className="flex flex-col gap-3">
               {rows.map((row) => (

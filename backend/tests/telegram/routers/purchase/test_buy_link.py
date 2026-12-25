@@ -26,10 +26,12 @@ def _owned(
     trial: bool = False,
     unlimited: bool = False,
     status: SubscriptionStatus = SubscriptionStatus.ACTIVE,
+    on_hold: bool = False,
 ) -> Any:
     subscription = _subscription(id, plan_id, unlimited=unlimited)
     subscription.is_trial = trial
     subscription.customer_status = status
+    subscription.renewal_allowed = on_hold or status is not SubscriptionStatus.DISABLED
     return subscription
 
 
@@ -78,6 +80,12 @@ _DISABLED = SubscriptionStatus.DISABLED
         # checkout refuses both
         pytest.param([_owned(1, unlimited=True)], 1, None, id="unlimited-on-the-plan"),
         pytest.param([_owned(1, status=_DISABLED)], 1, None, id="disabled-by-an-admin"),
+        pytest.param(
+            [_owned(1, status=_DISABLED, on_hold=True)],
+            1,
+            _route(PurchaseType.RENEW, 1),
+            id="on-a-hold-that-ends",
+        ),
         pytest.param(
             [_owned(1, unlimited=True), _owned(2, 11)],
             1,

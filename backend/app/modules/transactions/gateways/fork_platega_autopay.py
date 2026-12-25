@@ -298,6 +298,8 @@ class Mandates:
         merchant: str,
         eligibility: PurchaseEligibility,
         pricer: CheckoutPricer,
+        *,
+        known_squads: Optional[frozenset[UUID]],
     ) -> tuple[PlategaMandate, bool]:
         before = await self.get(key)
         if before.user_id != owner_id:
@@ -339,6 +341,7 @@ class Mandates:
             plan_id,
             row.terms.get("plan_code"),
             row.subscription_id if purchase_type is PurchaseType.RENEW else None,
+            known_squads=known_squads,
         )
         if (
             plan.is_trial
@@ -349,7 +352,10 @@ class Mandates:
             or (
                 purchase_type is not PurchaseType.RENEW
                 and not await eligibility.is_purchasable(
-                    plan, user, has_open_order=await eligibility.open_new_orders(owner_id) > 0
+                    plan,
+                    user,
+                    known_squads=known_squads,
+                    has_open_order=await eligibility.open_new_orders(owner_id) > 0,
                 )
             )
         ):
@@ -369,8 +375,11 @@ class Mandates:
         legal: LegalRepository,
         revisions: Sequence[int],
     ) -> dict:
+        known_squads = await pricer.known_squads()
         async with self.uow:
-            row, should_create = await self.reserve(key, actor.id, merchant, eligibility, pricer)
+            row, should_create = await self.reserve(
+                key, actor.id, merchant, eligibility, pricer, known_squads=known_squads
+            )
             if not should_create:
                 return public_state(row)
             terms = row.terms

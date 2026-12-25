@@ -20,7 +20,9 @@ from app.core.db.models import (
     PushSubscription,
     RecurringConsent,
     Referral,
+    ReferralInvite,
     ReferralReward,
+    SavedPaymentMethod,
     Subscription,
     Transaction,
     User,
@@ -56,8 +58,11 @@ REASSIGNED_USER_FKS: Final[frozenset[tuple[str, str]]] = frozenset(
         ("referrals", "referrer_id"),
         ("referrals", "referred_id"),
         ("referral_rewards", "referrer_id"),
+        ("referral_invites", "owner_id"),
+        ("referral_invites", "used_by_id"),
         ("legal_acceptances", "user_id"),
         ("recurring_consents", "owner_user_id"),
+        ("saved_payment_methods", "user_id"),
     }
 )
 # history stays as it happened; sessions are revoked through SessionRevoker
@@ -70,6 +75,7 @@ UNTOUCHED_USER_FKS: Final[frozenset[tuple[str, str]]] = frozenset(
         ("ad_links", "created_by"),
         ("broadcasts", "created_by"),
         ("legal_document_revisions", "created_by"),
+        ("subscription_switch_offs", "actor_id"),
         ("user_sessions", "user_id"),
         # the author stays; owner_user_id moves
         ("recurring_consents", "user_id"),
@@ -172,8 +178,11 @@ class AccountMergeRepository:
             ApiToken.created_by_user_id,
             PushSubscription.user_id,
             ReferralReward.referrer_id,
+            ReferralInvite.owner_id,
+            ReferralInvite.used_by_id,
             LegalAcceptance.user_id,
             RecurringConsent.owner_user_id,
+            SavedPaymentMethod.user_id,
         ):
             await self._move_owner(column, s, t)
 
@@ -334,6 +343,8 @@ class AccountMergeRepository:
         db_user.last_seen_channel = merged.last_seen_channel
         db_user.points = merged.points
         db_user.bonus_days = merged.bonus_days
+        db_user.invitee_reward_points = merged.invitee_reward_points
+        db_user.invitee_reward_days = merged.invitee_reward_days
         db_user.is_trial_available = merged.is_trial_available
         db_user.is_blocked = merged.is_blocked
         db_user.marketing_opt_out = merged.marketing_opt_out

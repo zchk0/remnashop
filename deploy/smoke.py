@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 "-Atc",
                 sql,
             ).strip()
-            == "9002"
+            == "1084"
         )
         idle = run(
             "exec", "-T", "gateway", "wget", "-qO-", "http://telegram:5001/health"

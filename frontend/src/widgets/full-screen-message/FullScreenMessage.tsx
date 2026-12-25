@@ -32,7 +32,7 @@ export function FullScreenMessage({ icon: Icon, tone, code, eyebrow, title, desc
 
   return (
     <div className="relative flex min-h-screen flex-col px-4 md:px-0">
-      <div className="flex items-center justify-between py-4 md:px-10">
+      <div className="flex items-center justify-between py-4 pt-[calc(1rem+env(safe-area-inset-top))] md:px-10">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <BrandMark className="size-7 shrink-0 text-primary" />
           {brandName}
@@ -51,7 +51,7 @@ export function FullScreenMessage({ icon: Icon, tone, code, eyebrow, title, desc
           )}
         </div>
 
-        <div className="flex flex-col items-center gap-5 text-center md:items-start md:border-l md:border-white/10 md:max-w-xl md:pl-12 md:text-left">
+        <div className="flex flex-col items-center gap-5 text-center md:items-start md:border-l md:border-tint/10 md:max-w-xl md:pl-12 md:text-left">
           <span className={`${EYEBROW_TYPE_CLASS} ${TONE_CLASS[tone]}`}>{eyebrow}</span>
           <h1 className={`${MESSAGE_TITLE_CLASS} md:text-4xl`}>{title}</h1>
           <p className="max-w-md text-base text-muted-foreground">{description}</p>

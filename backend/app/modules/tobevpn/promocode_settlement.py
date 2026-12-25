@@ -30,7 +30,7 @@ from app.modules.subscriptions import (
 from app.modules.tobevpn.activation_repository import PromocodeActivationRepository
 from app.modules.tobevpn.dto import DeviceActivationDto
 from app.modules.tobevpn.exceptions import PromocodePendingError, PromocodeRefusedError
-from app.modules.users import UserDto
+from app.modules.users import UpdateUserDto, UserDto, UserRepository
 
 # longer than any attempt: what is still leased after it was left by a dead process
 ACTIVATION_LEASE: Final[timedelta] = timedelta(minutes=2)
@@ -57,6 +57,7 @@ class PromocodeSettlement:
         promocode_repository: PromocodeRepository,
         plan_repository: PlanRepository,
         subscription_repository: SubscriptionRepository,
+        user_repository: UserRepository,
         purchase_subscription_use_case: PurchaseSubscriptionUseCase,
         grant_addon_use_case: GrantAddOnUseCase,
         reset_subscription_traffic_use_case: ResetSubscriptionTrafficUseCase,
@@ -67,6 +68,7 @@ class PromocodeSettlement:
         self._promocode_repository = promocode_repository
         self._plan_repository = plan_repository
         self._subscription_repository = subscription_repository
+        self._user_repository = user_repository
         self._purchase_subscription_use_case = purchase_subscription_use_case
         self._grant_addon_use_case = grant_addon_use_case
         self._reset_subscription_traffic_use_case = reset_subscription_traffic_use_case
@@ -195,7 +197,19 @@ class PromocodeSettlement:
             if await self._activations.is_reward_started(activation.reward_key):
                 return False
             await self._activations.release(activation.id)
+            await self._give_trial_back(activation)
         return True
+
+    async def _give_trial_back(self, activation: DeviceActivationDto) -> None:
+        if activation.reward_type is not PromocodeRewardType.SUBSCRIPTION:
+            return
+        promo = await self._promocode_repository.get_by_id(activation.promocode_id)
+        if promo.reward_plan_id is None:
+            return
+        if (await self._plan_repository.get_by_id(promo.reward_plan_id)).is_trial:
+            await self._user_repository.update_fields(
+                activation.user_id, UpdateUserDto(is_trial_available=True)
+            )
 
     async def _postpone(
         self, activation: DeviceActivationDto, error: Exception, *, is_final: bool

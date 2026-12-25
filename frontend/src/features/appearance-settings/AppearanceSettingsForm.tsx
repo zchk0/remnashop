@@ -1,10 +1,11 @@
-import { Globe, Palette, RotateCcw, Snowflake, Upload, X } from "lucide-react";
+import { Code, Globe, Palette, RotateCcw, Snowflake, Upload, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
   type AppearanceImageKind,
+  type BackgroundMode,
   type AppearanceSettings,
   type AppearanceTarget,
   appearanceImageUrl,
@@ -41,6 +42,9 @@ import { GLASS_INNER_CARD_CLASS } from "@shared/ui/classes";
 import { IconButton } from "@shared/ui/IconButton";
 import { Pressable } from "@shared/ui/Pressable";
 import { SaveFooter } from "@shared/ui/SaveFooter";
+import { SegmentedPills } from "@shared/ui/SegmentedPills";
+
+import { ThemeFields, useThemeDraft } from "./ThemeFields";
 
 const SVG_MIME_TYPE = "image/svg+xml";
 const ACCEPTED_FILE_TYPES = `image/jpeg,image/png,image/webp,${SVG_MIME_TYPE}`;
@@ -71,6 +75,8 @@ const ACCENT_COLOR_PRESETS: readonly string[] = [
   "#14b8a6",
 ];
 
+const BACKGROUND_MODES: readonly BackgroundMode[] = ["ANIMATED", "STATIC", "SOLID"];
+
 const NO_PINNED_TONES: readonly null[] = Array(SHADER_TONE_COUNT).fill(null);
 
 interface ShaderSwatchProps {
@@ -83,7 +89,7 @@ interface ShaderSwatchProps {
 
 function ShaderSwatch({ label, value, onChange, onReset, resetDisabled }: ShaderSwatchProps) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-2.5 py-2">
+    <div className="flex items-center gap-2 rounded-xl bg-tint/[0.03] px-2.5 py-2">
       <ColorPickerField value={value} onChange={onChange} />
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-xs font-medium text-foreground">{label}</span>
@@ -104,10 +110,22 @@ interface ImageSlotProps {
   hint: string;
   canUpload: boolean;
   canDelete: boolean;
+  // outlines the part Android's icon mask never crops
+  showSafeZone?: boolean;
   onChanged: (hasImage: boolean) => void;
 }
 
-function ImageSlot({ target, kind, hasImage, label, hint, canUpload, canDelete, onChanged }: ImageSlotProps) {
+function ImageSlot({
+  target,
+  kind,
+  hasImage,
+  label,
+  hint,
+  canUpload,
+  canDelete,
+  showSafeZone = false,
+  onChanged,
+}: ImageSlotProps) {
   const { t } = useTranslation();
   const [isBusy, setIsBusy] = useState(false);
 
@@ -168,11 +186,18 @@ function ImageSlot({ target, kind, hasImage, label, hint, canUpload, canDelete, 
       <div className="flex flex-col gap-2">
         <div
           className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-3xl ${
-            hasImage ? "glass-well" : "border border-dashed border-white/[0.18] bg-black/[0.24]"
+            hasImage ? "glass-well" : "border border-dashed border-tint/[0.18] bg-well"
           }`}
         >
           {hasImage ? (
-            <img src={appearanceImageUrl(target, kind)} alt="" className="h-full w-full object-contain p-11" />
+            <div className={`h-full w-full ${showSafeZone ? "p-6" : "p-11"}`}>
+              <div className="relative h-full w-full">
+                <img src={appearanceImageUrl(target, kind)} alt="" className="h-full w-full object-contain" />
+                {showSafeZone && (
+                  <span className="absolute inset-[10%] rounded-full border-2 border-dashed border-white mix-blend-difference" />
+                )}
+              </div>
+            </div>
           ) : (
             <BrandLogo className="size-1/2 text-primary" />
           )}
@@ -190,7 +215,7 @@ function ImageSlot({ target, kind, hasImage, label, hint, canUpload, canDelete, 
         {canUpload && (
           <motion.label
             data-disabled={isBusy || undefined}
-            className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-glass-border bg-white/[0.03] text-sm font-medium text-foreground transition-colors hover:bg-white/[0.06] data-disabled:cursor-not-allowed data-disabled:opacity-60"
+            className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-glass-border bg-tint/[0.03] text-sm font-medium text-foreground transition-colors hover:bg-tint/[0.06] data-disabled:cursor-not-allowed data-disabled:opacity-60"
           >
             <input
               type="file"
@@ -200,7 +225,10 @@ function ImageSlot({ target, kind, hasImage, label, hint, canUpload, canDelete, 
               onChange={(event) => void handleFileChange(event)}
             />
             <Upload className="size-4" />
-            {hasImage ? t("settings.appearance.replace") : t("settings.appearance.upload")}
+            {/* phone: three slots abreast leave the button too narrow for its label */}
+            <span className="max-md:hidden">
+              {hasImage ? t("settings.appearance.replace") : t("settings.appearance.upload")}
+            </span>
           </motion.label>
         )}
       </div>
@@ -239,14 +267,14 @@ function SnowOption({
       type="button"
       onClick={onSelect}
       className={`flex items-center gap-3 rounded-2xl border p-2.5 text-left transition-colors ${
-        active ? "border-primary/35 bg-primary/15" : "border-glass-border bg-white/[0.03] hover:bg-white/[0.06]"
+        active ? "border-primary/35 bg-primary/15" : "border-glass-border bg-tint/[0.03] hover:bg-tint/[0.06]"
       }`}
     >
       <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-xl bg-black/30">
         {SNOW_PREVIEW_FLAKES.map(([left, top]) => (
           <span key={left} className="absolute size-[3px] rounded-full bg-white/80" style={{ left, top }} />
         ))}
-        <span className="absolute inset-x-2.5 top-4 bottom-2 rounded-lg bg-white/10" />
+        <span className="absolute inset-x-2.5 top-4 bottom-2 rounded-lg bg-tint/10" />
         {drifts && <span className="absolute inset-x-2.5 top-3 h-1.5 rounded-t-lg rounded-b-sm bg-white/90" />}
       </span>
       <span className="flex min-w-0 flex-col">
@@ -265,7 +293,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
   const {
     setPreviewColor,
     setPreviewShaderColors,
-    setPreviewShaderEnabled,
+    setPreviewBackgroundMode,
     setPreviewSnowEnabled,
     setPreviewSnowDriftsEnabled,
   } = useAppearancePreview();
@@ -284,9 +312,10 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
   const [shaderBase, setShaderBase] = useState(DEFAULT_SHADER_BASE);
   const [shaderTones, setShaderTones] = useState<(string | null)[]>([...NO_PINNED_TONES]);
   const [shaderColorsTouched, setShaderColorsTouched] = useState(false);
-  const [shaderEnabled, setShaderEnabled] = useState(true);
+  const [backgroundMode, setBackgroundMode] = useState<BackgroundMode>("ANIMATED");
   const [snowEnabled, setSnowEnabled] = useState(false);
   const [snowDriftsEnabled, setSnowDriftsEnabled] = useState(false);
+  const [appIconMaskable, setAppIconMaskable] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
@@ -295,6 +324,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
   // change would wipe the other section's unsaved edits
   const seedBranding = (data: AppearanceSettings) => {
     setBrandName(data.brand_name);
+    setAppIconMaskable(data.app_icon_maskable);
   };
 
   const seedColors = (data: AppearanceSettings) => {
@@ -306,7 +336,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
     setShaderBase(data.shader_base ?? DEFAULT_SHADER_BASE);
     setShaderTones(data.shader_tones ?? [...NO_PINNED_TONES]);
     setShaderColorsTouched(false);
-    setShaderEnabled(data.shader_enabled);
+    setBackgroundMode(data.background_mode);
     setSnowEnabled(data.snow_enabled);
     setSnowDriftsEnabled(data.snow_drifts_enabled);
   };
@@ -317,6 +347,8 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
       seedColors(data);
     },
   });
+  const canTheme = permissions.includes("APPEARANCE_THEME_VIEW") && permissions.includes("APPEARANCE_THEME_MANAGE");
+  const theme = useThemeDraft(target, canTheme);
 
   // picker, preset or load changed the color: the hex field follows
   useEffect(() => {
@@ -337,10 +369,10 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
     if (isDashboard) setPreviewShaderColors(shaderColorsTouched ? shaderColors : null);
   }, [isDashboard, shaderColors, shaderColorsTouched, setPreviewShaderColors]);
 
-  // a boolean has no "unset" state, so no touched gate
+  // always has a value, so no touched gate
   useEffect(() => {
-    if (isDashboard) setPreviewShaderEnabled(shaderEnabled);
-  }, [isDashboard, shaderEnabled, setPreviewShaderEnabled]);
+    if (isDashboard) setPreviewBackgroundMode(backgroundMode);
+  }, [isDashboard, backgroundMode, setPreviewBackgroundMode]);
 
   // off until loaded, so an enabled snowfall isn't blanked while the form fetches
   const isLoaded = state.kind === "ready";
@@ -357,7 +389,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
     return () => {
       setPreviewColor(null);
       setPreviewShaderColors(null);
-      setPreviewShaderEnabled(null);
+      setPreviewBackgroundMode(null);
       setPreviewSnowEnabled(null);
       setPreviewSnowDriftsEnabled(null);
     };
@@ -365,7 +397,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
     isDashboard,
     setPreviewColor,
     setPreviewShaderColors,
-    setPreviewShaderEnabled,
+    setPreviewBackgroundMode,
     setPreviewSnowEnabled,
     setPreviewSnowDriftsEnabled,
   ]);
@@ -406,14 +438,21 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
     event.preventDefault();
     setIsSaving(true);
     try {
+      if (theme.dirty) await theme.save();
+      if (!dirty) {
+        reloadAppearance();
+        toast.success(t("settings.appearance.saveSuccess"));
+        return;
+      }
       const saved = await updateAppearance(target, {
         brand_name: isBrandNameChanged ? trimmedBrandName : undefined,
         primary_color: colorTouched ? accentColor : undefined,
         shader_base: shaderColorsTouched ? (ownShaderBase ? shaderBase : "") : undefined,
         shader_tones: shaderColorsTouched ? shaderTones : undefined,
-        shader_enabled: shaderEnabled,
+        background_mode: backgroundMode,
         snow_enabled: snowEnabled,
         snow_drifts_enabled: snowDriftsEnabled,
+        app_icon_maskable: appIconMaskable,
       });
       seedBranding(saved);
       setData(saved);
@@ -468,15 +507,18 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
   const canAppIcon =
     permissions.includes("APPEARANCE_IMAGE_UPLOAD") || permissions.includes("APPEARANCE_IMAGE_DELETE");
   const canImages = canLogo || canFavicon || canAppIcon;
+  // stored: off keeps the colors and CSS but serves them to no one
+  const isAdvancedOpen = theme.shown?.enabled ?? false;
 
   const dirty =
     state.kind === "ready" &&
     (isBrandNameChanged ||
       colorTouched ||
       shaderColorsTouched ||
-      shaderEnabled !== state.data.shader_enabled ||
+      backgroundMode !== state.data.background_mode ||
       snowEnabled !== state.data.snow_enabled ||
-      snowDriftsEnabled !== state.data.snow_drifts_enabled);
+      snowDriftsEnabled !== state.data.snow_drifts_enabled ||
+      appIconMaskable !== state.data.app_icon_maskable);
 
   const resetButton = canReset && (
     <Button variant="glassDanger" isLoading={isResetting} onClick={() => setIsResetConfirmOpen(true)}>
@@ -485,7 +527,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
   );
 
   const swatchClass = (active: boolean) =>
-    `size-8 rounded-full ${active ? "outline-2 outline-offset-2 outline-muted-foreground" : "ring-1 ring-white/10"}`;
+    `size-8 rounded-full ${active ? "outline-2 outline-offset-2 outline-muted-foreground" : "ring-1 ring-tint/10"}`;
 
   return (
     <form onSubmit={(event) => void handleSave(event)}>
@@ -495,8 +537,22 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
         description={t(isDashboard ? "settings.appearance.dashboardDescription" : "settings.appearance.cabinetDescription")}
         footer={
           state.kind === "ready" &&
-          (canManage ? (
-            <SaveFooter dirty={dirty} saving={isSaving} disabled={isBrandNameEmpty} beside={resetButton} />
+          (canManage || theme.shown ? (
+            <SaveFooter
+              dirty={dirty || theme.dirty}
+              saving={isSaving}
+              disabled={canManage && isBrandNameEmpty}
+              beside={
+                <>
+                  {resetButton}
+                  {isAdvancedOpen && (
+                    <Button variant="glass" disabled={theme.isDefault} onClick={() => theme.edit({ colors: {}, css: "" })}>
+                      {t("settings.appearance.theme.resetAll")}
+                    </Button>
+                  )}
+                </>
+              }
+            />
           ) : (
             resetButton && <div className="mt-4 flex items-center gap-3">{resetButton}</div>
           ))
@@ -564,10 +620,20 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
                           hint={t("settings.appearance.appIconHint")}
                           canUpload={permissions.includes("APPEARANCE_IMAGE_UPLOAD")}
                           canDelete={permissions.includes("APPEARANCE_IMAGE_DELETE")}
+                          showSafeZone={appIconMaskable}
                           onChanged={(hasImage) => handleImageChanged("app_icon", hasImage)}
                         />
                         </div>
                       )}
+                    </div>
+                  )}
+                  {canManage && state.data.has_app_icon && (
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-foreground">{t("settings.appearance.appIconMaskableLabel")}</p>
+                        <p className="text-xs text-muted-foreground">{t("settings.appearance.appIconMaskableHint")}</p>
+                      </div>
+                      <Switch checked={appIconMaskable} onChange={setAppIconMaskable} />
                     </div>
                   )}
                 </InnerCard>
@@ -576,7 +642,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
               {canManage && (
                 <InnerCard>
                   <Field label={t("settings.appearance.accentColorLabel")} htmlFor={`appearance-${target}-accent-hex`}>
-                    <div className="flex items-center gap-3.5 rounded-xl bg-white/[0.03] p-3">
+                    <div className="flex items-center gap-3.5 rounded-xl bg-tint/[0.03] p-3">
                       <div className="flex items-center gap-2">
                         <ColorPickerField
                           value={accentColor}
@@ -615,14 +681,29 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
                     </div>
                   </Field>
 
-                  <div className="flex flex-col gap-2.5 border-t border-white/[0.08] pt-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-foreground">{t("settings.appearance.shaderEnabledLabel")}</span>
-                      <Switch
-                        checked={shaderEnabled}
-                        onChange={setShaderEnabled}
+                  <div className="flex flex-col gap-2.5 border-t border-tint/[0.08] pt-4">
+                    <span className="text-sm font-medium text-foreground">{t("settings.appearance.backgroundLabel")}</span>
+                    <SegmentedPills
+                      stretch
+                      value={backgroundMode}
+                      onChange={setBackgroundMode}
+                      options={BACKGROUND_MODES.map((mode) => ({
+                        value: mode,
+                        label: t(`settings.appearance.backgroundModes.${mode}`),
+                      }))}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {t(`settings.appearance.backgroundModeHints.${backgroundMode}`)}
+                    </p>
+                    {backgroundMode === "SOLID" ? (
+                      <ShaderSwatch
+                        label={t("settings.appearance.backgroundColor")}
+                        value={shaderStops[0]}
+                        onChange={(value) => changeShaderColors(true, value, shaderTones)}
+                        onReset={() => changeShaderColors(false, shaderBase, shaderTones)}
+                        resetDisabled={!ownShaderBase}
                       />
-                    </div>
+                    ) : (
                     <div className="flex flex-col gap-2.5">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-sm text-foreground">{t("settings.appearance.shaderOwnBaseLabel")}</span>
@@ -633,10 +714,11 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
                         />
                       </div>
                       <div
-                        className="h-4 w-full rounded-full ring-1 ring-white/10"
+                        className="h-4 w-full rounded-full ring-1 ring-tint/10"
                         style={{ background: `linear-gradient(to right, ${shaderStops.join(", ")})` }}
                       />
-                      <div className="grid grid-cols-2 gap-2">
+                      {/* phone: a tile per line, two abreast cut the names */}
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div className={ownShaderBase ? "" : "pointer-events-none opacity-40"}>
                           <ShaderSwatch
                             label={t("settings.appearance.shaderBase")}
@@ -660,6 +742,7 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
                         ))}
                       </div>
                     </div>
+                    )}
                   </div>
 
                 </InnerCard>
@@ -695,6 +778,25 @@ export function AppearanceSettingsForm({ target }: { target: AppearanceTarget })
                       />
                     </div>
                   </InnerCard>
+                </div>
+              )}
+
+              {theme.shown && (
+                <div className="flex flex-col gap-3 lg:col-span-2">
+                  <InnerCard>
+                    <div className="flex items-center gap-3">
+                      <IconCircle icon={Code} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-foreground">{t("settings.appearance.advancedLabel")}</p>
+                        <p className="text-xs text-muted-foreground">{t("settings.appearance.advancedHint")}</p>
+                      </div>
+                      <Switch
+                        checked={isAdvancedOpen}
+                        onChange={(enabled) => theme.edit({ enabled })}
+                      />
+                    </div>
+                  </InnerCard>
+                  {isAdvancedOpen && <ThemeFields theme={theme} target={target} />}
                 </div>
               )}
             </div>

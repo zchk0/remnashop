@@ -6,6 +6,7 @@ import {
   CreditCard,
   Hash,
   KeyRound,
+  Landmark,
   Mail,
   Package,
   PackageMinus,
@@ -28,7 +29,6 @@ import { useTranslation } from "react-i18next";
 import { RefundDialog } from "@features/transaction-details/RefundDialog";
 import { OpenUserFooter } from "@features/open-user/OpenUserFooter";
 import {
-  PAYMENT_STATUS_BADGE_TONE,
   type RefundPreview,
   type TransactionItem,
   canCheckTransactionPayment,
@@ -40,7 +40,7 @@ import {
   hasDiscount,
   refundTransaction,
 } from "@entities/transactions/api";
-import { transactionGatewayLabel } from "@entities/transactions/display";
+import { transactionGatewayLabel, transactionStatusLabel, transactionStatusTone } from "@entities/transactions/display";
 import { usePermissions } from "@entities/user/use-current-user";
 import { userNameField } from "@entities/user/display";
 import { getErrorMessage } from "@shared/api/http";
@@ -104,9 +104,10 @@ function TransactionDetailsDialogBody({
   const gatewayLabel = order.payment_method
     ? `${transactionGatewayLabel(order.gateway_type, t)} · ${t(`settings.gateways.choices.payment_methods.${order.payment_method}`)}`
     : transactionGatewayLabel(order.gateway_type, t);
+  const chargebackAt = order.chargeback_at && formatDateTime(order.chargeback_at, i18n.language);
   const statusLabel = order.fulfillment_approved && (order.status === "CANCELED" || order.status === "FAILED")
     ? t(order.fulfilled_subscription_id === null ? "transactions.fulfill.approvedUnpaid" : "transactions.fulfill.issuedUnpaid")
-    : t(`transactions.status.${order.status}`);
+    : transactionStatusLabel(order, t);
   const none = t("common.none");
 
   const handleFulfill = async () => {
@@ -236,7 +237,7 @@ function TransactionDetailsDialogBody({
         glyph={<span className="text-sm font-bold">{symbol}</span>}
         title={t("transactions.orderLabel", { id: order.id })}
         subtitle={<span className="font-mono">{createdAt}</span>}
-        actions={<Badge tone={PAYMENT_STATUS_BADGE_TONE[order.status]}>{statusLabel}</Badge>}
+        actions={<Badge tone={transactionStatusTone(order)}>{statusLabel}</Badge>}
       />
 
       <div className={GLASS_DIALOG_BODY_CLASS}>
@@ -298,6 +299,11 @@ function TransactionDetailsDialogBody({
             <InfoRow icon={CalendarDays} label={t("transactions.details.createdAt")} copyValue={createdAt} mono>
               <DetailValue value={createdAt} />
             </InfoRow>
+            {chargebackAt && (
+              <InfoRow icon={Landmark} label={t("transactions.details.chargebackAt")} copyValue={chargebackAt} mono>
+                <DetailValue value={chargebackAt} />
+              </InfoRow>
+            )}
             <InfoRow
               icon={Mail}
               label={t("transactions.details.customerEmail")}
@@ -352,7 +358,7 @@ function TransactionDetailsDialogBody({
               <DetailValue value={user?.email ?? none} />
             </InfoRow>
             {telegramId !== undefined && (
-              <div className="mt-1 rounded-md border border-white/[0.08] bg-white/[0.02] p-1">
+              <div className="mt-1 rounded-md border border-tint/[0.08] bg-tint/[0.02] p-1">
                 <h4 className={SECTION_TITLE_CLASS}>
                   <Send className="size-3.5" />
                   {t("transactions.details.sections.telegram")}

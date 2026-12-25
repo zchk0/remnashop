@@ -89,6 +89,7 @@ def _order_filters(
     search: Optional[str] = None,
     user_id: Optional[int] = None,
     unfulfilled: bool = False,
+    chargeback: bool = False,
     search_staff: bool = True,
 ) -> list[ColumnElement[bool]]:
     filters: list[ColumnElement[bool]] = [_NOT_TEST]
@@ -102,6 +103,8 @@ def _order_filters(
             Transaction.status == TransactionStatus.PAID,
             Transaction.fulfilled_at.is_(None),
         ]
+    if chargeback:
+        filters.append(Transaction.chargeback_at.is_not(None))
     if gateway_type is not None:
         filters.append(Transaction.gateway_type == gateway_type)
     if purchase_type is not None:
@@ -190,12 +193,13 @@ class TransactionRepository:
             fulfilled_subscription_id=row.fulfilled_subscription_id,
             added_days=row.added_days,
             paid_at=row.paid_at,
+            chargeback_at=row.chargeback_at,
             is_test=row.is_test,
             recurring_consent_id=row.recurring_consent_id,
             is_recurring=row.is_recurring,
             yookassa_receipt_vat_code=row.yookassa_receipt_vat_code,
-            saved_payment_method_id=row.saved_payment_method_id,
-            payment_method_shop_id=row.payment_method_shop_id,
+            saved_method_id=row.saved_method_id,
+            saved_charge_at=row.saved_charge_at,
             fulfillment_hold=row.fulfillment_hold,
             fulfillment_approved=row.fulfillment_approved,
             purchase_discount_returned=row.purchase_discount_returned,
@@ -241,6 +245,8 @@ class TransactionRepository:
             recurring_consent_id=data.recurring_consent_id,
             is_recurring=data.is_recurring,
             yookassa_receipt_vat_code=data.yookassa_receipt_vat_code,
+            saved_method_id=data.saved_method_id,
+            saved_charge_at=data.saved_charge_at,
         )
         self.session.add(row)
         await self.session.flush()
@@ -362,6 +368,7 @@ class TransactionRepository:
         *,
         current: frozenset[TransactionStatus],
         external_payment_id: Optional[str] = None,
+        is_chargeback: bool = False,
     ) -> bool:
         # conditional in SQL so a status that landed meanwhile (e.g. PAID) wins
         values: dict[str, Any] = {"status": status, "updated_at": NOW_FUNC}
@@ -369,6 +376,8 @@ class TransactionRepository:
             values["paid_at"] = func.coalesce(Transaction.paid_at, NOW_FUNC)
         if external_payment_id is not None:
             values["external_payment_id"] = external_payment_id
+        if is_chargeback:
+            values["chargeback_at"] = NOW_FUNC
         result = await self.session.execute(
             update(Transaction)
             .where(Transaction.id == order_id, Transaction.status.in_(current))
@@ -383,6 +392,8 @@ class TransactionRepository:
                 Transaction.id == order_id,
                 Transaction.user_id == user_id,
                 Transaction.is_recurring.is_(False),
+                # the money may already be on its way
+                Transaction.saved_charge_at.is_(None),
                 Transaction.status == TransactionStatus.PENDING,
             )
             .values(status=TransactionStatus.CANCELED, updated_at=NOW_FUNC)
@@ -390,15 +401,64 @@ class TransactionRepository:
         )
         return self._to_dto(row) if row is not None else None
 
+    async def list_unpaid_new_order_ids(self, user_id: int, now: datetime) -> list[int]:
+        """Oldest first; the ones `cancel_own_pending` accepts."""
+        rows = await self.session.scalars(
+            select(Transaction.id)
+            .where(
+                _NOT_TEST,
+                Transaction.user_id == user_id,
+                Transaction.purchase_type == PurchaseType.NEW,
+                Transaction.status == TransactionStatus.PENDING,
+                Transaction.expires_at > now,
+                Transaction.is_recurring.is_(False),
+                Transaction.saved_charge_at.is_(None),
+            )
+            .order_by(Transaction.id)
+        )
+        return list(rows.all())
+
     async def list_expired_pending(self, cutoff: datetime) -> list[TransactionDto]:
         rows = await self.session.scalars(
             select(Transaction).where(
                 Transaction.status == TransactionStatus.PENDING,
                 Transaction.expires_at <= cutoff,
                 Transaction.expires_at != Transaction.created_at,
+                # followed by its own sweep: a charge may have gone through
+                Transaction.saved_charge_at.is_(None),
             )
         )
         return [self._to_dto(row) for row in rows.all()]
+
+    async def list_open_saved_charges(
+        self, sent_before: datetime, limit: int
+    ) -> list[TransactionDto]:
+        rows = await self.session.scalars(
+            select(Transaction)
+            .where(
+                Transaction.status == TransactionStatus.PENDING,
+                Transaction.saved_charge_at <= sent_before,
+            )
+            .order_by(Transaction.saved_charge_at)
+            .limit(limit)
+        )
+        return [self._to_dto(row) for row in rows.all()]
+
+    async def has_open_saved_charge(self, user_id: int, order_id: Optional[int] = None) -> bool:
+        one_order = [Transaction.id == order_id] if order_id is not None else []
+        return (
+            await self.session.scalar(
+                select(Transaction.id)
+                .where(
+                    *one_order,
+                    Transaction.user_id == user_id,
+                    Transaction.status == TransactionStatus.PENDING,
+                    Transaction.saved_charge_at.is_not(None),
+                )
+                .limit(1)
+            )
+            is not None
+        )
 
     async def cancel_expired_pending(
         self, cutoff: datetime, ids: list[int]
@@ -513,24 +573,28 @@ class TransactionRepository:
         )
         return self._to_dto(row) if row is not None else None
 
-    async def remember_payment_method(
-        self, order_id: int, payment_method_id: Optional[str], shop_id: Optional[str]
-    ) -> None:
-        if not payment_method_id or not shop_id:
-            return
+    async def attach_saved_method(self, order_id: int, saved_method_id: int) -> None:
         await self.session.execute(
             update(Transaction)
-            .where(
-                Transaction.id == order_id,
-                Transaction.recurring_consent_id.is_not(None),
-                Transaction.is_test.is_(False),
-                Transaction.gateway_type == PaymentGatewayType.YOOKASSA,
-            )
-            .values(
-                saved_payment_method_id=payment_method_id,
-                payment_method_shop_id=shop_id,
-            )
+            .where(Transaction.id == order_id)
+            .values(saved_method_id=saved_method_id)
         )
+
+    async def last_paid_by_saved_method(self, user_id: int) -> dict[int, datetime]:
+        rows = await self.session.execute(
+            select(Transaction.saved_method_id, func.max(Transaction.paid_at))
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.saved_method_id.is_not(None),
+                Transaction.paid_at.is_not(None),
+            )
+            .group_by(Transaction.saved_method_id)
+        )
+        return {
+            method_id: paid_at
+            for method_id, paid_at in rows.tuples()
+            if method_id is not None and paid_at is not None
+        }
 
     async def fill_payment_method(self, order_id: int, method: PaymentMethodKind) -> None:
         # a method chosen at checkout stays: it is what the customer picked
@@ -637,6 +701,7 @@ class TransactionRepository:
         search: Optional[str] = None,
         user_id: Optional[int] = None,
         unfulfilled: bool = False,
+        chargeback: bool = False,
         before_id: Optional[int] = None,
         search_staff: bool = True,
         page: int = 1,
@@ -651,6 +716,7 @@ class TransactionRepository:
             search=search,
             user_id=user_id,
             unfulfilled=unfulfilled,
+            chargeback=chargeback,
             search_staff=search_staff,
         )
 
@@ -691,6 +757,7 @@ class TransactionRepository:
         user_id: Optional[int] = None,
         subscription_id: Optional[int] = None,
         unfulfilled: bool = False,
+        chargeback: bool = False,
         search_staff: bool = True,
     ) -> list[tuple[TransactionStatus, int, Decimal, Decimal]]:
         filters = _order_filters(
@@ -702,6 +769,7 @@ class TransactionRepository:
             search=search,
             user_id=user_id,
             unfulfilled=unfulfilled,
+            chargeback=chargeback,
             search_staff=search_staff,
         )
         if subscription_id is not None:

@@ -41,6 +41,11 @@ class BuyLink(StatesGroup):
     TARGET = State()
 
 
+class SavedMethods(StatesGroup):
+    LIST = State()
+    CONFIRM_REMOVE = State()
+
+
 class PaymentResult(StatesGroup):
     SUCCESS = State()
     FAILED = State()

@@ -189,6 +189,7 @@ async def test_customer_and_staff_routes_through_the_proxy_need_a_cabinet_sessio
         "/admins",
         "/system/metadata",
         "/docs",
+        "/docs/assets/swagger-ui-5.36.0/swagger-ui.css",
         "/auth/passkeys/authenticate/options",
     ],
 )
@@ -233,3 +234,12 @@ async def test_emoji_thumbnails_answer_through_the_proxy_as_directly(
     proxied = await proxied_client.get(path, headers=_PROXIED)
 
     assert (proxied.status_code, proxied.content) == (direct.status_code, direct.content)
+
+
+async def test_the_referral_link_status_answers_through_the_proxy(
+    proxied_client: httpx.AsyncClient,
+) -> None:
+    response = await proxied_client.get(f"{API_V1}/referrals/links/ABCDEFGH", headers=_PROXIED)
+
+    assert response.status_code == 200
+    assert "valid" in response.json()

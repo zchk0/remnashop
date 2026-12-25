@@ -7,7 +7,7 @@ import app.core.resilient_transport as module
 from app.core.exceptions import RemnawavePanelUnavailableError
 from app.core.resilient_transport import (
     _FAILURE_THRESHOLD,
-    _RECOVERY_TIMEOUT_S,
+    RECOVERY_TIMEOUT_S,
     ResilientTransport,
 )
 
@@ -122,7 +122,7 @@ async def test_circuit_closes_again_after_the_recovery_timeout_on_a_successful_p
         with pytest.raises(RemnawavePanelUnavailableError):
             await client.get("/users/1")
 
-        fake_now[0] += _RECOVERY_TIMEOUT_S + 1
+        fake_now[0] += RECOVERY_TIMEOUT_S + 1
         response = await client.get("/users/1")
 
     assert response.status_code == 200
@@ -185,3 +185,44 @@ async def test_a_transport_error_after_the_retries_is_the_panel_being_unavailabl
             await client.get("/users/1")
 
     assert isinstance(error.value.__cause__, httpx.ReadTimeout)
+
+
+async def test_a_customer_facing_read_gets_one_short_try() -> None:
+    seen: list[dict[str, float]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.extensions["timeout"])
+        raise httpx.ReadTimeout("slow panel", request=request)
+
+    async def customer_request() -> None:
+        module.mark_customer_facing()
+        async with _client(ResilientTransport(httpx.MockTransport(handler))) as client:
+            with pytest.raises(RemnawavePanelUnavailableError):
+                await client.get("/users/1")
+
+    # its own task, as a bot update or a cabinet request runs in
+    await asyncio.create_task(customer_request())
+
+    assert len(seen) == 1
+    assert seen[0]["read"] == 5.0
+
+
+async def test_a_customer_facing_write_keeps_the_full_timeout() -> None:
+    seen: list[dict[str, float]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.extensions["timeout"])
+        return httpx.Response(200, json={})
+
+    async def customer_request() -> None:
+        module.mark_customer_facing()
+        async with httpx.AsyncClient(
+            transport=ResilientTransport(httpx.MockTransport(handler)),
+            base_url="http://panel.test",
+            timeout=httpx.Timeout(15.0),
+        ) as client:
+            await client.post("/users", json={})
+
+    await asyncio.create_task(customer_request())
+
+    assert seen[0]["read"] == 15.0

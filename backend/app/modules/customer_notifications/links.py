@@ -21,6 +21,7 @@ from app.modules.subscriptions import (
     SubscriptionNotConnectedEvent,
     SubscriptionPurchasedEvent,
     SubscriptionRenewedEvent,
+    SubscriptionSwitchOffEvent,
     SubscriptionTrafficLimitedEvent,
     SubscriptionTrafficThresholdEvent,
     TorrentBlockerReportEvent,
@@ -52,6 +53,7 @@ _SUBSCRIPTION: Final[frozenset[str]] = frozenset(
         SubscriptionGrantedEvent,
         TorrentBlockerReportEvent,
         DeviceLinkResetEvent,
+        SubscriptionSwitchOffEvent,
     )
 )
 _RENEW: Final[frozenset[str]] = frozenset(

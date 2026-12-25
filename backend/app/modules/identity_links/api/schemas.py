@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from app.core.constants import EMAIL_PATTERN
 from app.core.dto import ResponseModel
 from app.core.enums import Locale
-from app.modules.identity_links.dto import IdentityKind
+from app.modules.identity_links.dto import IdentityKind, StaffLinkFlow
 
 
 class LinkEmailCodeRequest(BaseModel):
@@ -30,6 +30,20 @@ class IdentitiesResponse(ResponseModel):
     total: int
 
 
+class StaffIdentityResponse(ResponseModel):
+    kind: IdentityKind
+    linked: bool
+    label: Optional[str]
+    link_flow: Optional[StaffLinkFlow]
+    dashboard_sign_in: bool
+
+
+class StaffIdentitiesResponse(ResponseModel):
+    items: list[StaffIdentityResponse]
+    total: int
+    cabinet_profile_url: Optional[str]
+
+
 class MergeRequest(BaseModel):
     merge_token: str = Field(min_length=1, max_length=128)
 
@@ -47,14 +61,6 @@ class LinkResultResponse(ResponseModel):
     merge_token: Optional[str] = None
     expires_in: Optional[int] = None
     other: Optional[IdentityMergePreviewResponse] = None
-
-
-class LinkTelegramSignInRequest(BaseModel):
-    token: str = Field(max_length=128)
-
-
-class LinkTelegramDeeplinkRequest(BaseModel):
-    confirm_in_bot: bool = False
 
 
 class LinkDeeplinkResponse(ResponseModel):

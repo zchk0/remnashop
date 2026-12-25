@@ -31,6 +31,7 @@ from app.modules.pricing import get_pricing_providers
 from app.modules.promocodes import get_promocodes_providers
 from app.modules.recurring_payments import get_recurring_payments_providers
 from app.modules.referrals import get_referrals_providers
+from app.modules.saved_methods import get_saved_methods_providers
 from app.modules.settings import get_settings_providers
 from app.modules.subscriptions import get_subscriptions_providers
 from app.modules.tasker import get_tasker_providers
@@ -71,6 +72,7 @@ def get_module_providers() -> list[Provider]:
         *get_tasker_providers(),
         *get_tobevpn_providers(),
         *get_transactions_providers(),
+        *get_saved_methods_providers(),
         *get_recurring_payments_providers(),
         *get_api_tokens_providers(),
         *get_translations_providers(),

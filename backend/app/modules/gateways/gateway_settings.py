@@ -140,6 +140,15 @@ def markup_method(
     return method if gateway_type is PaymentGatewayType.YOOKASSA else None
 
 
+def yookassa_checkout_settings(
+    values: dict[str, str], *, review_recurring: bool, in_telegram: bool
+) -> dict[str, str]:
+    """Scope enrollment to this checkout. Never change the scheduler's shop settings."""
+    if review_recurring and not in_telegram and values.get("payment_mode") == "single":
+        return {**values, "payment_mode": "both", "one_tap_enabled": "false"}
+    return values
+
+
 def yookassa_recurring_enabled(values: dict[str, Any]) -> bool:
     return yookassa_payment_mode(values) != "single"
 
@@ -152,6 +161,11 @@ def yookassa_recurring_prechecked(values: dict[str, Any]) -> bool:
     return (
         yookassa_recurring_enabled(values) and values.get("recurring_consent_prechecked") == "true"
     )
+
+
+def yookassa_one_tap_enabled(values: Mapping[str, Any]) -> bool:
+    # a card is saved only with an auto-renewal consent
+    return yookassa_recurring_enabled(dict(values)) and values.get("one_tap_enabled") == "true"
 
 
 # auto-renewal timings a shop may tune: default, minimum, maximum
@@ -218,6 +232,10 @@ class YooKassaSettings(GatewaySettings):
     )
     # the shop's call: the customer still sees the box and may untick it
     recurring_consent_prechecked: bool = Field(
+        False, json_schema_extra={HIDDEN_WHEN_KEY: ["payment_mode", "single"]}
+    )
+    # later purchases may be charged to the saved card without the payment page
+    one_tap_enabled: bool = Field(
         False, json_schema_extra={HIDDEN_WHEN_KEY: ["payment_mode", "single"]}
     )
     recurring_lead_hours: Optional[NumericStr] = _recurring_timing()

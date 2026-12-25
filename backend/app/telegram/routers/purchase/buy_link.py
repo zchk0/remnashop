@@ -51,7 +51,11 @@ def buy_link_route(
         # a new purchase replaces a trial and keeps its connection link
         return BuyLinkRoute(purchase_type=PurchaseType.NEW)
     payable = [s for s in paid if s.customer_status is not SubscriptionStatus.DISABLED]
-    renewable = [s.id for s in payable if s.plan_snapshot.plan_id == plan_id and not s.is_unlimited]
+    renewable = [
+        s.id
+        for s in paid
+        if s.renewal_allowed and s.plan_snapshot.plan_id == plan_id and not s.is_unlimited
+    ]
     if current_id in renewable:
         return BuyLinkRoute(purchase_type=PurchaseType.RENEW, targets=(current_id,))
     if renewable:

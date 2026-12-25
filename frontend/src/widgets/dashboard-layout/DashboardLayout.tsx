@@ -24,7 +24,6 @@ import { isNavItemVisible, NAV_ITEMS } from "@widgets/sidebar/nav-items";
 import { Sidebar } from "@widgets/sidebar/Sidebar";
 import { SnowDriftLayer } from "@widgets/snowfall/Snowfall";
 import { Spinner } from "@shared/ui/Spinner";
-import { MobileNotice } from "./MobileNotice";
 
 // Keyed by the first segment under /dashboard, so switching tabs inside
 // settings doesn't fade the whole page. useOutlet() instead of <Outlet /> keeps
@@ -80,6 +79,13 @@ function DashboardShell({ onLogout, isLeaving, onLeft }: DashboardShellProps) {
     });
   }, [serverLanguage, i18n.language]);
 
+  // iOS scrolls the page up for a sign-in form's keyboard and keeps that offset when the form unmounts;
+  // the dashboard's own scroller is `main`, so the page itself always sits at the top
+  // braces: Chrome's scrollTo returns a promise, which React would take for a cleanup
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
   const isSignedIn = userState.kind === "ready";
   useEffect(() => {
     if (isSignedIn) healPushSubscription(pushApi).catch(() => undefined);
@@ -118,7 +124,7 @@ function DashboardShell({ onLogout, isLeaving, onLeft }: DashboardShellProps) {
     // no header here: the picker sits where the sign-in page has it
     return (
       <div className="relative">
-        <div className="absolute right-4 top-4 z-10">
+        <div className="absolute right-4 top-[calc(1rem+env(safe-area-inset-top))] z-10">
           <LanguagePicker />
         </div>
         <PasswordChangeRequired />
@@ -146,7 +152,7 @@ function DashboardShell({ onLogout, isLeaving, onLeft }: DashboardShellProps) {
         {/* a dialog's backdrop dims only the padding box, so the border dims along with it */}
         <motion.div
           data-dashboard-panel
-          className="flex min-h-0 flex-1 flex-col overflow-hidden md:my-3 md:mr-3 md:rounded-[32px] md:border md:border-glass-border md:transition-[border-color] md:duration-150 md:has-[[data-dialog]]:border-white/[0.04] md:bg-surface/50 md:shadow-2xl md:backdrop-blur-[28px] md:backdrop-saturate-150"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden md:my-3 md:mr-3 md:rounded-[32px] md:border md:border-glass-border md:transition-[border-color] md:duration-150 md:has-[[data-dialog]]:border-tint/[0.04] md:bg-surface/50 md:shadow-2xl md:backdrop-blur-[28px] md:backdrop-saturate-150"
           initial={isIntro ? { opacity: 0, y: 14 } : false}
           animate={isLeaving ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
           transition={isLeaving ? { duration: 0.25, ease: "easeIn" } : { delay: 0.1, duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
@@ -154,14 +160,13 @@ function DashboardShell({ onLogout, isLeaving, onLeft }: DashboardShellProps) {
           <Header onLogout={onLogout} />
           {/* the stable gutter (--scrollbar-size) comes out of the right padding: 20px either side, the scrollbar inside it */}
           {/* a page with its own scroller (data-fills-main) takes the gutter for its scrollbar */}
-          <main className="scroll-fade-top page-scroll flex min-h-0 flex-1 flex-col overflow-y-auto md:overflow-y-scroll md:has-[[data-fills-main]]:overflow-y-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden pb-[calc(1rem+env(safe-area-inset-bottom))] px-4 pt-[calc(88px+env(safe-area-inset-top))] md:pb-5 md:pl-5 md:pr-[calc(1.25rem-var(--scrollbar-size))] md:pt-0">
+          <main className="scroll-fade-top page-scroll flex min-h-0 flex-1 flex-col overflow-y-auto md:overflow-y-scroll md:has-[[data-fills-main]]:overflow-y-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden pb-[calc(1rem+env(safe-area-inset-bottom))] px-4 pt-[calc(88px+var(--safe-top))] md:pb-5 md:pl-5 md:pr-[calc(1.25rem-var(--scrollbar-size))] md:pt-0">
             <AnimatedOutlet />
           </main>
           <SnowDriftLayer />
           {/* dialogs portal here, not into `main` (see DialogPortal) */}
           <div id="dialog-root" />
         </motion.div>
-        <MobileNotice />
       </motion.div>
       </EntityDialogHost>
     </RefreshSignalContext.Provider>

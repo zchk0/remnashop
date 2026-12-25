@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleCheck,
   Filter,
+  Landmark,
   PackageX,
   Receipt,
   RefreshCw,
@@ -18,8 +19,8 @@ import { useMemo, useState, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useSearchParams } from "react-router-dom";
 
-import { DEFAULT_PAGE_SIZE, getTransactionSummary, hasDiscount, totalDiscountPercent, PAYMENT_STATUS_BADGE_TONE, PAYMENT_STATUS_DOT_CLASSNAME, PURCHASE_TYPES, listTransactionGateways, listTransactionsAfter, UNFULFILLED_STATUS, type TransactionItem, type TransactionListFilters, type TransactionStatus, type TransactionSummary, type PurchaseType } from "@entities/transactions/api";
-import { transactionGatewayLabel } from "@entities/transactions/display";
+import { DEFAULT_PAGE_SIZE, getTransactionSummary, hasDiscount, totalDiscountPercent, PAYMENT_STATUS_DOT_CLASSNAME, PURCHASE_TYPES, listTransactionGateways, listTransactionsAfter, CHARGEBACK_STATUS, UNFULFILLED_STATUS, type TransactionItem, type TransactionListFilters, type TransactionStatus, type TransactionSummary, type PurchaseType } from "@entities/transactions/api";
+import { transactionGatewayLabel, transactionStatusLabel, transactionStatusTone } from "@entities/transactions/display";
 import { userName } from "@entities/user/display";
 import { usePermissions } from "@entities/user/use-current-user";
 import { TransactionDetailsDialog } from "@features/transaction-details/TransactionDetailsDialog";
@@ -59,9 +60,11 @@ const PURCHASE_TYPE_ICONS: Record<PurchaseType, ComponentType<{ className?: stri
   CHANGE: ArrowLeftRight,
 };
 
-const ROW_GRID_CLASSNAME = "grid grid-cols-[32px_minmax(0,1fr)_140px_150px_80px_112px_16px] items-center gap-3";
+// phone: no type and time columns, the day groups carry the time's date
+const ROW_GRID_CLASSNAME =
+  "grid grid-cols-[32px_minmax(0,1fr)_150px_112px_16px] md:grid-cols-[32px_minmax(0,1fr)_140px_150px_80px_112px_16px] items-center gap-3";
 
-const STATUS_FILTERS: readonly string[] = [...STATUSES, UNFULFILLED_STATUS];
+const STATUS_FILTERS: readonly string[] = [...STATUSES, UNFULFILLED_STATUS, CHARGEBACK_STATUS];
 
 function TransactionsListPage() {
   const { t, i18n } = useTranslation();
@@ -87,8 +90,9 @@ function TransactionsListPage() {
   const hasFilters = Boolean(status || gatewayType || purchaseType || period);
   const baseFilters = useMemo<TransactionListFilters>(
     () => ({
-      status: (status && status !== UNFULFILLED_STATUS ? status : undefined) as TransactionStatus | undefined,
+      status: STATUSES.find((value) => value === status),
       unfulfilled: status === UNFULFILLED_STATUS || undefined,
+      chargeback: status === CHARGEBACK_STATUS || undefined,
       gatewayType: gatewayType || undefined,
       purchaseType: (purchaseType || undefined) as PurchaseType | undefined,
       createdFrom: period ? new Date(Date.now() - period * DAY_MS).toISOString() : undefined,
@@ -187,6 +191,7 @@ function TransactionsListPage() {
                   icon: STATUS_DOT_ICONS[value],
                 })),
                 { value: UNFULFILLED_STATUS, label: t("transactions.filters.unfulfilled"), icon: PackageX },
+                { value: CHARGEBACK_STATUS, label: t("transactions.filters.chargeback"), icon: Landmark },
               ]}
             />
           </div>
@@ -248,11 +253,11 @@ function TransactionsListPage() {
         </div>
       </TransactionsFilters>
 
-      <div className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-5`}>
+      <div className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-3 md:gap-5`}>
       <LoadGate>
       <LoadGateHold isLoading={state.kind === "loading" || summaryState.kind === "loading"} />
-      <div className="flex flex-col gap-5">
-      <div className="grid shrink-0 grid-cols-2 gap-5 lg:grid-cols-4">
+      <div className="flex flex-col gap-3 md:gap-5">
+      <div className="grid shrink-0 grid-cols-2 gap-3 md:gap-5 lg:grid-cols-4">
         <KpiTile
           panel
           icon={Receipt}
@@ -314,14 +319,14 @@ function TransactionsListPage() {
             {state.items.length > 0 && (
               <>
                 <div className={LIST_SCROLL_X_CLASS}>
-                  <div className="min-w-[850px]">
+                  <div className="min-w-[560px] md:min-w-[850px]">
                     <div
                       className={`${ROW_GRID_CLASSNAME} ${GLASS_LIST_HEAD_CLASS}`}
                     >
                       <span className="col-span-2">{t("transactions.columns.order")}</span>
-                      <span>{t("transactions.columns.purchaseType")}</span>
+                      <span className="max-md:hidden">{t("transactions.columns.purchaseType")}</span>
                       <span>{t("transactions.columns.amount")}</span>
-                      <span>{t("transactions.columns.created")}</span>
+                      <span className="max-md:hidden">{t("transactions.columns.created")}</span>
                       <span>{t("transactions.columns.status")}</span>
                       <span />
                     </div>
@@ -353,7 +358,7 @@ function TransactionsListPage() {
                                   className={ROW_GRID_CLASSNAME}
                                 >
                                   <IconCircle
-                                    tone={PAYMENT_STATUS_BADGE_TONE[order.status]}
+                                    tone={transactionStatusTone(order)}
                                     glyph={<span className="text-sm font-bold">{symbol}</span>}
                                   />
                                   <span className="min-w-0">
@@ -375,7 +380,7 @@ function TransactionsListPage() {
                                       {!isFree && <span className="shrink-0">&middot; {gatewayLabel}</span>}
                                     </span>
                                   </span>
-                                  <span className="truncate text-sm text-foreground">
+                                  <span className="truncate text-sm text-foreground max-md:hidden">
                                     {t(`transactions.purchaseType.${order.purchase_type}`)}
                                   </span>
                                   <span className="tabular-nums">
@@ -393,12 +398,12 @@ function TransactionsListPage() {
                                       </span>
                                     )}
                                   </span>
-                                  <span className="text-sm tabular-nums text-foreground">
+                                  <span className="text-sm tabular-nums text-foreground max-md:hidden">
                                     {formatTime(order.created_at, i18n.language)}
                                   </span>
                                   <span>
-                                    <Badge tone={PAYMENT_STATUS_BADGE_TONE[order.status]}>
-                                      {t(`transactions.status.${order.status}`)}
+                                    <Badge tone={transactionStatusTone(order)}>
+                                      {transactionStatusLabel(order, t)}
                                     </Badge>
                                   </span>
                                   {canViewDetails ? <ChevronRight className="size-4 text-muted-foreground" /> : <span />}

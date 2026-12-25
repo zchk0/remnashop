@@ -7,7 +7,6 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db.base import BaseSql
-from app.core.db.encrypted_string import EncryptedString
 from app.core.db.timestamp import TimestampMixin
 from app.core.enums import (
     Currency,
@@ -65,6 +64,11 @@ class Transaction(BaseSql, TimestampMixin):
             "ix_transactions_anchor_unrated",
             "currency",
             postgresql_where=text("anchor_unrated IS TRUE"),
+        ),
+        Index(
+            "ix_transactions_chargeback_at",
+            "chargeback_at",
+            postgresql_where=text("chargeback_at IS NOT NULL"),
         ),
         # per gateway: two providers may hand out the same id, and a collision
         # would fail a checkout whose payment the customer can still complete
@@ -153,14 +157,25 @@ class Transaction(BaseSql, TimestampMixin):
     added_days: Mapped[Optional[int]]
     # set once, on the first move to PAID; a refund or a later write leaves it
     paid_at: Mapped[Optional[datetime]]
+    # the bank took the money back, as the provider reported it; the order is REFUNDED
+    chargeback_at: Mapped[Optional[datetime]]
     # Dashboard gateway check: never provisioned, excluded from every revenue query.
     is_test: Mapped[bool] = mapped_column(default=False, server_default="false")
     recurring_consent_id: Mapped[Optional[int]] = mapped_column(ForeignKey("recurring_consents.id"))
 
     is_recurring: Mapped[bool] = mapped_column(default=False, server_default="false")
-    # Only filled from an authenticated provider status response, never a webhook body.
-    saved_payment_method_id: Mapped[Optional[str]] = mapped_column(EncryptedString())
-    payment_method_shop_id: Mapped[Optional[str]] = mapped_column(String(128))
+    # the card this order saved, or the one it is paid with
+    saved_method_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey(
+            "saved_payment_methods.id",
+            ondelete="SET NULL",
+            # the two tables reference each other
+            use_alter=True,
+        ),
+        index=True,
+    )
+    # set before the request: the order is paid by charging its saved card
+    saved_charge_at: Mapped[Optional[datetime]]
     # A retried recurring request must keep its original receipt even after a settings edit.
     yookassa_receipt_vat_code: Mapped[Optional[int]]
     # set: the sweep leaves it for an admin to issue or refund

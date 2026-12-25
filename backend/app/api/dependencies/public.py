@@ -14,6 +14,7 @@ from app.core.config import AppConfig
 from app.core.db.uow import UnitOfWork
 from app.core.enums import PurchaseChannel, Role, SessionAudience
 from app.core.error_codes import ErrorCode
+from app.core.resilient_transport import mark_customer_facing
 from app.core.security import decode_access_token, hash_refresh_token
 from app.core.security.permissions import expand_token_scopes
 from app.core.utils.http import is_cabinet_proxied, is_ip_allowed, resolve_client_ip
@@ -69,7 +70,18 @@ async def _resolve_api_token_actor(
         is_privileged=True,
         log=f"[api_token:{token.name}]",
         permission_grants=[p.value for p in expand_token_scopes(token.scopes)],
+        token_id=token.id,
     )
+
+
+async def _begin_cabinet_request(
+    actor: UserDto, user_repository: UserRepository, uow: UnitOfWork
+) -> None:
+    mark_customer_facing()
+    now = datetime_now()
+    if last_seen_is_stale(actor, PurchaseChannel.CABINET, now):
+        async with uow:
+            await user_repository.touch_last_seen(actor.id, PurchaseChannel.CABINET, now)
 
 
 @inject
@@ -132,12 +144,8 @@ async def get_auth_context(
             code=ErrorCode.IP_NOT_ALLOWED,
         )
 
-    now = datetime_now()
-    if session.audience is SessionAudience.CABINET and last_seen_is_stale(
-        actor, PurchaseChannel.CABINET, now
-    ):
-        async with uow:
-            await user_repository.touch_last_seen(actor.id, PurchaseChannel.CABINET, now)
+    if session.audience is SessionAudience.CABINET:
+        await _begin_cabinet_request(actor, user_repository, uow)
 
     return AuthContext(
         actor=actor,
@@ -214,21 +222,26 @@ def get_cabinet_user(
     return user
 
 
-def get_cabinet_customer(user: UserDto = Depends(get_cabinet_user)) -> UserDto:
-    """Customer self-service in the cabinet: staff manage their sign-in from the
-    dashboard. A blocked account never gets here, get_current_actor refuses it."""
-    if user.is_privileged:
-        raise ApiError(
-            status.HTTP_403_FORBIDDEN,
-            "This endpoint is available to customers only",
-            code=ErrorCode.PERMISSION_DENIED,
-        )
-    # the site-review account signs in with its issued login only
+def get_linkable_cabinet_user(user: UserDto = Depends(get_cabinet_user)) -> UserDto:
+    """Customers and staff alike, but not the site-review account: it signs in
+    with its issued login only."""
     if user.is_review_account:
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
             "Not available to the site review account",
             code=ErrorCode.REVIEW_ACCOUNT_RESTRICTED,
+        )
+    return user
+
+
+def get_cabinet_customer(user: UserDto = Depends(get_linkable_cabinet_user)) -> UserDto:
+    """Customer self-service in the cabinet: staff link Telegram and merge accounts
+    from the dashboard. A blocked account never gets here, get_current_actor refuses it."""
+    if user.is_privileged:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "This endpoint is available to customers only",
+            code=ErrorCode.PERMISSION_DENIED,
         )
     return user
 

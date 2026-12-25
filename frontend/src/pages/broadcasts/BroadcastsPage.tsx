@@ -44,8 +44,9 @@ import { ListRow } from "@shared/ui/ListRow";
 
 const FILTER_DEBOUNCE_MS = 300;
 
+// phone: no audience and delivery columns
 const ROW_GRID_CLASSNAME =
-  "grid grid-cols-[32px_minmax(0,2.6fr)_140px_minmax(0,1.6fr)_minmax(0,1.6fr)_110px_16px] items-center gap-3";
+  "grid grid-cols-[32px_minmax(0,1fr)_140px_110px_16px] md:grid-cols-[32px_minmax(0,2.6fr)_140px_minmax(0,1.6fr)_minmax(0,1.6fr)_110px_16px] items-center gap-3";
 
 const FILTERS = [
   { key: "all", statuses: undefined },
@@ -146,7 +147,8 @@ export function BroadcastsPage() {
   return (
     <div data-fills-main className={PAGE_CLASS}>
       <div className={PAGE_TOOLBAR_CLASS}>
-        <div className={PAGE_TOOLBAR_SEARCH_CLASS}>
+        {/* phone: search, the filter and the create button take a row each, so their labels read in full */}
+        <div className={`${PAGE_TOOLBAR_SEARCH_CLASS} max-md:basis-full`}>
           <SearchField
             id="broadcasts-search"
             placeholder={t("broadcasts.search")}
@@ -154,7 +156,7 @@ export function BroadcastsPage() {
             onChange={setSearchInput}
           />
         </div>
-        <div className="min-w-40 flex-1 md:w-56 md:min-w-0 md:flex-none">
+        <div className="min-w-40 flex-1 max-md:basis-full md:w-56 md:min-w-0 md:flex-none">
           <SelectDropdown
             id="broadcasts-status"
             value={filterKey}
@@ -171,18 +173,18 @@ export function BroadcastsPage() {
           />
         </div>
         {canCreate && (
-          <Button variant="glassAccent" type="button" onClick={() => navigate("/dashboard/broadcasts/new")} className="ml-auto">
+          <Button variant="glassAccent" type="button" onClick={() => navigate("/dashboard/broadcasts/new")} className="ml-auto max-md:w-full">
             <Plus className="size-4" />
             {t("broadcasts.create")}
           </Button>
         )}
       </div>
 
-      <div className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-5`}>
+      <div className={`${PAGE_SCROLL_UNDER_BAR_CLASS} flex flex-col gap-3 md:gap-5`}>
       <LoadGate>
       <LoadGateHold isLoading={state.kind === "loading" || summaryState.kind === "loading"} />
-      <div className="flex flex-col gap-5">
-      <div className="grid shrink-0 grid-cols-2 gap-5 lg:grid-cols-4">
+      <div className="flex flex-col gap-3 md:gap-5">
+      <div className="grid shrink-0 grid-cols-2 gap-3 md:gap-5 lg:grid-cols-4">
         <KpiTile
           panel
           icon={Send}
@@ -242,12 +244,12 @@ export function BroadcastsPage() {
         )}
         {state.kind === "ready" && visibleItems.length > 0 && (
           <div className={LIST_SCROLL_X_CLASS}>
-            <div className="min-w-[900px]">
+            <div className="min-w-[560px] md:min-w-[900px]">
               <div className={`${ROW_GRID_CLASSNAME} ${GLASS_LIST_HEAD_CLASS}`}>
                 <span className="col-span-2">{t("broadcasts.columns.broadcast")}</span>
                 <span>{t("broadcasts.columns.status")}</span>
-                <span>{t("broadcasts.columns.audience")}</span>
-                <span>{t("broadcasts.columns.delivery")}</span>
+                <span className="max-md:hidden">{t("broadcasts.columns.audience")}</span>
+                <span className="max-md:hidden">{t("broadcasts.columns.delivery")}</span>
                 <span>{t("broadcasts.columns.when")}</span>
                 <span />
               </div>
@@ -276,13 +278,13 @@ export function BroadcastsPage() {
                       <span>
                         <Badge tone={tone}>{t(`broadcasts.status.${b.status}`)}</Badge>
                       </span>
-                      <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex min-w-0 flex-col gap-0.5 max-md:hidden">
                         <span className="text-sm tabular-nums text-foreground">
                           {b.status === "DRAFT" ? none : b.total_count.toLocaleString(i18n.language)}
                         </span>
                         <AudienceCell audience={b.audience} />
                       </span>
-                      <span className="flex min-w-0 flex-col gap-1.5">
+                      <span className="flex min-w-0 flex-col gap-1.5 max-md:hidden">
                         <span className="truncate text-sm tabular-nums text-foreground">{label}</span>
                         <span className="h-[5px] overflow-hidden rounded-full glass-track">
                           <span

@@ -16,6 +16,11 @@ export default defineConfig({
       "@shared": fileURLToPath(new URL("./src/shared", import.meta.url)),
     },
   },
+  build: {
+    // Safari before 16.4 drops a whole `@media (width >= …)` rule; this target compiles it to min-width
+    // and chrome111 keeps -webkit-mask: Android WebView before 120 has no other mask
+    cssTarget: ["safari16.0", "chrome111"],
+  },
   optimizeDeps: {
     // recharts pulls in a dozen d3-* packages; found lazily, they trigger a mid-navigation
     // re-bundle on the overview that stalls every in-flight request for 10-20s

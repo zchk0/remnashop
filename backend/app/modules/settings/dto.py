@@ -16,6 +16,7 @@ from app.core.constants import (
 from app.core.dto import BaseDto, TimestampMixin
 from app.core.enums import (
     AccessMode,
+    BackgroundMode,
     CaptchaMode,
     CaptchaProvider,
     OAuthProvider,
@@ -28,6 +29,21 @@ from app.core.utils.time import time_zone
 class AppearanceTarget(StrEnum):
     DASHBOARD = auto()
     CABINET = auto()
+
+
+# a --color-<value> variable of the frontends' theme a shop may repaint
+class ThemeColor(StrEnum):
+    FOREGROUND = "foreground"
+    MUTED_FOREGROUND = "muted-foreground"
+    SURFACE = "surface"
+    POPOVER = "popover"
+    BORDER = "border"
+    GLASS_BORDER = "glass-border"
+    TINT = "tint"
+    WELL = "well"
+    SUCCESS = "success"
+    WARNING = "warning"
+    ERROR = "error"
 
 
 class AppearanceImageFormat(StrEnum):
@@ -93,6 +109,7 @@ class ShopSettingsDto(BaseDto, TimestampMixin):
     device_single_reset_cooldown_hours: int = 0
     device_all_reset_enabled: bool = True
     device_all_reset_cooldown_hours: int = 0
+    device_all_reset_changes_link: bool = True
     link_reset_enabled: bool = True
     link_reset_cooldown_hours: int = 0
     referral_reset_enabled: bool = True
@@ -141,6 +158,7 @@ class CabinetSettingsDto:
     device_single_reset_enabled: bool
     device_all_reset_enabled: bool
     device_all_reset_cooldown_hours: int
+    device_all_reset_changes_link: bool
     link_reset_enabled: bool
     referral_reset_enabled: bool
     bot_username: Optional[str]
@@ -161,6 +179,7 @@ class UpdateShopSettingsDto:
     device_single_reset_cooldown_hours: Optional[int] = None
     device_all_reset_enabled: Optional[bool] = None
     device_all_reset_cooldown_hours: Optional[int] = None
+    device_all_reset_changes_link: Optional[bool] = None
     link_reset_enabled: Optional[bool] = None
     link_reset_cooldown_hours: Optional[int] = None
     referral_reset_enabled: Optional[bool] = None
@@ -316,15 +335,23 @@ class AppearanceSettingsDto(BaseDto, TimestampMixin):
     primary_color: Optional[str] = None
     shader_base: Optional[str] = None
     shader_tones: Optional[list[Optional[str]]] = None
-    shader_enabled: bool = True
+    background_mode: BackgroundMode = BackgroundMode.ANIMATED
     snow_enabled: bool = False
     snow_drifts_enabled: bool = False
+    theme_enabled: bool = False
+    theme_colors: dict[ThemeColor, str] = Field(default_factory=dict)
+    custom_css: Optional[str] = None
     has_logo: bool = False
     has_favicon: bool = False
     has_app_icon: bool = False
+    app_icon_maskable: bool = False
     logo_content_type: Optional[str] = None
     favicon_content_type: Optional[str] = None
     app_icon_content_type: Optional[str] = None
+
+    @property
+    def shader_enabled(self) -> bool:
+        return self.background_mode == BackgroundMode.ANIMATED
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -335,9 +362,19 @@ class UpdateAppearanceSettingsDto:
     # "" clears it back to the accent-derived base
     shader_base: Optional[str] = None
     shader_tones: Optional[list[Optional[str]]] = None
-    shader_enabled: Optional[bool] = None
+    background_mode: Optional[BackgroundMode] = None
     snow_enabled: Optional[bool] = None
     snow_drifts_enabled: Optional[bool] = None
+    app_icon_maskable: Optional[bool] = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class UpdateAppearanceThemeDto:
+    target: AppearanceTarget
+    theme_enabled: bool
+    theme_colors: dict[ThemeColor, str]
+    # "" clears it
+    custom_css: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -485,6 +522,7 @@ class CabinetAuthSettingsDto(BaseDto, TimestampMixin):
     review_login: Optional[str] = None
     review_password: Optional[SecretStr] = None
     review_expires_at: Optional[datetime] = None
+    review_recurring_consent: bool = False
 
     def is_review_access_active(self, now: datetime) -> bool:
         return (
@@ -526,6 +564,12 @@ class ReviewAccessDto:
     login: Optional[str]
     password: Optional[str]
     expires_at: Optional[datetime]
+    recurring_consent: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class UpdateReviewAccessDto:
+    recurring_consent: Optional[bool] = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -559,16 +603,24 @@ class BotRequirementsDto(BaseDto, TimestampMixin):
 
 @dataclass(frozen=True, kw_only=True)
 class UpdateBotRequirementsDto:
-    # full replace: None clears a field
+    # full replace: None clears a field; a channel field missing from channel_fields_set is kept
     channel_required: bool
-    channel_id: Optional[int]
-    channel_url: Optional[str]
+    channel_id: Optional[int] = None
+    channel_url: Optional[str] = None
     trial_channel_guard: bool
     # None keeps the stored value: older dashboards don't send these
     trial_captcha_enabled: Optional[bool] = None
     trial_captcha_mode: Optional[CaptchaMode] = None
     revoke_trial_on_channel_leave: bool = False
     revoke_trial_on_bot_block: bool = False
+    channel_fields_set: frozenset[str] = frozenset({"channel_id", "channel_url"})
+
+
+@dataclass(frozen=True, kw_only=True)
+class UpdateTelegramChannelDto:
+    # full replace: None clears a field
+    channel_id: Optional[int]
+    channel_url: Optional[str]
 
 
 @dataclass(frozen=True, kw_only=True)

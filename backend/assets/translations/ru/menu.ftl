@@ -109,6 +109,15 @@ frg-subscription-card-grace = • <b>Льготный период</b>{ $grace_u
         [none] {""}
        *[other] {" "}до { $grace_until }
     }
+frg-subscription-card-hold = • <b>Отключена до</b>: { $until }
+    { $reason ->
+        [TORRENT] Мы заметили торрент-трафик — он запрещён правилами сервиса.
+        [SHARING] Мы заметили, что подписка используется на слишком большом числе устройств в обход ограничения.
+        [ABUSE] Мы заметили нарушение правил сервиса.
+        [PAYMENT_REVIEW] Мы проверяем ваш платёж.
+       *[other] { $reason }
+    }
+    <i>{ $comment }</i>
 frg-subscription-traffic-limit = { $traffic_limit } ГБ
 msg-window-gone = Этот экран больше недоступен.
 msg-start-welcome = Добро пожаловать!
@@ -149,6 +158,7 @@ msg-menu-device =
 msg-menu-device-rename = Отправьте новое имя для «{ $device_name }» — до { $device_name_max_length } символов.
 msg-menu-devices-confirm-delete = Удалить это устройство?
 msg-menu-devices-confirm-delete-all = Удалить все устройства? Ссылка подключения сменится, все устройства потеряют доступ — каждое придётся подключать заново по новой ссылке.
+msg-menu-devices-confirm-delete-all-keep-link = Удалить все устройства? Они отключатся, а ссылка подключения останется прежней. Чтобы подключиться снова, обновите подписку в приложении.
 msg-menu-devices-confirm-reissue = Перевыпустить ссылку подключения? Старая ссылка перестанет работать.
 
 btn-menu =
@@ -184,11 +194,14 @@ btn-menu =
     .referrals-icon = 👥
     .legal = Документы
     .legal-icon = 📄
+    .saved-methods = Сохранённые способы оплаты
+    .saved-methods-icon = 💳
 
 btn-legal =
     .OFFER = Публичная оферта
     .USER_AGREEMENT = Пользовательское соглашение
     .PRIVACY_POLICY = Политика конфиденциальности
+    .PERSONAL_DATA_CONSENT = Согласие на обработку данных
     .RECURRING_TERMS = Условия автоплатежей
 
 msg-legal-list = Правовые документы. Выберите, какой прочитать.
@@ -199,8 +212,13 @@ msg-legal-gate-update =
     <b>Мы обновили документы</b>
     Посмотрите новую редакцию и примите её, чтобы продолжить.
 
+msg-legal-gate-consent =
+    <b>Согласие на обработку персональных данных</b>
+    Чтобы продолжить, прочитайте согласие и подтвердите его.
+
 btn-legal-gate =
     .accept = ✅ Принимаю
+    .consent = ✅ Даю согласие
 
 btn-devices =
     .item = { $platform_icon } { $device_name } — { $created_at }
@@ -260,13 +278,18 @@ msg-subscription-card =
     }
     • <b>Действует до</b>: { $expire_at_local }
     { $grace }
+    { $hold }
     </blockquote>
 
     { $auto_renew }
 msg-referrals =
     <b>👥 Пригласить друзей</b>
 
-    Делитесь вашей уникальной ссылкой и получайте награды!
+    { $referral_link_note }
+    <blockquote>
+    • <b>Telegram</b>: <code>{ $referral_url }</code>
+    • <b>Браузер</b>: <code>{ $cabinet_referral_url }</code>
+    </blockquote>
 
     <b>📊 Статистика</b>:
     <blockquote>
@@ -275,6 +298,9 @@ msg-referrals =
     • <b>Баллы</b>: { $points }
     • <b>Бонусные дни</b>: { $bonus_days }
     </blockquote>
+
+frg-referral-link = Делитесь вашей уникальной ссылкой и получайте награды!
+frg-referral-one-time-link = Делитесь вашей уникальной ссылкой и получайте награды! Ссылка одноразовая: приведёт одного друга и действует до { $expires_at }.
 
 btn-subscriptions =
     .purchase = Купить подписку
@@ -306,7 +332,10 @@ msg-referrals-about =
     <blockquote>
     { $invitee_reward_amount ->
         [0] И закрепляется за вами.
-       *[other] И сразу получает +{ $invitee_reward_amount } { $invitee_reward_type ->
+       *[other] { $invitee_reward_trigger ->
+            [FIRST_PURCHASE] И после первой покупки получает
+           *[REGISTRATION] И сразу получает
+        } +{ $invitee_reward_amount } { $invitee_reward_type ->
             [POINTS] { $invitee_reward_amount ->
                 [one] балл
                 [few] балла
@@ -396,6 +425,8 @@ btn-referrals =
     .confirm-reset-code-icon = ✅
     .cancel-reset-code = Отмена
     .cancel-reset-code-icon = ❌
+    .add-link = Новая реферальная ссылка
+    .add-link-icon = 🔄
 
 btn-back =
     .general = Назад
@@ -461,6 +492,9 @@ ntf-purchase =
     .no-plans = ❌ Нет доступных тарифов.
     .no-methods = ❌ Нет доступных способов оплаты.
     .invalid-email = ❌ Это не похоже на адрес почты. Проверьте и отправьте ещё раз.
+    .charge-sent = ⏳ Платёж обрабатывается. Результат придёт отдельным сообщением.
+    .card-declined = ❌ Банк отклонил оплату. Выберите другой способ оплаты.
+    .charge-in-progress = ⏳ Предыдущая оплата ещё обрабатывается. Платить повторно не нужно.
 
 msg-purchase-plan = <b>💳 Выберите тариф</b>
 msg-purchase-duration =
@@ -497,10 +531,6 @@ frg-purchase-plan =
     </blockquote>
 frg-purchase-discount = <i>Цены указаны с учётом вашей скидки { $percent }%</i>
 frg-purchase-plan-changed = <i>ℹ️ Условия тарифа изменились с момента покупки. После продления подписка перейдёт на новые условия — они указаны выше.</i>
-frg-purchase-type-notice = { $purchase_type ->
-        [RENEW] <i>⚠️ Текущая подписка будет <u>продлена</u> на выбранный срок.</i>
-       *[other] <i>⚠️ Текущая подписка будет <u>заменена</u> выбранным тарифом. Неиспользованная часть оплаты добавится к новому сроку.</i>
-    }
 msg-purchase-confirm =
     <b>🛒 { $purchase_type ->
         [RENEW] Подтверждение продления
@@ -509,7 +539,7 @@ msg-purchase-confirm =
     }</b>
 
     <blockquote>
-    • <b>Тариф</b>: { $plan_name }
+    • <b>Тариф</b>: { $plan_name } · { $period }
     • <b>Лимит трафика</b>: { $traffic_limit ->
         [0] Безлимит
        *[other] { $traffic_limit } ГБ
@@ -518,35 +548,49 @@ msg-purchase-confirm =
         [0] Безлимит
        *[other] { $device_limit }
     }
-    • <b>Длительность</b>: { $period }
     • <b>Способ оплаты</b>: { $method }
-    • <b>Без скидки</b>: <s>{ $original_price } { $currency_symbol }</s>
-    • <b>К оплате</b>: { $is_free ->
-        [1] Бесплатно
-       *[0] { $price } { $currency_symbol }
-    }
     </blockquote>
 
-    { $type_notice }
+    <blockquote>
+    • <b>Цена тарифа</b>: { $base_price }
+    • <b>Зачёт оплаты прежнего тарифа</b>: −{ $credit }
+    • <b>Акция тарифа</b>: { $promo_percent }%
+    • <b>Ваша скидка</b>: { $discount_percent }%
+    • <b>Минимальный платёж</b>: { $min_amount }
+    • <b>Итого</b>: { $is_free ->
+        [1] Бесплатно
+       *[0] { $has_saving ->
+            [1] <s>{ $total_before }</s> <b>{ $total }</b>
+           *[0] <b>{ $total }</b>
+        }
+    }
+    <i>Вы экономите { $savings }</i>
+    </blockquote>
 
     { $plan_changed_notice }
 
-    { $terms_notice }
-
     { $recurring_notice }
+
+    { $type_notice }
+
+    { $terms_notice }
 frg-purchase-change-unlimited-notice = { $kind ->
         [credit] <i>⚠️ Текущая подписка будет <u>заменена</u> выбранным тарифом. Оплаченное за текущую бессрочную подписку уже вычтено из цены.</i>
        *[other] <i>⚠️ Текущая подписка будет <u>заменена</u> выбранным тарифом. Неиспользованная часть оплаты <u>не переносится</u>.</i>
     }
 frg-purchase-change-credit-days-notice = <i>⚠️ Текущая подписка будет <u>заменена</u> выбранным тарифом. За неиспользованную часть оплаты к новому сроку добавится <b>{ $days }</b>.</i>
-frg-purchase-terms-notice = <i>Оплачивая, вы принимаете условия — /terms</i>
+frg-purchase-terms-notice = <i>Оплачивая, вы принимаете { $documents ->
+        [offer] <a href="https://t.me/{ $bot_username }?start={ $offer_payload }">Публичную оферту</a>
+        [recurring] <a href="https://t.me/{ $bot_username }?start={ $recurring_payload }">условия автоплатежей</a>
+       *[both] <a href="https://t.me/{ $bot_username }?start={ $offer_payload }">Публичную оферту</a> и <a href="https://t.me/{ $bot_username }?start={ $recurring_payload }">условия автоплатежей</a>
+    }</i>
 frg-subscription-recurring = <b>Автопродление включено</b>
 frg-subscription-recurring-off = <b>Автопродление отключено</b>
 frg-subscription-recurring-paused = <b>Автопродление приостановлено</b>
 btn-recurring =
-    .consent-off = Автопродление: выключено
+    .consent-off = Включить автопродление
     .consent-off-icon = ⬜
-    .consent-on = Автопродление: включено
+    .consent-on = Автопродление включено
     .consent-on-icon = ✅
     .terms = Условия автоплатежей
     .terms-icon = 📄
@@ -592,8 +636,10 @@ btn-purchase =
            *[other] {" "}(+{ $markup }%)
         }
     }
-    .pay = Оплатить
+    .pay = Оплатить { $amount }
     .pay-icon = 💳
+    .get-free = Получить бесплатно
+    .get-free-icon = 🎁
     .go-to-payment = Перейти к оплате
     .go-to-payment-icon = 💳
     .menu = Главное меню
@@ -612,6 +658,31 @@ btn-purchase =
     .renew-instead-icon = 🔄
     .buy-another = Купить ещё одну
     .buy-another-icon = 💸
+
+saved-method =
+    .unlink-card = карту •• { $last4 }
+    .unlink-method = способ оплаты «{ $name }»
+    .card = Сохранённая карта •• { $last4 }
+    .unnumbered = { $name } (сохранено)
+btn-saved-method =
+    .item = { $card }
+    .remove = Отвязать
+    .remove-icon = 🗑
+ntf-saved-method =
+    .removed = ✅ Карта отвязана.
+    .gone = ⚠️ Эта карта уже отвязана.
+    .charging = ⏳ Оплата этой картой ещё обрабатывается. Отвязать карту можно после её результата.
+msg-saved-methods =
+    <b>💳 Сохранённые способы оплаты</b>
+
+    { $count ->
+        [0] Сохранённых карт нет.
+       *[other] Этими картами оплачиваются покупки и автопродление. Выберите карту, чтобы отвязать её.
+    }
+msg-saved-method-remove =
+    <b>Отвязать { $card }?</b>
+
+    Автопродление выключится у подписок: { $subscriptions }. Сами подписки останутся до конца срока.
 
 msg-payment-result-success =
     <b>✅ Оплата прошла успешно!</b>
@@ -681,6 +752,9 @@ ntf-referrals =
     .invalid-days = ❌ Отправьте целое число дней от 1 до { $max_days }.
     .code-reset = ✅ Ваша реферальная ссылка обновлена. Старая больше не будет работать.
     .reset-cooldown = ⏳ Обновить реферальную ссылку можно будет через { $wait }.
+    .link-added = ✅ Ваша реферальная ссылка обновлена.
+    .link-limit = ❌ Больше активных ссылок создать нельзя. Создать новую можно будет, когда одну из текущих используют или она истечёт.
+    .link-invalid = ⚠️ Ссылка-приглашение недействительна: её уже использовали или срок действия истёк.
 
 ntf-promocode =
     .limit-reached = Лимит активаций промокода исчерпан.
@@ -865,9 +939,10 @@ btn-cabinet-login =
     .decline-icon = ❌
 
 ntf-cabinet-link =
-    .link = Нажмите кнопку, чтобы привязать этот Telegram к аккаунту в веб-кабинете. Ссылка одноразовая и действует 5 минут.
     .confirm-title = 🔗 Запрос на привязку
     .confirm = Кто-то хочет привязать этот Telegram к аккаунту в личном кабинете. Если это вы — нажмите «Привязать».
+    .confirm-staff = Кто-то хочет привязать этот Telegram к аккаунту в панели управления. Если это вы — нажмите «Привязать».
+    .staff-taken = ⚠️ Этот Telegram уже привязан к другому аккаунту магазина, поэтому к панели управления его привязать нельзя. Подробности — в панели управления.
     .confirm-merge = Кто-то хочет привязать этот Telegram к аккаунту в личном кабинете, ваш профиль в боте объединится с ним. Если это вы — нажмите «Привязать».
     .account = Аккаунт
     .confirm-footer = Если привязку запрашивали не вы, нажмите «Отмена».
@@ -877,8 +952,6 @@ ntf-cabinet-link =
     .expired = ⚠️ Ссылка для привязки устарела. Запросите новую в кабинете.
 
 btn-cabinet-link =
-    .open = Привязать к кабинету
-    .open-icon = 🔗
     .confirm = Привязать
     .confirm-icon = ✅
     .decline = Отмена
@@ -942,10 +1015,6 @@ frg-subscription-recurring-reason = Причина: { $reason }.
 frg-subscription-recurring-next-retry = Мы попробуем снова { $when }. Можно не ждать и продлить подписку вручную.
 frg-subscription-recurring-next-payment = Следующее списание: { $when }.
 frg-subscription-recurring-next-check = Следующая проверка платежа: { $when }.
-
-frg-purchase-recurring-preserved = Разовая оплата не отменяет ранее подключённое автопродление. Выключить его можно в карточке подписки.
-
-frg-purchase-recurring-plan-change = При смене тарифа автопродление прежней подписки отключается. Для нового тарифа нужно отдельное согласие.
 
 msg-trial-captcha =
     Подтвердите, что вы не робот. Нажмите на эмодзи с картинки — он самый большой.

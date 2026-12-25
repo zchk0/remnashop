@@ -40,6 +40,15 @@ _COMPANIONS = frozenset(
         "PreviewBroadcastAudienceUseCase",
         "PreviewBroadcastEmailUseCase",
         "PreviewPricingChangeUseCase",
+        # the disable route's indefinite hold
+        "PlaceSilentHoldUseCase",
+        # a narrower form of the expiry edit
+        "ExtendSubscriptionUseCase",
+        # a narrower form of the bot requirements edit, which takes the channel too
+        "UpdateTelegramChannelUseCase",
+        # a bulk job's progress, readable with the list it was selected from
+        "GetSubscriptionBulkJobUseCase",
+        "GetUserBulkJobUseCase",
     }
 )
 

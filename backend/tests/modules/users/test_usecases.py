@@ -26,6 +26,8 @@ from app.modules.oauth.dto import CreateOAuthIdentityDto
 from app.modules.oauth.repository import OAuthIdentityRepository
 from app.modules.passkeys.dto import CreatePasskeyCredentialDto
 from app.modules.passkeys.repository import PasskeyRepository
+from app.modules.referrals import ReferralInvitations
+from app.modules.saved_methods import SavedMethodRepository
 from app.modules.users.dto import (
     BlockUserDto,
     ClearEmailUndeliverableDto,
@@ -76,6 +78,7 @@ from app.modules.users.usecases import (
 )
 from app.modules.users.usecases import promote_to_admin as promote_to_admin_module
 from tests.fakes.events import RecordingEventPublisher
+from tests.modules.saved_methods.factories import save_card
 
 OWNER = UserDto(id=1, login="owner", name="owner", role=Role.OWNER, language=Locale.EN)
 ADMIN = UserDto(id=2, login="admin", name="admin", role=Role.ADMIN, language=Locale.EN)
@@ -1121,9 +1124,10 @@ async def test_register_telegram_user_creates_new_user(
     blacklist_repository: BlacklistRepository,
     uow: UnitOfWork,
     event_publisher: EventPublisher,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
 
     user = await use_case.system(
@@ -1140,9 +1144,10 @@ async def test_register_telegram_user_returns_existing_user_without_duplicating(
     blacklist_repository: BlacklistRepository,
     uow: UnitOfWork,
     event_publisher: EventPublisher,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
     data = RegisterTelegramUserDto(telegram_id=777, name="Bob", language=Locale.EN)
 
@@ -1158,6 +1163,7 @@ async def test_register_telegram_user_returns_winner_of_registration_race(
     uow: UnitOfWork,
     event_publisher: EventPublisher,
     monkeypatch: pytest.MonkeyPatch,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     async with uow:
         winner = await user_repository.create(
@@ -1174,7 +1180,7 @@ async def test_register_telegram_user_returns_winner_of_registration_race(
 
     monkeypatch.setattr(user_repository, "find_by_telegram_id", lookup)
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
 
     user = await use_case.system(
@@ -1189,9 +1195,10 @@ async def test_register_telegram_user_syncs_changed_telegram_profile(
     blacklist_repository: BlacklistRepository,
     uow: UnitOfWork,
     event_publisher: EventPublisher,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
     created = await use_case.system(
         RegisterTelegramUserDto(telegram_id=779, name="Bob", username="bob", language=Locale.EN)
@@ -1215,13 +1222,14 @@ async def test_register_telegram_user_keeps_a_staff_name(
     blacklist_repository: BlacklistRepository,
     uow: UnitOfWork,
     event_publisher: EventPublisher,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     async with uow:
         await user_repository.create(
             CreateUserDto(name="Dashboard Name", role=Role.ADMIN, telegram_id=780)
         )
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
 
     user = await use_case.system(
@@ -1237,13 +1245,14 @@ async def test_register_telegram_user_keeps_a_staff_language(
     blacklist_repository: BlacklistRepository,
     uow: UnitOfWork,
     event_publisher: EventPublisher,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     async with uow:
         await user_repository.create(
             CreateUserDto(name="Admin", role=Role.ADMIN, telegram_id=781, language=Locale.RU)
         )
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
 
     user = await use_case.system(
@@ -1261,9 +1270,10 @@ async def test_register_telegram_user_publishes_event_only_on_creation(
     uow: UnitOfWork,
     event_publisher: EventPublisher,
     session: AsyncSession,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
     data = RegisterTelegramUserDto(telegram_id=888, name="Carol", language=Locale.EN)
 
@@ -1280,9 +1290,10 @@ async def test_register_telegram_user_denies_non_system_actor(
     blacklist_repository: BlacklistRepository,
     uow: UnitOfWork,
     event_publisher: EventPublisher,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
 
     with pytest.raises(PermissionDeniedError):
@@ -1298,10 +1309,11 @@ async def test_register_telegram_user_blocks_blacklisted_telegram_id(
     uow: UnitOfWork,
     event_publisher: EventPublisher,
     session: AsyncSession,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     await blacklist_repository.add_entry(BlacklistKind.TELEGRAM_ID, "1010")
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
 
     user = await use_case.system(
@@ -1324,9 +1336,10 @@ async def test_register_telegram_user_carries_ad_link_code_on_creation(
     uow: UnitOfWork,
     event_publisher: EventPublisher,
     session: AsyncSession,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
     data = RegisterTelegramUserDto(
         telegram_id=1001,
@@ -1350,9 +1363,10 @@ async def test_register_telegram_user_existing_user_ignores_ad_link_code(
     uow: UnitOfWork,
     event_publisher: EventPublisher,
     session: AsyncSession,
+    referral_invitations: ReferralInvitations,
 ) -> None:
     use_case = RegisterTelegramUserUseCase(
-        user_repository, blacklist_repository, uow, event_publisher
+        user_repository, blacklist_repository, uow, event_publisher, referral_invitations
     )
     first_call = RegisterTelegramUserDto(telegram_id=1002, name="Erin", language=Locale.EN)
     second_call = RegisterTelegramUserDto(
@@ -1388,6 +1402,7 @@ async def test_owner_can_delete_admin(
         subscription_revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
     await delete_use_case(OWNER, DeleteAdminDto(user_id=admin.id, client_ip="127.0.0.1"))
 
@@ -1416,6 +1431,7 @@ async def test_delete_admin_unknown_id_raises_not_found(
         subscription_revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(NotFoundError):
@@ -1443,6 +1459,7 @@ async def test_delete_admin_rejects_non_admin_target(
         subscription_revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(ConflictError):
@@ -1477,6 +1494,7 @@ async def test_delete_admin_rejects_self_delete(
         subscription_revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(ConflictError):
@@ -1510,6 +1528,7 @@ async def test_plain_admin_cannot_delete_admin(
         subscription_revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(PermissionDeniedError):
@@ -1538,6 +1557,7 @@ async def test_delete_admin_publishes_admin_deleted_event(
         subscription_revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
     await delete_use_case(OWNER, DeleteAdminDto(user_id=admin.id, client_ip="127.0.0.1"))
 
@@ -1573,6 +1593,7 @@ async def test_owner_can_delete_regular_user(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
     await delete_use_case(OWNER, DeleteUserDto(user_id=target.id, client_ip="127.0.0.1"))
 
@@ -1625,9 +1646,44 @@ async def test_delete_user_revokes_panel_access_first(
         revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )(OWNER, DeleteUserDto(user_id=target.id, client_ip="127.0.0.1"))
 
     assert revoker.revoked == [target.id]
+
+
+async def test_deleting_an_account_erases_its_saved_cards(
+    user_repository: UserRepository,
+    uow: UnitOfWork,
+    event_publisher: EventPublisher,
+    session_repository: SessionRepository,
+    passkey_repository: PasskeyRepository,
+) -> None:
+    async with uow:
+        customer = await user_repository.create(CreateUserDto(name="Card owner"))
+        admin = await user_repository.create(CreateUserDto(name="Card admin", role=Role.ADMIN))
+        await save_card(uow.session, customer.id)
+        await save_card(uow.session, admin.id)
+    cards = SavedMethodRepository(uow.session)
+    dependencies = (
+        user_repository,
+        uow,
+        event_publisher,
+        _NoopRevoker(),
+        session_repository,
+        passkey_repository,
+        cards,
+    )
+
+    await DeleteUserUseCase(*dependencies)(
+        OWNER, DeleteUserDto(user_id=customer.id, client_ip="127.0.0.1")
+    )
+    await DeleteAdminUseCase(*dependencies)(
+        OWNER, DeleteAdminDto(user_id=admin.id, client_ip="127.0.0.1")
+    )
+
+    assert await cards.list_by_user(customer.id) == []
+    assert await cards.list_by_user(admin.id) == []
 
 
 async def test_delete_user_keeps_the_user_when_panel_revocation_fails(
@@ -1652,6 +1708,7 @@ async def test_delete_user_keeps_the_user_when_panel_revocation_fails(
             revoker,
             session_repository,
             passkey_repository,
+            SavedMethodRepository(uow.session),
         )(OWNER, DeleteUserDto(user_id=target.id, client_ip="127.0.0.1"))
 
     assert await user_repository.find_by_id(target.id) is not None
@@ -1671,6 +1728,7 @@ async def test_delete_user_unknown_id_raises_not_found(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(NotFoundError):
@@ -1699,6 +1757,7 @@ async def test_delete_user_rejects_admin_target(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(ConflictError):
@@ -1728,6 +1787,7 @@ async def test_delete_user_rejects_self_delete(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(ConflictError):
@@ -1758,6 +1818,7 @@ async def test_admin_without_delete_user_grant_is_denied(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
 
     with pytest.raises(PermissionDeniedError):
@@ -1787,6 +1848,7 @@ async def test_admin_with_delete_user_grant_can_delete_regular_user(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
     await delete_use_case(granted_admin, DeleteUserDto(user_id=target.id, client_ip="127.0.0.1"))
 
@@ -1815,6 +1877,7 @@ async def test_delete_user_publishes_user_deleted_event(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
     await delete_use_case(OWNER, DeleteUserDto(user_id=target.id, client_ip="127.0.0.1"))
 
@@ -1844,6 +1907,7 @@ async def test_delete_admin_twice_raises_not_found_on_second_call(
         subscription_revoker,
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
     await delete_use_case(OWNER, DeleteAdminDto(user_id=admin.id, client_ip="127.0.0.1"))
 
@@ -1871,6 +1935,7 @@ async def test_delete_user_twice_raises_not_found_on_second_call(
         _NoopRevoker(),
         session_repository,
         passkey_repository,
+        SavedMethodRepository(uow.session),
     )
     await delete_use_case(OWNER, DeleteUserDto(user_id=target.id, client_ip="127.0.0.1"))
 

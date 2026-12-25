@@ -87,6 +87,8 @@ class RecurringReservation:
             or user is None
             or user.deleted_at is not None
             or user.is_blocked
+            # the reviewer consents only to see the flow; its card is never charged
+            or user.is_review_account
         ):
             async with self._uow:
                 await self._lifecycle.disable(
@@ -95,8 +97,9 @@ class RecurringReservation:
             return
         try:
             async with self._uow:
+                # a renewal, which squads don't decide
                 plan, user = await self._pricer.load_purchasable_plan(
-                    user.id, source.plan_snapshot.plan_id, None, subscription.id
+                    user.id, source.plan_snapshot.plan_id, None, subscription.id, known_squads=None
                 )
                 agreed = await self._recurring.consent_terms(mandate.consent_id)
             user = await self._pricer.drop_dead_promocode_discounts(user)
@@ -178,6 +181,7 @@ class RecurringReservation:
                     gateway_account=current.shop_id,
                     recurring_consent_id=current.consent_id,
                     is_recurring=True,
+                    saved_method_id=current.saved_method_id,
                     yookassa_receipt_vat_code=int(vat_code) if vat_code is not None else None,
                 )
             )
@@ -190,7 +194,10 @@ class RecurringReservation:
         async with self._uow:
             subscription = await self._subscriptions.get_by_id(mandate.subscription_id)
             terms = await self._recurring.consent_terms(mandate.consent_id)
-            if subscription.status in {SubscriptionStatus.DELETED, SubscriptionStatus.DISABLED}:
+            if (
+                subscription.status is SubscriptionStatus.DELETED
+                or not subscription.renewal_allowed
+            ):
                 await self._lifecycle.close_for_plan_change(subscription.id)
                 return False
             if terms and subscription.expire_at < datetime_now() - timedelta(
@@ -206,7 +213,7 @@ class RecurringReservation:
         self, mandate: RecurringPaymentDto, customer_email: Optional[str]
     ) -> Optional[YooKassaGateway]:
         gateway = await self._poller.gateway()
-        if not gateway.takes_payments_into(mandate.shop_id) or not mandate.payment_method_id:
+        if not gateway.takes_payments_into(mandate.shop_id) or not mandate.saved_method_id:
             await self._lifecycle.pause(mandate.subscription_id, RecurringReason.SHOP_CHANGED)
             return None
         if gateway.settings.vat_code is not None and not customer_email:
@@ -244,12 +251,8 @@ class RecurringReservation:
             await self._lifecycle.disable(subscription.id, RecurringReason.RENEWAL_WINDOW_EXPIRED)
             return False
         if (
-            subscription.status
-            not in {
-                SubscriptionStatus.ACTIVE,
-                SubscriptionStatus.EXPIRED,
-                SubscriptionStatus.LIMITED,
-            }
+            subscription.status is SubscriptionStatus.DELETED
+            or not subscription.renewal_allowed
             or subscription.is_trial
             or subscription.plan_snapshot.plan_id != source.plan_id
             or source.plan_snapshot.terms_differ(subscription.plan_snapshot)

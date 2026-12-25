@@ -1843,6 +1843,13 @@
       },
       "AppearanceResponse": {
         "properties": {
+          "app_icon_maskable": {
+            "title": "App Icon Maskable",
+            "type": "boolean"
+          },
+          "background_mode": {
+            "$ref": "#/components/schemas/BackgroundMode"
+          },
           "brand_name": {
             "anyOf": [
               {
@@ -1853,6 +1860,17 @@
               }
             ],
             "title": "Brand Name"
+          },
+          "custom_css": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Css"
           },
           "has_app_icon": {
             "title": "Has App Icon",
@@ -1920,6 +1938,16 @@
           "snow_enabled": {
             "title": "Snow Enabled",
             "type": "boolean"
+          },
+          "theme_colors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ThemeColor"
+            },
+            "title": "Theme Colors",
+            "type": "object"
           }
         },
         "required": [
@@ -1927,12 +1955,16 @@
           "primary_color",
           "shader_base",
           "shader_tones",
+          "background_mode",
           "shader_enabled",
           "snow_enabled",
           "snow_drifts_enabled",
+          "theme_colors",
+          "custom_css",
           "has_logo",
           "has_favicon",
-          "has_app_icon"
+          "has_app_icon",
+          "app_icon_maskable"
         ],
         "title": "AppearanceResponse",
         "type": "object"
@@ -1944,6 +1976,42 @@
         ],
         "title": "AppearanceTarget",
         "type": "string"
+      },
+      "AppearanceThemeResponse": {
+        "properties": {
+          "custom_css": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Css"
+          },
+          "theme_colors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ThemeColor"
+            },
+            "title": "Theme Colors",
+            "type": "object"
+          },
+          "theme_enabled": {
+            "title": "Theme Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "theme_enabled",
+          "theme_colors",
+          "custom_css"
+        ],
+        "title": "AppearanceThemeResponse",
+        "type": "object"
       },
       "AttachInvitedUserPreviewResponse": {
         "properties": {
@@ -2080,6 +2148,7 @@
           "backup_overdue",
           "broadcast_failed",
           "paid_not_fulfilled",
+          "chargeback",
           "panel_users_missing",
           "stale_pending",
           "broadcast_stalled",
@@ -2087,6 +2156,8 @@
           "expiring_paid",
           "api_token_expiring",
           "bot_webhook",
+          "panel_webhooks_off",
+          "panel_webhook_secret",
           "plan_squads_missing",
           "unrated_anchor_amounts"
         ],
@@ -2230,6 +2301,15 @@
         ],
         "title": "AuthResponse",
         "type": "object"
+      },
+      "BackgroundMode": {
+        "enum": [
+          "ANIMATED",
+          "STATIC",
+          "SOLID"
+        ],
+        "title": "BackgroundMode",
+        "type": "string"
       },
       "BackupKind": {
         "enum": [
@@ -2906,11 +2986,17 @@
           "password": {
             "title": "Password",
             "type": "string"
+          },
+          "setup_code": {
+            "maxLength": 64,
+            "title": "Setup Code",
+            "type": "string"
           }
         },
         "required": [
           "login",
-          "password"
+          "password",
+          "setup_code"
         ],
         "title": "BootstrapRequest",
         "type": "object"
@@ -4397,6 +4483,17 @@
         "title": "BroadcastSummaryResponse",
         "type": "object"
       },
+      "BulkJobStatus": {
+        "enum": [
+          "QUEUED",
+          "RUNNING",
+          "DONE",
+          "FAILED",
+          "DRY_RUN"
+        ],
+        "title": "BulkJobStatus",
+        "type": "string"
+      },
       "ButtonLinkType": {
         "enum": [
           "action",
@@ -4647,6 +4744,10 @@
             ],
             "title": "Channel Url"
           },
+          "device_all_reset_changes_link": {
+            "title": "Device All Reset Changes Link",
+            "type": "boolean"
+          },
           "device_all_reset_cooldown_hours": {
             "title": "Device All Reset Cooldown Hours",
             "type": "integer"
@@ -4714,6 +4815,7 @@
           "device_single_reset_enabled",
           "device_all_reset_enabled",
           "device_all_reset_cooldown_hours",
+          "device_all_reset_changes_link",
           "link_reset_enabled",
           "referral_reset_enabled",
           "bot_username",
@@ -5594,7 +5696,7 @@
                 }
               ]
             },
-            "maxItems": 4,
+            "maxItems": 8,
             "title": "Buttons",
             "type": "array"
           },
@@ -5678,7 +5780,7 @@
                 }
               ]
             },
-            "maxItems": 4,
+            "maxItems": 8,
             "title": "Buttons",
             "type": "array"
           },
@@ -6206,6 +6308,19 @@
               }
             ],
             "title": "Replaces Order Id"
+          },
+          "saved_method_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Method Id"
           },
           "target_subscription_id": {
             "anyOf": [
@@ -8316,6 +8431,9 @@
           "BACKUP_S3_KEYS_REQUIRED",
           "BACKUP_S3_LIST_FAILED",
           "BACKUP_S3_OBJECT_INVALID",
+          "BULK_FILTER_REQUIRED",
+          "BULK_JOB_NOT_FOUND",
+          "BULK_JOB_RUNNING",
           "BROADCAST_NOT_FOUND",
           "BROADCAST_INVALID_STATUS",
           "BROADCAST_IMPORTED_REVIEW",
@@ -8598,6 +8716,8 @@
           "PUSH_SUBSCRIPTION_NOT_FOUND",
           "RATE_LIMITED",
           "REFERRAL_CYCLE",
+          "REFERRAL_INVITE_LIMIT",
+          "REFERRAL_INVITES_DISABLED",
           "REFERRAL_NOT_FOUND",
           "REFERRAL_RESET_DISABLED",
           "REFERRAL_REWARD_ALREADY_GRANTED",
@@ -8615,13 +8735,21 @@
           "RENEW_PLAN_MISMATCH",
           "REQUEST_INVALID",
           "REVIEW_ACCOUNT_RESTRICTED",
+          "SAVED_CHARGE_IN_PROGRESS",
+          "SAVED_METHOD_CHARGING",
+          "SAVED_METHOD_DECLINED",
+          "SAVED_METHOD_NOT_AVAILABLE",
+          "SAVED_METHOD_NOT_FOUND",
+          "SAVED_METHOD_PRICE_REQUIRED",
           "SESSION_AUDIENCE_MISMATCH",
           "SESSION_NOT_FOUND",
+          "SETUP_CODE_INVALID",
           "SHOP_SUBSCRIPTION_LIMIT_INVALID",
           "STAFF_TELEGRAM_BIND_REFUSED",
           "SUBSCRIPTION_DELETED",
           "SUBSCRIPTION_DISABLED",
           "SUBSCRIPTION_EXPIRE_AT_IN_PAST",
+          "SUBSCRIPTION_HOLD_UNTIL_INVALID",
           "SUBSCRIPTION_LIMIT_REACHED",
           "SUBSCRIPTION_MISSING_IN_PANEL",
           "SUBSCRIPTION_NOT_FOUND",
@@ -8634,6 +8762,7 @@
           "TARGET_SUBSCRIPTION_NOT_OWNED",
           "TARGET_SUBSCRIPTION_REQUIRED",
           "TASKER_SETTINGS_MISSING",
+          "TELEGRAM_CHANNEL_IN_USE",
           "TELEGRAM_ID_BLACKLISTED",
           "TELEGRAM_ID_TAKEN",
           "TEST_PAYMENT_NOT_FOUND",
@@ -8754,6 +8883,17 @@
             ],
             "title": "Actor Name"
           },
+          "bulk_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Job Id"
+          },
           "category": {
             "$ref": "#/components/schemas/EventCategory"
           },
@@ -8796,7 +8936,8 @@
           "actor_login",
           "actor_name",
           "ip_address",
-          "payload"
+          "payload",
+          "bulk_job_id"
         ],
         "title": "EventLogEntryResponse",
         "type": "object"
@@ -9788,6 +9929,17 @@
         "title": "GrantSubscriptionRequest",
         "type": "object"
       },
+      "HoldReason": {
+        "enum": [
+          "TORRENT",
+          "SHARING",
+          "ABUSE",
+          "PAYMENT_REVIEW",
+          "OTHER"
+        ],
+        "title": "HoldReason",
+        "type": "string"
+      },
       "HostMemoryResponse": {
         "properties": {
           "total_bytes": {
@@ -10134,6 +10286,14 @@
         "title": "InvitedUserResponse",
         "type": "object"
       },
+      "InviteeRewardTrigger": {
+        "enum": [
+          "REGISTRATION",
+          "FIRST_PURCHASE"
+        ],
+        "title": "InviteeRewardTrigger",
+        "type": "string"
+      },
       "LegalAcceptanceResponse": {
         "properties": {
           "accepted_at": {
@@ -10264,6 +10424,7 @@
           "OFFER",
           "USER_AGREEMENT",
           "PRIVACY_POLICY",
+          "PERSONAL_DATA_CONSENT",
           "RECURRING_TERMS"
         ],
         "title": "LegalDocumentKind",
@@ -10660,31 +10821,6 @@
           "result"
         ],
         "title": "LinkTelegramCheckResponse",
-        "type": "object"
-      },
-      "LinkTelegramDeeplinkRequest": {
-        "properties": {
-          "confirm_in_bot": {
-            "default": false,
-            "title": "Confirm In Bot",
-            "type": "boolean"
-          }
-        },
-        "title": "LinkTelegramDeeplinkRequest",
-        "type": "object"
-      },
-      "LinkTelegramSignInRequest": {
-        "properties": {
-          "token": {
-            "maxLength": 128,
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "title": "LinkTelegramSignInRequest",
         "type": "object"
       },
       "LinkedConnectGuideResponse": {
@@ -12407,6 +12543,43 @@
             ],
             "title": "Grace Until"
           },
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "hold_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Comment"
+          },
+          "hold_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hold_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Until"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -12504,6 +12677,10 @@
           "is_trial",
           "expire_at",
           "grace_until",
+          "held",
+          "hold_until",
+          "hold_reason",
+          "hold_comment",
           "is_unlimited",
           "url",
           "effective_traffic_limit",
@@ -13275,6 +13452,13 @@
             "title": "Items",
             "type": "array"
           },
+          "saved_methods": {
+            "items": {
+              "$ref": "#/components/schemas/SavedMethodOfferResponse"
+            },
+            "title": "Saved Methods",
+            "type": "array"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -13282,7 +13466,8 @@
         },
         "required": [
           "items",
-          "total"
+          "total",
+          "saved_methods"
         ],
         "title": "PaymentMethodListResponse",
         "type": "object"
@@ -13529,6 +13714,7 @@
           "CABINET_REVIEW_ACCESS_VIEW",
           "CABINET_REVIEW_ACCESS_ISSUE",
           "CABINET_REVIEW_ACCESS_REVOKE",
+          "CABINET_REVIEW_ACCESS_UPDATE",
           "CONNECT_GUIDE_VIEW",
           "CONNECT_GUIDE_MANAGE",
           "CONNECT_GUIDE_DETAIL_VIEW",
@@ -13591,6 +13777,8 @@
           "APPEARANCE_SETTINGS_MANAGE",
           "APPEARANCE_IMAGE_UPLOAD",
           "APPEARANCE_IMAGE_DELETE",
+          "APPEARANCE_THEME_MANAGE",
+          "APPEARANCE_THEME_VIEW",
           "GATEWAYS_VIEW",
           "GATEWAYS_UPDATE",
           "GATEWAYS_ACTIVE_SET",
@@ -13629,6 +13817,8 @@
           "SUBSCRIPTIONS_GRANT",
           "SUBSCRIPTIONS_PLAN_CHANGE",
           "SUBSCRIPTIONS_STATUS_MANAGE",
+          "SUBSCRIPTIONS_HOLD_PLACE",
+          "SUBSCRIPTIONS_HOLD_LIFT",
           "SUBSCRIPTIONS_TRAFFIC_RESET",
           "SUBSCRIPTIONS_LINK_REISSUE",
           "SUBSCRIPTIONS_DEVICES_VIEW",
@@ -13737,6 +13927,11 @@
           "USERS_BOT_MENU_RESET",
           "USERS_TRIAL_MANAGE",
           "USERS_UNBLOCK",
+          "USERS_BULK_DELETE",
+          "USERS_BULK_BLOCK",
+          "USERS_BULK_UNBLOCK",
+          "SUBSCRIPTIONS_BULK_DELETE",
+          "SUBSCRIPTIONS_BULK_EXTEND",
           "USERS_UNBLOCK_BLACKLIST_MATCHES",
           "USERS_MERGE_PREVIEW",
           "USERS_MERGE",
@@ -13833,6 +14028,52 @@
         ],
         "title": "PinnedPriceAction",
         "type": "string"
+      },
+      "PlaceSubscriptionHoldRequest": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "notify_customer": {
+            "default": true,
+            "title": "Notify Customer",
+            "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/HoldReason"
+          },
+          "return_days": {
+            "default": false,
+            "title": "Return Days",
+            "type": "boolean"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PlaceSubscriptionHoldRequest",
+        "type": "object"
       },
       "PlanAccessRequest": {
         "properties": {
@@ -16787,6 +17028,67 @@
         "title": "ReferralCodeResponse",
         "type": "object"
       },
+      "ReferralInviteListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReferralInviteResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ReferralInviteListResponse",
+        "type": "object"
+      },
+      "ReferralInviteResponse": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "title": "ReferralInviteResponse",
+        "type": "object"
+      },
+      "ReferralLinkMode": {
+        "enum": [
+          "PERMANENT",
+          "ONE_TIME"
+        ],
+        "title": "ReferralLinkMode",
+        "type": "string"
+      },
+      "ReferralLinkStatusResponse": {
+        "properties": {
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid"
+        ],
+        "title": "ReferralLinkStatusResponse",
+        "type": "object"
+      },
       "ReferralListItemResponse": {
         "properties": {
           "created_at": {
@@ -16912,12 +17214,22 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "invite_max_active": {
+            "title": "Invite Max Active",
+            "type": "integer"
+          },
           "invitee_reward_amount": {
             "title": "Invitee Reward Amount",
             "type": "integer"
           },
+          "invitee_reward_trigger": {
+            "$ref": "#/components/schemas/InviteeRewardTrigger"
+          },
           "invitee_reward_type": {
             "$ref": "#/components/schemas/ReferralRewardType"
+          },
+          "link_mode": {
+            "$ref": "#/components/schemas/ReferralLinkMode"
           },
           "max_level": {
             "title": "Max Level",
@@ -16939,11 +17251,14 @@
         },
         "required": [
           "enabled",
+          "link_mode",
+          "invite_max_active",
           "reward_type",
           "reward_strategy",
           "reward_amounts",
           "invitee_reward_type",
           "invitee_reward_amount",
+          "invitee_reward_trigger",
           "accrual_strategy",
           "max_level"
         ],
@@ -17078,12 +17393,26 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "invite_max_active": {
+            "title": "Invite Max Active",
+            "type": "integer"
+          },
+          "invite_ttl_hours": {
+            "title": "Invite Ttl Hours",
+            "type": "integer"
+          },
           "invitee_reward_amount": {
             "title": "Invitee Reward Amount",
             "type": "integer"
           },
+          "invitee_reward_trigger": {
+            "$ref": "#/components/schemas/InviteeRewardTrigger"
+          },
           "invitee_reward_type": {
             "$ref": "#/components/schemas/ReferralRewardType"
+          },
+          "link_mode": {
+            "$ref": "#/components/schemas/ReferralLinkMode"
           },
           "max_level": {
             "title": "Max Level",
@@ -17118,6 +17447,10 @@
           "unlimited_reward_days",
           "invitee_reward_type",
           "invitee_reward_amount",
+          "invitee_reward_trigger",
+          "link_mode",
+          "invite_ttl_hours",
+          "invite_max_active",
           "anchor_currency"
         ],
         "title": "ReferralSettingsResponse",
@@ -18161,6 +18494,10 @@
             ],
             "title": "Password"
           },
+          "recurring_consent": {
+            "title": "Recurring Consent",
+            "type": "boolean"
+          },
           "url": {
             "anyOf": [
               {
@@ -18178,7 +18515,8 @@
           "url",
           "login",
           "password",
-          "expires_at"
+          "expires_at",
+          "recurring_consent"
         ],
         "title": "ReviewAccessResponse",
         "type": "object"
@@ -18561,6 +18899,199 @@
         "title": "S3ConnectionTestResponse",
         "type": "object"
       },
+      "SavedMethodListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedMethodResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "SavedMethodListResponse",
+        "type": "object"
+      },
+      "SavedMethodOfferResponse": {
+        "properties": {
+          "asks_email": {
+            "title": "Asks Email",
+            "type": "boolean"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "expiry_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Month"
+          },
+          "expiry_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Year"
+          },
+          "gateway_type": {
+            "$ref": "#/components/schemas/PaymentGatewayType"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethodKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last4"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethodKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recurring_available": {
+            "title": "Recurring Available",
+            "type": "boolean"
+          },
+          "recurring_required": {
+            "title": "Recurring Required",
+            "type": "boolean"
+          },
+          "requires_email": {
+            "title": "Requires Email",
+            "type": "boolean"
+          },
+          "saved_method_id": {
+            "title": "Saved Method Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "saved_method_id",
+          "gateway_type",
+          "currency",
+          "kind",
+          "last4",
+          "expiry_month",
+          "expiry_year",
+          "payment_method",
+          "requires_email",
+          "asks_email",
+          "recurring_available",
+          "recurring_required"
+        ],
+        "title": "SavedMethodOfferResponse",
+        "type": "object"
+      },
+      "SavedMethodResponse": {
+        "properties": {
+          "auto_renew_subscription_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Auto Renew Subscription Ids",
+            "type": "array"
+          },
+          "expiry_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Month"
+          },
+          "expiry_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Year"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethodKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last4"
+          },
+          "one_tap": {
+            "title": "One Tap",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "last4",
+          "expiry_month",
+          "expiry_year",
+          "one_tap",
+          "auto_renew_subscription_ids"
+        ],
+        "title": "SavedMethodResponse",
+        "type": "object"
+      },
       "ScaledAmountResponse": {
         "properties": {
           "new": {
@@ -18635,6 +19166,18 @@
           "to"
         ],
         "title": "SendTestBroadcastEmailRequest",
+        "type": "object"
+      },
+      "SendTestBroadcastRequest": {
+        "properties": {
+          "locale": {
+            "$ref": "#/components/schemas/Locale"
+          }
+        },
+        "required": [
+          "locale"
+        ],
+        "title": "SendTestBroadcastRequest",
         "type": "object"
       },
       "SendTestEmailRequest": {
@@ -18936,6 +19479,10 @@
       },
       "ShopSettingsResponse": {
         "properties": {
+          "device_all_reset_changes_link": {
+            "title": "Device All Reset Changes Link",
+            "type": "boolean"
+          },
           "device_all_reset_cooldown_hours": {
             "title": "Device All Reset Cooldown Hours",
             "type": "integer"
@@ -19031,6 +19578,7 @@
           "device_single_reset_cooldown_hours",
           "device_all_reset_enabled",
           "device_all_reset_cooldown_hours",
+          "device_all_reset_changes_link",
           "link_reset_enabled",
           "link_reset_cooldown_hours",
           "referral_reset_enabled",
@@ -19372,6 +19920,94 @@
         "title": "SourcesResponse",
         "type": "object"
       },
+      "StaffIdentitiesResponse": {
+        "properties": {
+          "cabinet_profile_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cabinet Profile Url"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StaffIdentityResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "cabinet_profile_url"
+        ],
+        "title": "StaffIdentitiesResponse",
+        "type": "object"
+      },
+      "StaffIdentityResponse": {
+        "properties": {
+          "dashboard_sign_in": {
+            "title": "Dashboard Sign In",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IdentityKind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "link_flow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffLinkFlow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "linked",
+          "label",
+          "link_flow",
+          "dashboard_sign_in"
+        ],
+        "title": "StaffIdentityResponse",
+        "type": "object"
+      },
+      "StaffLinkFlow": {
+        "enum": [
+          "BOT",
+          "OAUTH",
+          "CODE",
+          "CABINET"
+        ],
+        "title": "StaffLinkFlow",
+        "type": "string"
+      },
       "StartS3RestoreRequest": {
         "properties": {
           "etag": {
@@ -19465,6 +20101,246 @@
           "keys"
         ],
         "title": "SubscribePushRequest",
+        "type": "object"
+      },
+      "SubscriptionBulkAction": {
+        "enum": [
+          "delete",
+          "extend"
+        ],
+        "title": "SubscriptionBulkAction",
+        "type": "string"
+      },
+      "SubscriptionBulkExtendRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "maximum": 9999.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionBulkFilterRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 2147483647.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "SubscriptionBulkExtendRequest",
+        "type": "object"
+      },
+      "SubscriptionBulkFilterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "title": "SubscriptionBulkFilterRequest",
+        "type": "object"
+      },
+      "SubscriptionBulkJobFailureResponse": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "INTERNAL_ERROR and REMNAWAVE_UNAVAILABLE mean the outcome is unknown: check the record before repeating the action. A repeated extend may add the days twice."
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ],
+        "title": "SubscriptionBulkJobFailureResponse",
+        "type": "object"
+      },
+      "SubscriptionBulkJobResponse": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/SubscriptionBulkAction"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "failures": {
+            "description": "Every failed id, and the first 100 skipped ones; `skipped` counts them all.",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionBulkJobFailureResponse"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BulkJobStatus"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "action",
+          "status",
+          "total",
+          "done",
+          "skipped",
+          "failed",
+          "failures",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "SubscriptionBulkJobResponse",
+        "type": "object"
+      },
+      "SubscriptionBulkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionBulkFilterRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 2147483647.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          }
+        },
+        "title": "SubscriptionBulkRequest",
         "type": "object"
       },
       "SubscriptionDetailResponse": {
@@ -19661,6 +20537,13 @@
             ],
             "title": "Sub Last User Agent"
           },
+          "switch_offs": {
+            "items": {
+              "$ref": "#/components/schemas/SwitchOffResponse"
+            },
+            "title": "Switch Offs",
+            "type": "array"
+          },
           "tag": {
             "anyOf": [
               {
@@ -19716,6 +20599,7 @@
           "expire_at",
           "grace_until",
           "expiry_disabled_at",
+          "switch_offs",
           "is_unlimited",
           "created_at",
           "first_connected_at",
@@ -19886,6 +20770,13 @@
           "status": {
             "$ref": "#/components/schemas/SubscriptionStatus"
           },
+          "switch_offs": {
+            "items": {
+              "$ref": "#/components/schemas/SwitchOffResponse"
+            },
+            "title": "Switch Offs",
+            "type": "array"
+          },
           "tag": {
             "anyOf": [
               {
@@ -19941,6 +20832,7 @@
           "expire_at",
           "grace_until",
           "expiry_disabled_at",
+          "switch_offs",
           "is_unlimited",
           "created_at",
           "first_connected_at",
@@ -20210,6 +21102,13 @@
           "status": {
             "$ref": "#/components/schemas/SubscriptionStatus"
           },
+          "switch_offs": {
+            "items": {
+              "$ref": "#/components/schemas/SwitchOffResponse"
+            },
+            "title": "Switch Offs",
+            "type": "array"
+          },
           "tag": {
             "anyOf": [
               {
@@ -20254,6 +21153,7 @@
           "expire_at",
           "grace_until",
           "expiry_disabled_at",
+          "switch_offs",
           "is_unlimited",
           "created_at",
           "first_connected_at",
@@ -20323,6 +21223,93 @@
         ],
         "title": "SwitchAnchorRequest",
         "type": "object"
+      },
+      "SwitchOffResponse": {
+        "properties": {
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "notify_customer": {
+            "title": "Notify Customer",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "return_days": {
+            "title": "Return Days",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SwitchOffSource"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "source",
+          "until",
+          "reason",
+          "comment",
+          "notify_customer",
+          "return_days",
+          "actor_id",
+          "created_at"
+        ],
+        "title": "SwitchOffResponse",
+        "type": "object"
+      },
+      "SwitchOffSource": {
+        "enum": [
+          "ADMIN",
+          "EXPIRY",
+          "CHANNEL",
+          "BLACKLIST",
+          "PANEL"
+        ],
+        "title": "SwitchOffSource",
+        "type": "string"
       },
       "SystemMetadataResponse": {
         "properties": {
@@ -20768,6 +21755,23 @@
         "title": "TestPushResponse",
         "type": "object"
       },
+      "ThemeColor": {
+        "enum": [
+          "foreground",
+          "muted-foreground",
+          "surface",
+          "popover",
+          "border",
+          "glass-border",
+          "tint",
+          "well",
+          "success",
+          "warning",
+          "error"
+        ],
+        "title": "ThemeColor",
+        "type": "string"
+      },
       "TimeToPayBucketResponse": {
         "properties": {
           "direct": {
@@ -20948,6 +21952,18 @@
           },
           "channel": {
             "$ref": "#/components/schemas/PurchaseChannel"
+          },
+          "chargeback_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chargeback At"
           },
           "created_at": {
             "format": "date-time",
@@ -21164,6 +22180,7 @@
           "idempotency_key",
           "is_test",
           "fulfillment_hold",
+          "chargeback_at",
           "expires_at",
           "fulfilled_subscription_id",
           "created_at",
@@ -21958,6 +22975,27 @@
       },
       "UpdateAppearanceRequest": {
         "properties": {
+          "app_icon_maskable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Icon Maskable"
+          },
+          "background_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackgroundMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "brand_name": {
             "anyOf": [
               {
@@ -21994,17 +23032,6 @@
               }
             ],
             "title": "Shader Base"
-          },
-          "shader_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Shader Enabled"
           },
           "shader_tones": {
             "anyOf": [
@@ -22054,6 +23081,37 @@
           }
         },
         "title": "UpdateAppearanceRequest",
+        "type": "object"
+      },
+      "UpdateAppearanceThemeRequest": {
+        "properties": {
+          "custom_css": {
+            "maxLength": 20000,
+            "title": "Custom Css",
+            "type": "string"
+          },
+          "theme_colors": {
+            "additionalProperties": {
+              "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+              "type": "string"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ThemeColor"
+            },
+            "title": "Theme Colors",
+            "type": "object"
+          },
+          "theme_enabled": {
+            "title": "Theme Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "theme_enabled",
+          "theme_colors",
+          "custom_css"
+        ],
+        "title": "UpdateAppearanceThemeRequest",
         "type": "object"
       },
       "UpdateBackupSettingsRequest": {
@@ -23954,6 +25012,32 @@
             ],
             "title": "Enabled"
           },
+          "invite_max_active": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Max Active"
+          },
+          "invite_ttl_hours": {
+            "anyOf": [
+              {
+                "maximum": 720.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Ttl Hours"
+          },
           "invitee_reward_amount": {
             "anyOf": [
               {
@@ -23967,10 +25051,30 @@
             ],
             "title": "Invitee Reward Amount"
           },
+          "invitee_reward_trigger": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InviteeRewardTrigger"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "invitee_reward_type": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ReferralRewardType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "link_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferralLinkMode"
               },
               {
                 "type": "null"
@@ -24048,6 +25152,23 @@
         "title": "UpdateReferralSettingsRequest",
         "type": "object"
       },
+      "UpdateReviewAccessRequest": {
+        "properties": {
+          "recurring_consent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurring Consent"
+          }
+        },
+        "title": "UpdateReviewAccessRequest",
+        "type": "object"
+      },
       "UpdateSecurityRequest": {
         "properties": {
           "ip_allowlist": {
@@ -24066,6 +25187,17 @@
       },
       "UpdateShopSettingsRequest": {
         "properties": {
+          "device_all_reset_changes_link": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device All Reset Changes Link"
+          },
           "device_all_reset_cooldown_hours": {
             "anyOf": [
               {
@@ -24415,6 +25547,39 @@
         "title": "UpdateTaskerSettingsRequest",
         "type": "object"
       },
+      "UpdateTelegramChannelRequest": {
+        "properties": {
+          "channel_id": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": -9.223372036854776e+18,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id"
+          },
+          "channel_url": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "maxLength": 2083,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Url"
+          }
+        },
+        "title": "UpdateTelegramChannelRequest",
+        "type": "object"
+      },
       "UpdateTranslationRequest": {
         "properties": {
           "value": {
@@ -24445,6 +25610,253 @@
           "attribution"
         ],
         "title": "UserAdAttributionResponse",
+        "type": "object"
+      },
+      "UserBulkAction": {
+        "enum": [
+          "delete",
+          "block",
+          "unblock"
+        ],
+        "title": "UserBulkAction",
+        "type": "string"
+      },
+      "UserBulkFilterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlacklistMatchOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created From"
+          },
+          "created_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created To"
+          },
+          "has_discount": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Discount"
+          },
+          "has_subscription": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Subscription"
+          },
+          "is_blocked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Blocked"
+          },
+          "is_trial_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Trial Available"
+          },
+          "search": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search"
+          }
+        },
+        "title": "UserBulkFilterRequest",
+        "type": "object"
+      },
+      "UserBulkJobFailureResponse": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "INTERNAL_ERROR and REMNAWAVE_UNAVAILABLE mean the outcome is unknown: check the record before repeating the action."
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ],
+        "title": "UserBulkJobFailureResponse",
+        "type": "object"
+      },
+      "UserBulkJobResponse": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/UserBulkAction"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "failures": {
+            "description": "Every failed id, and the first 100 skipped ones; `skipped` counts them all.",
+            "items": {
+              "$ref": "#/components/schemas/UserBulkJobFailureResponse"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BulkJobStatus"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "action",
+          "status",
+          "total",
+          "done",
+          "skipped",
+          "failed",
+          "failures",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "UserBulkJobResponse",
+        "type": "object"
+      },
+      "UserBulkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBulkFilterRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 2147483647.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          }
+        },
+        "title": "UserBulkRequest",
         "type": "object"
       },
       "UserListItemResponse": {

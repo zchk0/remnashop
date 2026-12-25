@@ -9,11 +9,12 @@ import httpx
 import pytest
 from dishka import AsyncContainer, Provider, Scope, provide
 from fastapi import FastAPI
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import AppConfig
 from app.core.constants import API_V1
-from app.core.db.models import RecurringConsent, RecurringPayment, Transaction
+from app.core.db.models import RecurringConsent, RecurringPayment, Transaction, User
 from app.core.db.uow import UnitOfWork
 from app.core.enums import (
     Currency,
@@ -43,6 +44,7 @@ from app.modules.transactions.gateways.base import PaymentHttpClient
 from app.modules.users.dto import CreateUserDto, UpdateUserDto
 from app.modules.users.repository import UserRepository
 from tests.fakes.container import make_test_container
+from tests.modules.saved_methods.factories import save_card
 
 _YOOKASSA_REQUESTS: list[dict[str, Any]] = []
 
@@ -90,10 +92,13 @@ async def _auth_headers(
     session_repository: SessionRepository,
     uow: UnitOfWork,
     config: AppConfig,
+    *,
+    reviewer: bool = False,
 ) -> dict[str, str]:
     async with uow:
         user = await user_repository.create(
             CreateUserDto(
+                is_review_account=reviewer,
                 login="checkoutrouter",
                 password_hash=await hash_password("x", config.crypt_key.get_secret_value()),
                 name="checkoutrouter",
@@ -552,7 +557,7 @@ async def test_checkout_records_the_exact_terms_the_customer_accepted(
     order = await session.get(Transaction, response.json()["order_id"])
     recorded = await session.get(RecurringConsent, order.recurring_consent_id)
     # the payment method's markup is kept for the renewals, never shown to the customer
-    hidden = {"method_markup_percent", "gateway_min_amount"}
+    hidden = {"method_markup_percent", "gateway_min_amount", "one_tap"}
     assert not hidden & terms.keys()
     assert {k: v for k, v in recorded.terms.items() if k not in hidden} == terms
     assert recorded.user_id == order.user_id
@@ -795,3 +800,112 @@ def test_quote_response_hides_the_customers_own_markup() -> None:
     assert [n for n in CheckoutQuoteResponse.model_fields if "markup" in n] == [
         "method_markup_percent"
     ]
+
+
+async def test_methods_response_keeps_items_unchanged(
+    client, auth_headers, gateway_repository, session
+) -> None:
+    await gateway_repository.update_settings(
+        PaymentGatewayType.YOOKASSA,
+        {"shop_id": "1000", "api_key": "k", "payment_mode": "both", "one_tap_enabled": "true"},
+    )
+    await gateway_repository.set_active(PaymentGatewayType.YOOKASSA, True)
+    before = (await client.get(f"{API_V1}/checkout/methods", headers=auth_headers)).json()
+    assert before["saved_methods"] == []
+
+    buyer_id = await session.scalar(select(func.max(User.id)))
+    card = await save_card(session, buyer_id, one_tap=True, provider_method_id="secret-token")
+    response = await client.get(f"{API_V1}/checkout/methods", headers=auth_headers)
+
+    body = response.json()
+    assert (body["items"], body["total"]) == (before["items"], before["total"])
+    assert body["saved_methods"] == [
+        {
+            "saved_method_id": card.id,
+            "gateway_type": "YOOKASSA",
+            "currency": "RUB",
+            "kind": "BANK_CARD",
+            "last4": "4444",
+            "expiry_month": 8,
+            "expiry_year": 2028,
+            "payment_method": None,
+            "requires_email": False,
+            "asks_email": True,
+            "recurring_available": True,
+            "recurring_required": False,
+        }
+    ]
+    assert "secret-token" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("reviewer", "review_flag", "consent", "expected"),
+    [
+        (False, True, False, 201),
+        (False, True, True, 409),
+        (True, True, False, 201),
+        (True, True, True, 201),
+        (True, False, True, 409),
+    ],
+)
+async def test_review_enrollment(
+    client,
+    plan,
+    user_repository,
+    session_repository,
+    uow,
+    config,
+    gateway_repository,
+    settings_repository,
+    reviewer,
+    review_flag,
+    consent,
+    expected,
+):
+    allowed = reviewer and review_flag
+    auth_headers = await _auth_headers(
+        user_repository, session_repository, uow, config, reviewer=reviewer
+    )
+    await gateway_repository.update_settings(
+        PaymentGatewayType.YOOKASSA,
+        {
+            "shop_id": "1000",
+            "api_key": "test_key",
+            "payment_mode": "single",
+        },
+    )
+    await gateway_repository.set_active(PaymentGatewayType.YOOKASSA, True)
+    async with uow:
+        await settings_repository.set_review_recurring_consent(review_flag)
+    payload = {
+        "plan_id": plan.id,
+        "duration_days": 30,
+        "currency": "RUB",
+        "purchase_type": "NEW",
+        "gateway_type": "YOOKASSA",
+    }
+    response = await client.post(
+        f"{API_V1}/checkout/recurring-terms", json=payload, headers=auth_headers
+    )
+    assert response.status_code == 200
+    terms = response.json()["terms"]
+    assert (terms is not None) == allowed
+    methods = (await client.get(f"{API_V1}/checkout/methods", headers=auth_headers)).json()["items"]
+    method = next(item for item in methods if item["gateway_type"] == "YOOKASSA")
+    assert method["recurring_available"] is allowed
+    assert not method["recurring_required"]
+    count = len(_YOOKASSA_REQUESTS)
+    response = await client.post(
+        f"{API_V1}/checkout",
+        headers=auth_headers,
+        json={
+            **payload,
+            "recurring_consent": consent,
+            "recurring_terms_id": terms["terms_id"] if terms else "0" * 64,
+        },
+    )
+    assert response.status_code == expected
+    if expected == 201:
+        assert _YOOKASSA_REQUESTS[-1]["save_payment_method"] is consent
+    else:
+        assert len(_YOOKASSA_REQUESTS) == count

@@ -12,6 +12,7 @@ AppearanceAction: TypeAlias = Literal[
     "logo_delete",
     "logo_upload",
     "reset",
+    "theme_update",
     "update",
 ]
 
@@ -36,7 +37,7 @@ class CabinetAuthSettingsChangedEvent(ActorEvent):
 @dataclass(frozen=True, kw_only=True)
 class CabinetReviewAccessChangedEvent(ActorEvent):
     category: ClassVar[EventCategory] = EventCategory.SETTINGS
-    action: Literal["issue", "revoke"]
+    action: Literal["issue", "revoke", "update"]
 
 
 @dataclass(frozen=True, kw_only=True)

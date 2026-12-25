@@ -220,6 +220,7 @@ class AttentionKind(StrEnum):
     BACKUP_OVERDUE = "backup_overdue"
     BROADCAST_FAILED = "broadcast_failed"
     PAID_NOT_FULFILLED = "paid_not_fulfilled"
+    CHARGEBACK = "chargeback"
     PANEL_USERS_MISSING = "panel_users_missing"
     STALE_PENDING = "stale_pending"
     BROADCAST_STALLED = "broadcast_stalled"
@@ -227,6 +228,8 @@ class AttentionKind(StrEnum):
     EXPIRING_PAID = "expiring_paid"
     API_TOKEN_EXPIRING = "api_token_expiring"
     BOT_WEBHOOK = "bot_webhook"
+    PANEL_WEBHOOKS_OFF = "panel_webhooks_off"
+    PANEL_WEBHOOK_SECRET = "panel_webhook_secret"
     PLAN_SQUADS_MISSING = "plan_squads_missing"
     UNRATED_ANCHOR_AMOUNTS = "unrated_anchor_amounts"
 

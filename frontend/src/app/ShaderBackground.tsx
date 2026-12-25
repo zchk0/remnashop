@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 
 import { DEFAULT_TIME_SCALE, type ShaderUniforms } from "@app/shader-state";
 import { compileShaderGradient } from "@shared/lib/shader-gradient";
-import { hexToRgbNormalized } from "@shared/lib/color";
+import { hexToRgbNormalized, rgbToHex } from "@shared/lib/color";
 import { resolveShaderStops } from "@shared/lib/shader-palette";
 import {
   useEffectiveAccentColor,
   useEffectiveShaderColors,
-  useEffectiveShaderEnabled,
+  useAppearance,
+  useEffectiveBackgroundMode,
 } from "@entities/appearance/use-appearance";
 
 const MIN_FRAME_INTERVAL_MS = 1000 / 30;
@@ -24,8 +25,28 @@ const FRAME_SAMPLE_SIZE = 30;
 // shader compile and the first page render stall the opening frames on any GPU
 const WARMUP_FRAMES = 10;
 
-/** App-wide noise-gradient background on one full-viewport canvas, mounted once at the app root. */
+/** App-wide background, mounted once at the app root: the noise-gradient canvas, or the base color alone. */
 export function ShaderBackground() {
+  const accentColor = useEffectiveAccentColor();
+  const shaderColors = useEffectiveShaderColors();
+  const backgroundMode = useEffectiveBackgroundMode();
+  const isSolid = backgroundMode === "SOLID";
+  // the mode isn't known before the first answer (or the stored one): a solid shop never gets a context
+  const isKnown = useAppearance().kind !== "loading";
+
+  useEffect(() => {
+    const stops = resolveShaderStops(accentColor, shaderColors);
+    // iOS Safari paints its bars with the page background, never the canvas: the stops' average blends in best
+    const rgb = stops.map(hexToRgbNormalized);
+    const average = (channel: number) => (rgb.reduce((sum, color) => sum + color[channel], 0) / rgb.length) * 255;
+    document.documentElement.style.backgroundColor = isSolid ? stops[0] : rgbToHex(average(0), average(1), average(2));
+  }, [accentColor, shaderColors, isSolid]);
+
+  // solid: no canvas, so no WebGL context at all
+  return !isKnown || isSolid ? null : <ShaderCanvas animated={backgroundMode === "ANIMATED"} />;
+}
+
+function ShaderCanvas({ animated }: { animated: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const uniformsRef = useRef<ShaderUniforms | null>(null);
   const loopRef = useRef<{ resume: () => void; stop: () => void } | null>(null);
@@ -33,7 +54,6 @@ export function ShaderBackground() {
   const enabledRef = useRef(true);
   const accentColor = useEffectiveAccentColor();
   const shaderColors = useEffectiveShaderColors();
-  const shaderEnabled = useEffectiveShaderEnabled();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -251,19 +271,20 @@ export function ShaderBackground() {
   // saved values or a live preview; updates the running shader's uniforms in place.
   // Declared after the setup effect, so the first run finds the uniforms already there.
   useEffect(() => {
+    const stops = resolveShaderStops(accentColor, shaderColors);
     const uniforms = uniformsRef.current;
     if (!uniforms) return;
-    resolveShaderStops(accentColor, shaderColors).forEach((hex, i) =>
+    stops.forEach((hex, i) =>
       uniforms.uStops.value.set(hexToRgbNormalized(hex), i * 3),
     );
     loopRef.current?.resume();
   }, [accentColor, shaderColors]);
 
   useEffect(() => {
-    enabledRef.current = shaderEnabled;
-    if (shaderEnabled) loopRef.current?.resume();
+    enabledRef.current = animated;
+    if (animated) loopRef.current?.resume();
     else loopRef.current?.stop();
-  }, [shaderEnabled]);
+  }, [animated]);
 
   return (
     <canvas

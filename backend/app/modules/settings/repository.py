@@ -16,7 +16,7 @@ from app.core.db.models.oauth_settings import OAuthSettings
 from app.core.db.models.shop_settings import ShopSettings
 from app.core.db.partial_update import apply_partial_update
 from app.core.db.singleton import SINGLETON_ID, get_or_create_singleton
-from app.core.enums import SmtpSecurity
+from app.core.enums import BackgroundMode, SmtpSecurity
 from app.core.utils.time import datetime_now
 from app.modules.settings.dto import (
     AccessSettingsDto,
@@ -31,8 +31,10 @@ from app.modules.settings.dto import (
     GraceSettingsDto,
     OAuthSettingsDto,
     ShopSettingsDto,
+    ThemeColor,
     UpdateAccessSettingsDto,
     UpdateAppearanceSettingsDto,
+    UpdateAppearanceThemeDto,
     UpdateBotRequirementsDto,
     UpdateBotSettingsDto,
     UpdateCabinetAuthSettingsDto,
@@ -40,6 +42,7 @@ from app.modules.settings.dto import (
     UpdateGraceSettingsDto,
     UpdateOAuthSettingsDto,
     UpdateShopSettingsDto,
+    UpdateTelegramChannelDto,
 )
 
 # pg_advisory_xact_lock key serializing replace_bot_commands: DELETE without
@@ -169,8 +172,8 @@ class SettingsRepository:
     async def update_bot_requirements(self, data: UpdateBotRequirementsDto) -> BotRequirementsDto:
         row = await self._get_or_create_singleton(BotRequirements)
         row.channel_required = data.channel_required
-        row.channel_id = data.channel_id
-        row.channel_url = data.channel_url
+        for name in data.channel_fields_set:
+            setattr(row, name, getattr(data, name))
         row.trial_channel_guard = data.trial_channel_guard
         if data.trial_captcha_enabled is not None:
             row.trial_captcha_enabled = data.trial_captcha_enabled
@@ -178,6 +181,15 @@ class SettingsRepository:
             row.trial_captcha_mode = data.trial_captcha_mode
         row.revoke_trial_on_channel_leave = data.revoke_trial_on_channel_leave
         row.revoke_trial_on_bot_block = data.revoke_trial_on_bot_block
+
+        await self.session.flush()
+        await self.session.refresh(row)
+        return BotRequirementsDto.model_validate(row, from_attributes=True)
+
+    async def update_telegram_channel(self, data: UpdateTelegramChannelDto) -> BotRequirementsDto:
+        row = await self._get_or_create_singleton(BotRequirements)
+        row.channel_id = data.channel_id
+        row.channel_url = data.channel_url
 
         await self.session.flush()
         await self.session.refresh(row)
@@ -261,6 +273,13 @@ class SettingsRepository:
         await self.session.refresh(row)
         return self._to_cabinet_auth_dto(row)
 
+    async def set_review_recurring_consent(self, value: bool) -> CabinetAuthSettingsDto:
+        row = await self._get_or_create_singleton(CabinetAuthSettings)
+        row.review_recurring_consent = value
+        await self.session.flush()
+        await self.session.refresh(row)
+        return self._to_cabinet_auth_dto(row)
+
     async def set_review_access(
         self, login: Optional[str], password: Optional[str], expires_at: Optional[datetime]
     ) -> CabinetAuthSettingsDto:
@@ -320,12 +339,21 @@ class SettingsRepository:
             primary_color=row.primary_color,
             shader_base=row.shader_base,
             shader_tones=row.shader_tones,
-            shader_enabled=row.shader_enabled,
+            background_mode=row.background_mode,
             snow_enabled=row.snow_enabled,
             snow_drifts_enabled=row.snow_drifts_enabled,
+            # a color dropped from ThemeColor stays in old rows
+            theme_enabled=row.theme_enabled,
+            theme_colors={
+                ThemeColor(name): value
+                for name, value in (row.theme_colors or {}).items()
+                if name in ThemeColor
+            },
+            custom_css=row.custom_css,
             has_logo=row.logo_extension is not None,
             has_favicon=row.favicon_extension is not None,
             has_app_icon=row.app_icon_extension is not None,
+            app_icon_maskable=row.app_icon_maskable,
             logo_content_type=row.logo_content_type,
             favicon_content_type=row.favicon_content_type,
             app_icon_content_type=row.app_icon_content_type,
@@ -356,6 +384,19 @@ class SettingsRepository:
         await self.session.refresh(row)
         return self._to_appearance_dto(row)
 
+    async def set_appearance_theme(self, data: UpdateAppearanceThemeDto) -> AppearanceSettingsDto:
+        row = await self._get_or_create_appearance(data.target)
+        row.theme_enabled = data.theme_enabled
+        row.theme_colors = {str(name): value for name, value in data.theme_colors.items()} or None
+        row.custom_css = data.custom_css or None
+
+        await self.session.flush()
+        await self.session.refresh(row)
+        return self._to_appearance_dto(row)
+
+    async def disable_appearance_themes(self) -> None:
+        await self.session.execute(update(AppearanceSettings).values(theme_enabled=False))
+
     async def reset_appearance_settings(self, target: AppearanceTarget) -> AppearanceSettingsDto:
         row = await self._get_or_create_appearance(target)
 
@@ -363,9 +404,10 @@ class SettingsRepository:
         row.primary_color = None
         row.shader_base = None
         row.shader_tones = None
-        row.shader_enabled = True
+        row.background_mode = BackgroundMode.ANIMATED
         row.snow_enabled = False
         row.snow_drifts_enabled = False
+        row.app_icon_maskable = False
 
         await self.session.flush()
         await self.session.refresh(row)

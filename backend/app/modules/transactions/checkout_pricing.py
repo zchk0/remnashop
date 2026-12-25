@@ -1,6 +1,7 @@
 import hmac
 from decimal import Decimal
 from typing import Optional, Union
+from uuid import UUID
 
 from loguru import logger
 
@@ -78,12 +79,17 @@ class CheckoutPricer:
         self._gateway_repository = gateway_repository
         self._transaction_repository = transaction_repository
 
+    async def known_squads(self) -> Optional[frozenset[UUID]]:
+        return await self._eligibility.known_squads()
+
     async def load_purchasable_plan(
         self,
         user_id: int,
         plan_id: int,
         plan_code: Optional[str],
         renew_subscription_id: Optional[int] = None,
+        *,
+        known_squads: Optional[frozenset[UUID]],
     ) -> tuple[PlanDto, UserDto]:
         plan = await self._plan_repository.get_by_id(plan_id)
         user = await self._user_repository.find_by_id(user_id)
@@ -95,15 +101,19 @@ class CheckoutPricer:
                 await self._eligibility.renewable([plan], user.id, renew_subscription_id)
             )
         else:
-            allowed = await self._eligibility.is_purchasable(plan, user) and link_code_matches(
-                plan, plan_code
-            )
+            allowed = await self._eligibility.is_purchasable(
+                plan, user, known_squads=known_squads
+            ) and link_code_matches(plan, plan_code)
         if not allowed:
             raise _plan_not_found(plan_id)
         return plan, user
 
     async def load_purchasable_plans(
-        self, user_id: int, items: list[CataloguePlanDto]
+        self,
+        user_id: int,
+        items: list[CataloguePlanDto],
+        *,
+        known_squads: Optional[frozenset[UUID]],
     ) -> tuple[dict[int, Union[PlanDto, AppError]], UserDto]:
         """load_purchasable_plan for a whole catalogue, each refusal in its plan's place."""
         user = await self._user_repository.find_by_id(user_id)
@@ -120,7 +130,10 @@ class CheckoutPricer:
             and item.plan_id in plans
             and link_code_matches(plans[item.plan_id], item.code)
         ]
-        allowed = {plan.id for plan in await self._eligibility.purchasable(sold, user)}
+        allowed = {
+            plan.id
+            for plan in await self._eligibility.purchasable(sold, user, known_squads=known_squads)
+        }
         loaded: dict[int, Union[PlanDto, AppError]] = {}
         for item in items:
             plan = plans.get(item.plan_id)
