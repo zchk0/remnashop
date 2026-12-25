@@ -3,6 +3,7 @@ import { AccessSettingsForm } from "@features/access-settings/AccessSettingsForm
 import { ExpiryDisableSettingsSection } from "@features/expiry-disable-settings/ExpiryDisableSettingsSection";
 import { GraceSettingsSection } from "@features/grace-settings/GraceSettingsSection";
 import { LegalDocumentsEditor } from "@features/legal-documents-editor/LegalDocumentsEditor";
+import { NotificationChatsForm } from "@features/notification-chats/NotificationChatsForm";
 import { OAuthSettingsForm } from "@features/oauth-settings/OAuthSettingsForm";
 import { ShopSettingsForm } from "@features/shop-settings/ShopSettingsForm";
 import { SupportSettingsForm } from "@features/support-settings/SupportSettingsForm";
@@ -20,6 +21,7 @@ export function GeneralSettingsPage() {
       {permissions.includes("GRACE_SETTINGS_VIEW") && <ExpiryDisableSettingsSection />}
       {permissions.includes("SHOP_SETTINGS_VIEW") && <SupportSettingsForm />}
       {permissions.includes("NOTIFICATION_SETTINGS_VIEW") && <WebPushSettingsForm />}
+      {permissions.includes("NOTIFICATION_SETTINGS_VIEW") && <NotificationChatsForm />}
       {(permissions.includes("SHOP_SETTINGS_VIEW") || permissions.includes("NOTIFICATION_SETTINGS_VIEW")) && (
         <TimeSettingsForm />
       )}

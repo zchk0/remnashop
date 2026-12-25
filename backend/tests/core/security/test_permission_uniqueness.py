@@ -49,6 +49,11 @@ _COMPANIONS = frozenset(
         # a bulk job's progress, readable with the list it was selected from
         "GetSubscriptionBulkJobUseCase",
         "GetUserBulkJobUseCase",
+        # the notification settings' team chats
+        "ListNotificationChatsUseCase",
+        "SaveNotificationChatUseCase",
+        "DeleteNotificationChatUseCase",
+        "SendTestToChatUseCase",
     }
 )
 

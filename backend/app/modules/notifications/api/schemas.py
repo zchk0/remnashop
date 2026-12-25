@@ -5,12 +5,19 @@ from typing import Final, Optional
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
 from app.core.dto import ResponseModel
+from app.modules.notifications.dto import NotificationGroup
 
 _EMAIL: Final[re.Pattern[str]] = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class NotificationChannelsResponse(ResponseModel):
     channels: dict[str, list[str]]
+    # only the types set apart from their group
+    event_channels: dict[str, list[str]]
+    # groups whose bot messages go to a shared chat instead of the admins
+    chat_only_groups: list[NotificationGroup]
+    # group -> its event types
+    event_types: dict[str, list[str]]
     available_groups: list[str]
     available_channels: list[str]
     is_push_configured: bool
@@ -19,6 +26,32 @@ class NotificationChannelsResponse(ResponseModel):
 
 class UpdateNotificationChannelsRequest(BaseModel):
     channels: dict[str, list[str]]
+    # event type -> channels; a type left out follows its group
+    event_channels: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class NotificationChatResponse(ResponseModel):
+    group: NotificationGroup
+    chat_id: int
+    chat_title: str
+    topic_id: Optional[int]
+    also_personal: bool
+    disabled_event_types: list[str]
+
+
+class NotificationChatListResponse(ResponseModel):
+    items: list[NotificationChatResponse]
+    total: int
+    # every group with its event types, configured or not
+    event_types: dict[str, list[str]]
+
+
+class SaveNotificationChatRequest(BaseModel):
+    # an id, @username or a t.me link, one to a topic included
+    chat: str = Field(min_length=1, max_length=255)
+    topic_id: Optional[int] = Field(default=None, ge=1, le=2_147_483_647)
+    also_personal: bool = False
+    disabled_event_types: list[str] = Field(default_factory=list, max_length=100)
 
 
 class NotificationSettingsResponse(ResponseModel):

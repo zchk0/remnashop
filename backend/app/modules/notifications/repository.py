@@ -4,6 +4,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db.models.notification_chat import NotificationChat
 from app.core.db.models.notification_settings import NotificationSettings
 from app.core.db.models.push_subscription import PushSubscription
 from app.core.db.models.user_session import UserSession
@@ -11,6 +12,8 @@ from app.core.db.singleton import SINGLETON_ID, get_or_create_singleton
 from app.core.enums import SessionAudience
 from app.core.utils.time import datetime_now
 from app.modules.notifications.dto import (
+    NotificationChatDto,
+    NotificationGroup,
     NotificationSettingsDto,
     PushSubscriptionDto,
     UpdateNotificationSettingsDto,
@@ -28,6 +31,36 @@ class NotificationRepository:
 
     def _to_push_subscription_dto(self, row: PushSubscription) -> PushSubscriptionDto:
         return PushSubscriptionDto.model_validate(row, from_attributes=True)
+
+    def _to_chat_dto(self, row: NotificationChat) -> NotificationChatDto:
+        return NotificationChatDto.model_validate(row, from_attributes=True)
+
+    async def list_chats(self) -> list[NotificationChatDto]:
+        rows = await self.session.scalars(select(NotificationChat).order_by(NotificationChat.group))
+        return [self._to_chat_dto(row) for row in rows]
+
+    async def find_chat(self, group: NotificationGroup) -> Optional[NotificationChatDto]:
+        row = await self.session.get(NotificationChat, group.value, populate_existing=True)
+        return self._to_chat_dto(row) if row is not None else None
+
+    async def save_chat(self, chat: NotificationChatDto) -> NotificationChatDto:
+        values = chat.model_dump(exclude={"group"})
+        stmt = (
+            pg_insert(NotificationChat)
+            .values(group=chat.group.value, **values)
+            .on_conflict_do_update(
+                index_elements=["group"], set_={**values, "updated_at": datetime_now()}
+            )
+            .returning(NotificationChat)
+            .execution_options(populate_existing=True)
+        )
+        return self._to_chat_dto((await self.session.execute(stmt)).scalar_one())
+
+    async def delete_chat(self, group: NotificationGroup) -> bool:
+        result = await self.session.execute(
+            delete(NotificationChat).where(NotificationChat.group == group.value)
+        )
+        return bool(getattr(result, "rowcount", 0))
 
     async def get_settings(self) -> NotificationSettingsDto:
         return self._to_settings_dto(await self.session.get(NotificationSettings, SINGLETON_ID))

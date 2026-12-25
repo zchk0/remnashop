@@ -6,6 +6,7 @@ from app.modules.notifications.telegram_data import TelegramCardDataLoader
 from app.modules.notifications.telegram_queue import AdminTelegramQueue
 from app.modules.notifications.usecases import (
     DeleteCustomerPushSubscriptionUseCase,
+    DeleteNotificationChatUseCase,
     DeletePushSubscriptionUseCase,
     DeliverNotificationUseCase,
     DrainAdminTelegramUseCase,
@@ -15,8 +16,11 @@ from app.modules.notifications.usecases import (
     GetNotificationSettingsUseCase,
     GetPushPublicKeyUseCase,
     ListCustomerPushSubscriptionsUseCase,
+    ListNotificationChatsUseCase,
     ListPushSubscriptionsUseCase,
+    SaveNotificationChatUseCase,
     SendTestPushUseCase,
+    SendTestToChatUseCase,
     SubscribeCustomerPushUseCase,
     SubscribePushUseCase,
     UpdateNotificationChannelsUseCase,
@@ -51,6 +55,10 @@ class NotificationsProvider(Provider):
         SendTestPushUseCase,
         DeliverNotificationUseCase,
         DrainAdminTelegramUseCase,
+        ListNotificationChatsUseCase,
+        SaveNotificationChatUseCase,
+        DeleteNotificationChatUseCase,
+        SendTestToChatUseCase,
     )
 
 

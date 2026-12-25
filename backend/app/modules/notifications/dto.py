@@ -1,9 +1,9 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum, auto
 from typing import Any, Final, Optional
 
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 
 from app.core.dto import BaseDto
 from app.modules.users import UserDto
@@ -153,17 +153,27 @@ def channels_for(user: UserDto, group: NotificationGroup) -> frozenset[Notificat
     return frozenset(NotificationChannel(c) for c in stored if c in _CHANNEL_VALUES)
 
 
+def event_channels(user: UserDto, event_type: str) -> frozenset[NotificationChannel]:
+    """One type's own choice, or its group's. Both live in the user's matrix: a group's
+    key and an event type's never match."""
+    group = group_of(event_type)
+    if group is None:
+        return frozenset()
+    stored = (user.notification_channels or {}).get(event_type)
+    if stored is None:
+        return channels_for(user, group)
+    return frozenset(NotificationChannel(c) for c in stored if c in _CHANNEL_VALUES)
+
+
 def bell_event_types(user: UserDto) -> frozenset[str]:
     shown = {NotificationChannel.PUSH}
     # without a linked Telegram the settings hide its column, so it couldn't be switched off
     if user.telegram_id is not None:
         shown.add(NotificationChannel.TELEGRAM)
-    return frozenset().union(
-        *(
-            event_types
-            for group, event_types in NOTIFICATION_GROUPS.items()
-            if channels_for(user, group) & shown
-        )
+    return frozenset(
+        event_type
+        for event_type in _GROUP_BY_EVENT_TYPE
+        if event_channels(user, event_type) & shown
     )
 
 
@@ -174,9 +184,21 @@ def effective_matrix(user: UserDto) -> dict[str, list[str]]:
     }
 
 
+def own_event_channels(user: UserDto) -> dict[str, list[str]]:
+    """The types set apart from their group."""
+    return {
+        event_type: sorted(channel.value for channel in event_channels(user, event_type))
+        for event_type in _GROUP_BY_EVENT_TYPE
+        if event_type in (user.notification_channels or {})
+    }
+
+
 @dataclass(frozen=True, kw_only=True)
 class NotificationChannelsDto:
     channels: dict[str, list[str]]
+    event_channels: dict[str, list[str]]
+    # groups whose cards go to a shared chat instead of the admins' own ones
+    chat_only_groups: list[NotificationGroup]
     is_push_configured: bool
     telegram_available: bool
 
@@ -242,6 +264,8 @@ class DeliverNotificationDto:
 class UpdateNotificationChannelsDto:
     # group -> channels; a group left out is switched off
     channels: dict[str, list[str]]
+    # event type -> channels; a type left out follows its group
+    event_channels: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -249,3 +273,35 @@ class SubscribedPushDto:
     subscription: PushSubscriptionDto
     # False when the browser was already registered and only moved to this account
     created: bool
+
+
+class NotificationChatDto(BaseModel):
+    """The Telegram group or channel one notification group is posted to."""
+
+    group: NotificationGroup
+    chat_id: int
+    chat_title: str
+    topic_id: Optional[int] = None
+    # False: admins get no message of their own for what the chat got
+    also_personal: bool = False
+    disabled_event_types: list[str] = []
+
+    def takes(self, event_type: str) -> bool:
+        return event_type not in self.disabled_event_types
+
+
+@dataclass(frozen=True, kw_only=True)
+class SaveNotificationChatDto:
+    group: NotificationGroup
+    # an id, @username or a t.me link, one to a topic included
+    chat: str
+    topic_id: Optional[int] = None
+    also_personal: bool = False
+    disabled_event_types: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, kw_only=True)
+class TelegramChatDto:
+    chat_id: int
+    title: str
+    topic_id: Optional[int]

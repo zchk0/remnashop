@@ -7,7 +7,9 @@ from app.modules.notifications.dto import (
     DEFAULT_NOTIFICATION_CHANNELS,
     NotificationChannel,
     UpdateNotificationChannelsDto,
+    bell_event_types,
     channels_for,
+    event_channels,
     group_of,
 )
 from app.modules.notifications.repository import NotificationRepository
@@ -94,3 +96,47 @@ async def test_update_rejects_unknown_groups_and_channels(
     update = UpdateNotificationChannelsUseCase(user_repository, notification_repository, uow)
     with pytest.raises(ValidationError):
         await update(owner, UpdateNotificationChannelsDto(channels=matrix))
+
+
+def test_a_types_own_choice_wins_over_its_groups(owner: UserDto) -> None:
+    user = owner.model_copy(
+        update={
+            "telegram_id": 1,
+            "notification_channels": {
+                "money": ["telegram"],
+                "SubscriptionRenewedEvent": [],
+                "customers": [],
+                "PromocodeActivatedEvent": ["push"],
+            },
+        }
+    )
+    assert event_channels(user, "SubscriptionPurchasedEvent") == {NotificationChannel.TELEGRAM}
+    assert event_channels(user, "SubscriptionRenewedEvent") == frozenset()
+    assert event_channels(user, "PromocodeActivatedEvent") == {NotificationChannel.PUSH}
+    shown = bell_event_types(user)
+    assert {"SubscriptionPurchasedEvent", "PromocodeActivatedEvent"} <= shown
+    assert not {"SubscriptionRenewedEvent", "ChannelTaskCompletedEvent"} & shown
+
+
+async def test_only_types_that_differ_from_their_group_are_stored(
+    owner: UserDto,
+    user_repository: UserRepository,
+    uow: UnitOfWork,
+    notification_repository: NotificationRepository,
+) -> None:
+    update = UpdateNotificationChannelsUseCase(user_repository, notification_repository, uow)
+    result = await update(
+        owner,
+        UpdateNotificationChannelsDto(
+            channels={"money": ["telegram", "push"]},
+            event_channels={
+                "SubscriptionRenewedEvent": ["push"],
+                "SubscriptionPurchasedEvent": ["push", "telegram"],
+            },
+        ),
+    )
+    assert result.event_channels == {"SubscriptionRenewedEvent": ["push"]}
+    with pytest.raises(ValidationError):
+        await update(
+            owner, UpdateNotificationChannelsDto(channels={}, event_channels={"Nope": ["push"]})
+        )

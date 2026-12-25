@@ -10,10 +10,12 @@ from app.core.exceptions import RetryableTaskError
 from app.modules.notifications.dto import (
     DeliverNotificationDto,
     NotificationChannel,
+    NotificationChatDto,
     NotificationGroup,
     PushMessage,
 )
 from app.modules.notifications.render import NotificationRenderer
+from app.modules.notifications.repository import NotificationRepository
 from app.modules.notifications.telegram_data import CardData
 from app.modules.notifications.usecases import DeliverNotificationUseCase
 from app.modules.notifications.usecases import deliver_notification as deliver_module
@@ -83,6 +85,7 @@ class FakeTelegramQueue:
     def __init__(self) -> None:
         self.calls: list[tuple[int, str]] = []
         self.markups: list[Optional[dict[str, Any]]] = []
+        self.topics: list[tuple[Optional[int], bool]] = []
 
     async def send(
         self,
@@ -91,11 +94,16 @@ class FakeTelegramQueue:
         chat_id: int,
         text: str,
         reply_markup: Optional[dict[str, Any]] = None,
-    ) -> None:
+        *,
+        topic_id: Optional[int] = None,
+        shared: bool = False,
+    ) -> bool:
         self.calls.append((chat_id, text))
+        self.topics.append((topic_id, shared))
         self.markups.append(reply_markup)
         if chat_id == BROKEN_CHAT:
             raise RuntimeError("unexpected client error")
+        return chat_id != BLOCKED_CHAT
 
 
 @pytest.fixture
@@ -112,6 +120,7 @@ def _use_case(
 ) -> DeliverNotificationUseCase:
     return DeliverNotificationUseCase(
         user_repository,
+        NotificationRepository(user_repository.session),
         uow,
         push,  # type: ignore[arg-type]
         FakeRendererFactory(),  # type: ignore[arg-type]
@@ -300,6 +309,7 @@ async def test_failure_before_sending_is_retryable(
 
     use_case = DeliverNotificationUseCase(
         user_repository,
+        NotificationRepository(user_repository.session),
         uow,
         FakePush(),  # type: ignore[arg-type]
         BrokenFactory(),  # type: ignore[arg-type]
@@ -556,3 +566,123 @@ async def test_configuration_error_delivered_to_admins(
     )
 
     assert {user_id for user_id, _ in push.sent} == {owner.id}
+
+
+_TEAM_CHAT: int = -100500
+
+
+@pytest.mark.parametrize(
+    ("chat_id", "also_personal", "disabled", "sent_to"),
+    [
+        (_TEAM_CHAT, False, [], [_TEAM_CHAT]),
+        (_TEAM_CHAT, True, [], [_TEAM_CHAT, 777]),
+        # a type kept out of the chat goes by the admins' own settings
+        (_TEAM_CHAT, False, ["LoginFailedEvent"], [777]),
+        # the chat refused or broke: the alert isn't lost
+        (BLOCKED_CHAT, False, [], [BLOCKED_CHAT, 777]),
+        (BROKEN_CHAT, False, [], [BROKEN_CHAT, 777]),
+    ],
+)
+async def test_a_groups_chat_takes_its_cards(
+    user_repository: UserRepository,
+    notification_repository: NotificationRepository,
+    uow: UnitOfWork,
+    telegram_queue: FakeTelegramQueue,
+    chat_id: int,
+    also_personal: bool,
+    disabled: list[str],
+    sent_to: list[int],
+) -> None:
+    admin = await _staff(user_repository, uow, "admin", telegram_id=777)
+    async with uow:
+        await notification_repository.save_chat(
+            NotificationChatDto(
+                group=NotificationGroup.SECURITY,
+                chat_id=chat_id,
+                chat_title="Team",
+                topic_id=45,
+                also_personal=also_personal,
+                disabled_event_types=disabled,
+            )
+        )
+    push = FakePush()
+
+    await _use_case(user_repository, uow, push, "token", telegram_queue).system(_login_failed())
+
+    assert [call[0] for call in telegram_queue.calls] == sent_to
+    # push has nothing to do with the chat
+    assert [user_id for user_id, _ in push.sent] == [admin.id]
+    if chat_id in sent_to:
+        assert telegram_queue.topics[0] == (45, True)
+        assert telegram_queue.markups[0] is None
+
+
+async def test_a_chat_gets_one_card_with_no_admin_listening(
+    user_repository: UserRepository,
+    notification_repository: NotificationRepository,
+    uow: UnitOfWork,
+    telegram_queue: FakeTelegramQueue,
+) -> None:
+    for index in range(2):
+        admin = await _staff(user_repository, uow, f"admin{index}", telegram_id=700 + index)
+        async with uow:
+            await user_repository.set_notification_channels(admin.id, {"security": []})
+    async with uow:
+        await notification_repository.save_chat(
+            NotificationChatDto(
+                group=NotificationGroup.SECURITY, chat_id=_TEAM_CHAT, chat_title="Team"
+            )
+        )
+
+    await _use_case(user_repository, uow, FakePush(), "token", telegram_queue).system(
+        _login_failed()
+    )
+
+    assert [call[0] for call in telegram_queue.calls] == [_TEAM_CHAT]
+
+
+async def test_a_chat_does_not_show_a_staff_address(
+    user_repository: UserRepository,
+    notification_repository: NotificationRepository,
+    uow: UnitOfWork,
+    telegram_queue: FakeTelegramQueue,
+) -> None:
+    await _user(user_repository, uow, "owner", Role.OWNER, telegram_id=777)
+    async with uow:
+        await notification_repository.save_chat(
+            NotificationChatDto(
+                group=NotificationGroup.SECURITY,
+                chat_id=_TEAM_CHAT,
+                chat_title="Team",
+                also_personal=True,
+            )
+        )
+
+    await _use_case(user_repository, uow, FakePush(), "token", telegram_queue).system(
+        DeliverNotificationDto(
+            event_type="LoginFailedEvent",
+            payload={"login": "x"},
+            actor_id=None,
+            ip_address="1.2.3.4",
+        )
+    )
+
+    texts = dict(telegram_queue.calls)
+    assert "1.2.3.4" not in texts[_TEAM_CHAT]
+    assert "1.2.3.4" in texts[777]
+
+
+async def test_a_types_own_channels_decide_the_delivery(
+    user_repository: UserRepository, uow: UnitOfWork, telegram_queue: FakeTelegramQueue
+) -> None:
+    admin = await _staff(user_repository, uow, "admin", telegram_id=777)
+    async with uow:
+        await user_repository.set_notification_channels(
+            admin.id, {"security": ["push", "telegram"], "LoginFailedEvent": ["push"]}
+        )
+    push = FakePush()
+
+    await _use_case(user_repository, uow, push, "token", telegram_queue).system(_login_failed())
+
+    assert len(push.sent) == 1
+    assert telegram_queue.calls == []

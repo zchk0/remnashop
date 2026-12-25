@@ -134,7 +134,7 @@ async def test_a_card_moved_under_the_drain_is_not_popped(
 
     # another drain or a trim already took "first": popping blindly would lose "second"
     await redis.lpop(telegram_queue._QUEUE)  # type: ignore[misc]
-    await queue._pop_if_head("first")
+    await queue._pop_if_head("first", "")
 
     assert await redis.lrange(telegram_queue._QUEUE, 0, -1) == ["second"]  # type: ignore[misc]
 
@@ -169,3 +169,25 @@ async def test_without_a_token_the_queue_is_kept(
 
     assert await drain.system() == 0
     assert await redis.llen(telegram_queue._QUEUE) == 1  # type: ignore[misc]
+
+
+async def test_a_flooded_team_chat_does_not_hold_the_admins_cards(
+    monkeypatch: pytest.MonkeyPatch, queue: AdminTelegramQueue, redis: Redis
+) -> None:
+    session = use_fake_bot(monkeypatch, _replies(flood(120)))
+
+    assert await queue.send(_TOKEN, None, -100, "chat", topic_id=45, shared=True)
+    assert await queue.send(_TOKEN, None, 1, "own")
+
+    assert _sent(session) == [(-100, "chat"), (1, "own")]
+    await redis.delete(telegram_queue._HOLD + telegram_queue._SHARED_SUFFIX)
+    assert await queue.drain(_TOKEN, None) == 1
+    topics = [p.get("message_thread_id") for p in session.called("sendMessage")]
+    assert topics == [45, None, 45]
+
+
+async def test_a_refused_card_is_reported(
+    monkeypatch: pytest.MonkeyPatch, queue: AdminTelegramQueue
+) -> None:
+    use_fake_bot(monkeypatch, _replies(refusal(403, "Forbidden: bot was kicked")))
+    assert not await queue.send(_TOKEN, None, -100, "chat", shared=True)

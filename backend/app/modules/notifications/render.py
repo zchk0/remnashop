@@ -120,6 +120,10 @@ class NotificationRenderer:
         }
         self._default_locale = default_locale
 
+    @property
+    def default_locale(self) -> Locale:
+        return self._default_locale
+
     def render(
         self, locale: Locale, event_type: str, args: dict[str, Union[str, int]]
     ) -> tuple[str, str]:

@@ -8628,6 +8628,12 @@
           "METHOD_NOT_ALLOWED",
           "NAME_INVALID",
           "NOTIFICATION_CHANNELS_INVALID",
+          "NOTIFICATION_CHAT_BOT_NOT_CONFIGURED",
+          "NOTIFICATION_CHAT_INVALID",
+          "NOTIFICATION_CHAT_NOT_ACCESSIBLE",
+          "NOTIFICATION_CHAT_NOT_FOUND",
+          "NOTIFICATION_CHAT_TELEGRAM_UNAVAILABLE",
+          "NOTIFICATION_CHAT_TOPIC_INVALID",
           "NOT_AUTHENTICATED",
           "NOT_FOUND",
           "OAUTH_ACCOUNT_LINKED_ELSEWHERE",
@@ -11721,6 +11727,33 @@
             "title": "Channels",
             "type": "object"
           },
+          "chat_only_groups": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationGroup"
+            },
+            "title": "Chat Only Groups",
+            "type": "array"
+          },
+          "event_channels": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Event Channels",
+            "type": "object"
+          },
+          "event_types": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Event Types",
+            "type": "object"
+          },
           "is_push_configured": {
             "title": "Is Push Configured",
             "type": "boolean"
@@ -11732,6 +11765,9 @@
         },
         "required": [
           "channels",
+          "event_channels",
+          "chat_only_groups",
+          "event_types",
           "available_groups",
           "available_channels",
           "is_push_configured",
@@ -11739,6 +11775,99 @@
         ],
         "title": "NotificationChannelsResponse",
         "type": "object"
+      },
+      "NotificationChatListResponse": {
+        "properties": {
+          "event_types": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Event Types",
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationChatResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "event_types"
+        ],
+        "title": "NotificationChatListResponse",
+        "type": "object"
+      },
+      "NotificationChatResponse": {
+        "properties": {
+          "also_personal": {
+            "title": "Also Personal",
+            "type": "boolean"
+          },
+          "chat_id": {
+            "title": "Chat Id",
+            "type": "integer"
+          },
+          "chat_title": {
+            "title": "Chat Title",
+            "type": "string"
+          },
+          "disabled_event_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Disabled Event Types",
+            "type": "array"
+          },
+          "group": {
+            "$ref": "#/components/schemas/NotificationGroup"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "group",
+          "chat_id",
+          "chat_title",
+          "topic_id",
+          "also_personal",
+          "disabled_event_types"
+        ],
+        "title": "NotificationChatResponse",
+        "type": "object"
+      },
+      "NotificationGroup": {
+        "enum": [
+          "security",
+          "failures",
+          "infrastructure",
+          "broadcasts",
+          "reports",
+          "money",
+          "customers",
+          "subscriptions"
+        ],
+        "title": "NotificationGroup",
+        "type": "string"
       },
       "NotificationSettingsResponse": {
         "properties": {
@@ -18899,6 +19028,47 @@
         "title": "S3ConnectionTestResponse",
         "type": "object"
       },
+      "SaveNotificationChatRequest": {
+        "properties": {
+          "also_personal": {
+            "default": false,
+            "title": "Also Personal",
+            "type": "boolean"
+          },
+          "chat": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Chat",
+            "type": "string"
+          },
+          "disabled_event_types": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Disabled Event Types",
+            "type": "array"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "required": [
+          "chat"
+        ],
+        "title": "SaveNotificationChatRequest",
+        "type": "object"
+      },
       "SavedMethodListResponse": {
         "properties": {
           "items": {
@@ -24276,6 +24446,16 @@
               "type": "array"
             },
             "title": "Channels",
+            "type": "object"
+          },
+          "event_channels": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Event Channels",
             "type": "object"
           }
         },

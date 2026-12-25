@@ -1,7 +1,23 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@shared/api/http";
 import type { ApiSchema } from "@shared/api/schemas";
+import { allValues } from "@shared/lib/all-values";
 
 export type NotificationChannels = ApiSchema<"NotificationChannelsResponse">;
+
+export type NotificationChat = ApiSchema<"NotificationChatResponse">;
+
+export type NotificationGroup = NotificationChat["group"];
+
+export const NOTIFICATION_GROUPS = allValues<NotificationGroup>()([
+  "security",
+  "failures",
+  "infrastructure",
+  "broadcasts",
+  "reports",
+  "money",
+  "customers",
+  "subscriptions",
+]);
 
 export type PushSubscriptionItem = ApiSchema<"PushSubscriptionResponse">;
 
@@ -15,10 +31,32 @@ export function getNotificationChannels(signal?: AbortSignal): Promise<Notificat
   return apiGet<NotificationChannels>("/notifications/channels", signal);
 }
 
-export function updateNotificationChannels(channels: Record<string, string[]>): Promise<NotificationChannels> {
-  return apiPut<NotificationChannels, ApiSchema<"UpdateNotificationChannelsRequest">>("/notifications/channels", {
-    channels,
-  });
+export function updateNotificationChannels(
+  body: ApiSchema<"UpdateNotificationChannelsRequest">,
+): Promise<NotificationChannels> {
+  return apiPut<NotificationChannels, ApiSchema<"UpdateNotificationChannelsRequest">>("/notifications/channels", body);
+}
+
+export function listNotificationChats(signal?: AbortSignal): Promise<ApiSchema<"NotificationChatListResponse">> {
+  return apiGet<ApiSchema<"NotificationChatListResponse">>("/notifications/settings/chats", signal);
+}
+
+export function saveNotificationChat(
+  group: NotificationGroup,
+  body: ApiSchema<"SaveNotificationChatRequest">,
+): Promise<NotificationChat> {
+  return apiPut<NotificationChat, ApiSchema<"SaveNotificationChatRequest">>(
+    `/notifications/settings/chats/${group}`,
+    body,
+  );
+}
+
+export function deleteNotificationChat(group: NotificationGroup): Promise<void> {
+  return apiDelete<void>(`/notifications/settings/chats/${group}`);
+}
+
+export function testNotificationChat(group: NotificationGroup): Promise<void> {
+  return apiPost<void, Record<string, never>>(`/notifications/settings/chats/${group}/actions/test`, {});
 }
 
 export function getPushPublicKey(): Promise<ApiSchema<"PushPublicKeyResponse">> {

@@ -8,6 +8,7 @@ from app.modules.notifications.dto import (
     NotificationChannel,
     NotificationChannelsDto,
     UpdateNotificationChannelsDto,
+    group_of,
 )
 from app.modules.notifications.repository import NotificationRepository
 from app.modules.notifications.usecases._channels import to_channels_dto
@@ -34,9 +35,16 @@ class UpdateNotificationChannelsUseCase(
     ) -> NotificationChannelsDto:
         known_channels = {c.value for c in NotificationChannel}
         requested = data.channels
-        unknown = (set(requested) - NOTIFICATION_GROUPS.keys()) | {
-            c for channels in requested.values() for c in channels if c not in known_channels
-        }
+        unknown = (
+            (set(requested) - NOTIFICATION_GROUPS.keys())
+            | {event_type for event_type in data.event_channels if group_of(event_type) is None}
+            | {
+                c
+                for channels in (*requested.values(), *data.event_channels.values())
+                for c in channels
+                if c not in known_channels
+            }
+        )
         if unknown:
             raise ValidationError(
                 f"Unknown notification groups or channels: {', '.join(sorted(unknown))}",
@@ -45,6 +53,12 @@ class UpdateNotificationChannelsUseCase(
         matrix = {
             group.value: sorted(set(requested.get(group, []))) for group in NOTIFICATION_GROUPS
         }
+        for event_type, channels in data.event_channels.items():
+            own = sorted(set(channels))
+            group = group_of(event_type)
+            # the same as the group's: the type goes on following it
+            if group is not None and own != matrix[group]:
+                matrix[event_type] = own
         async with self._uow:
             await self._user_repository.set_notification_channels(actor.id, matrix)
             updated = actor.model_copy(update={"notification_channels": matrix})

@@ -39,6 +39,7 @@ from app.core.db.models.legal_document import (
     LegalDocumentRevision,
 )
 from app.core.db.models.loyalty_settings import LoyaltySettings
+from app.core.db.models.notification_chat import NotificationChat
 from app.core.db.models.notification_settings import NotificationSettings
 from app.core.db.models.oauth_identity import OAuthIdentity
 from app.core.db.models.oauth_settings import OAuthSettings
@@ -114,6 +115,7 @@ __all__ = [
     "LegalDocument",
     "LegalDocumentRevision",
     "LoyaltySettings",
+    "NotificationChat",
     "NotificationSettings",
     "OAuthIdentity",
     "OAuthSettings",

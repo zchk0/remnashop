@@ -1,22 +1,12 @@
 import type { ParseKeys } from "i18next";
-import {
-  Bell,
-  BellRing,
-  CalendarX,
-  ChartColumn,
-  CircleAlert,
-  Send,
-  Server,
-  ShieldAlert,
-  ShoppingCart,
-  Users,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Bell, BellRing, ChevronDown, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { getNotificationChannels, sendTestPush, updateNotificationChannels } from "@entities/notifications/api";
 import type { NotificationChannels } from "@entities/notifications/api";
+import { EventTypeRows } from "@entities/notifications/EventTypeRows";
+import { notificationGroupIcon } from "@entities/notifications/groups";
 import { pushApi } from "@entities/notifications/push-api";
 import { usePermissions } from "@entities/user/use-current-user";
 import { getErrorMessage } from "@shared/api/http";
@@ -34,18 +24,6 @@ import { Switch } from "@shared/ui/glass/Switch";
 import { Spinner } from "@shared/ui/Spinner";
 import { PushDevicesList } from "@features/notification-settings/PushDevicesList";
 
-// Mirrors NOTIFICATION_GROUPS (backend/app/modules/notifications/dto.py); an
-// unknown group from the server still renders, just with the fallback icon.
-const GROUP_ICONS: Record<string, LucideIcon> = {
-  security: ShieldAlert,
-  failures: CircleAlert,
-  money: ShoppingCart,
-  infrastructure: Server,
-  customers: Users,
-  subscriptions: CalendarX,
-  reports: ChartColumn,
-};
-
 const PUSH_ERRORS: Record<Exclude<EnablePushResult, "subscribed">, ParseKeys> = {
   denied: "profile.notifications.push.denied",
   "not-configured": "profile.notifications.push.notConfiguredError",
@@ -61,6 +39,7 @@ export function NotificationChannelsForm() {
   // null until the browser says: the switch shouldn't flip on in front of the user
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [isTogglingPush, setIsTogglingPush] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [devicesVersion, setDevicesVersion] = useState(0);
   const support = detectPushSupport();
   useLoadGateHold(pushOn === null);
@@ -74,15 +53,10 @@ export function NotificationChannelsForm() {
 
   if (!canView) return null;
 
-  const toggle = async (current: NotificationChannels, group: string, channel: string) => {
+  const save = async (current: NotificationChannels, next: Pick<NotificationChannels, "channels" | "event_channels">) => {
     // dropped rather than disabled: greying every switch for each save would flicker
     if (isSaving) return;
-    const chosen = current.channels[group] ?? [];
-    const next = {
-      ...current.channels,
-      [group]: chosen.includes(channel) ? chosen.filter((c) => c !== channel) : [...chosen, channel],
-    };
-    setData({ ...current, channels: next });
+    setData({ ...current, ...next });
     setIsSaving(true);
     try {
       setData(await updateNotificationChannels(next));
@@ -93,6 +67,29 @@ export function NotificationChannelsForm() {
       setIsSaving(false);
     }
   };
+
+  // a group's switch moves every type in it, those set apart too
+  const setGroup = (current: NotificationChannels, group: string, channel: string, on: boolean) =>
+    save(current, {
+      channels: { ...current.channels, [group]: withChannel(current.channels[group] ?? [], channel, on) },
+      event_channels: {
+        ...current.event_channels,
+        ...Object.fromEntries(
+          typesOf(current, group)
+            .filter((type) => type in current.event_channels)
+            .map((type) => [type, withChannel(current.event_channels[type], channel, on)]),
+        ),
+      },
+    });
+
+  const setType = (current: NotificationChannels, group: string, type: string, channel: string, on: boolean) =>
+    save(current, {
+      channels: current.channels,
+      event_channels: {
+        ...current.event_channels,
+        [type]: withChannel(channelsOf(current, group, type), channel, on),
+      },
+    });
 
   const togglePush = async (on: boolean) => {
     setIsTogglingPush(true);
@@ -140,6 +137,30 @@ export function NotificationChannelsForm() {
   // the bot's column only once Telegram is linked: until then it has nowhere to send
   const shownChannels = (data: NotificationChannels) =>
     data.available_channels.filter((channel) => channel !== "telegram" || data.telegram_available);
+
+  const describeGroup = (data: NotificationChannels, group: string) => {
+    const types = typesOf(data, group);
+    const partial = shownChannels(data).flatMap((channel) => {
+      const enabled = types.filter((type) => channelsOf(data, group, type).includes(channel)).length;
+      return enabled > 0 && enabled < types.length
+        ? [
+            t("profile.notifications.partial", {
+              channel: t(`profile.notifications.channels.${channel}` as ParseKeys),
+              enabled,
+              total: types.length,
+            }),
+          ]
+        : [];
+    });
+    const inChat = data.telegram_available && data.chat_only_groups.some((other) => other === group);
+    return (
+      <>
+        {t(`profile.notifications.groups.${group}.description` as ParseKeys)}
+        {partial.length > 0 && <span className="block text-foreground/80">{partial.join(" · ")}</span>}
+        {inChat && <span className="block text-primary">{t("profile.notifications.chatOnly")}</span>}
+      </>
+    );
+  };
 
   return (
     <Section
@@ -190,20 +211,51 @@ export function NotificationChannelsForm() {
             </div>
             <SectionRows flush>
               {state.data.available_groups.map((group) => {
-                const chosen = state.data.channels[group] ?? [];
+                const types = typesOf(state.data, group);
+                const folds = types.length > 1;
+                const isOpen = folds && openGroup === group;
+                const title = t(`profile.notifications.groups.${group}.title` as ParseKeys);
                 return (
                   <Row
                     key={group}
-                    icon={GROUP_ICONS[group] ?? Bell}
-                    label={t(`profile.notifications.groups.${group}.title` as ParseKeys)}
-                    description={t(`profile.notifications.groups.${group}.description` as ParseKeys)}
+                    icon={notificationGroupIcon(group)}
+                    label={
+                      folds ? (
+                        // beside the name, not in the Row's own column: that would push the switches under the text on a phone
+                        <>
+                          {title}
+                          <ChevronDown
+                            className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
+                          />
+                        </>
+                      ) : (
+                        title
+                      )
+                    }
+                    description={describeGroup(state.data, group)}
+                    onClick={folds ? () => setOpenGroup(isOpen ? null : group) : undefined}
+                    expanded={folds ? isOpen : undefined}
+                    chevron={false}
+                    panel={
+                      <EventTypeRows eventTypes={types}>
+                        {(type) =>
+                          shownChannels(state.data).map((channel) => (
+                            <Switch
+                              key={channel}
+                              checked={channelsOf(state.data, group, type).includes(channel)}
+                              onChange={(on) => void setType(state.data, group, type, channel, on)}
+                            />
+                          ))
+                        }
+                      </EventTypeRows>
+                    }
                   >
                     {shownChannels(state.data).map((channel) => (
                       // push stays switchable while not configured: the bell lists the chosen groups too
                       <Switch
                         key={channel}
-                        checked={chosen.includes(channel)}
-                        onChange={() => void toggle(state.data, group, channel)}
+                        checked={types.some((type) => channelsOf(state.data, group, type).includes(channel))}
+                        onChange={(on) => void setGroup(state.data, group, channel, on)}
                       />
                     ))}
                   </Row>
@@ -231,4 +283,18 @@ export function NotificationChannelsForm() {
       )}
     </Section>
   );
+}
+
+function typesOf(data: NotificationChannels, group: string): string[] {
+  return data.event_types[group] ?? [];
+}
+
+// a type follows its group until it's set apart
+function channelsOf(data: NotificationChannels, group: string, type: string): string[] {
+  return data.event_channels[type] ?? data.channels[group] ?? [];
+}
+
+function withChannel(channels: string[], channel: string, on: boolean): string[] {
+  const others = channels.filter((other) => other !== channel);
+  return on ? [...others, channel] : others;
 }

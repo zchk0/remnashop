@@ -10,10 +10,13 @@ from app.api.errors import error_responses
 from app.core.actor import Actor
 from app.modules.notifications.api.schemas import (
     NotificationChannelsResponse,
+    NotificationChatListResponse,
+    NotificationChatResponse,
     NotificationSettingsResponse,
     PushPublicKeyResponse,
     PushSubscriptionListResponse,
     PushSubscriptionResponse,
+    SaveNotificationChatRequest,
     SubscribePushRequest,
     TestPushResponse,
     UpdateNotificationChannelsRequest,
@@ -23,18 +26,24 @@ from app.modules.notifications.dto import (
     NOTIFICATION_GROUPS,
     NotificationChannel,
     NotificationChannelsDto,
+    NotificationGroup,
+    SaveNotificationChatDto,
     SubscribePushDto,
     UpdateNotificationChannelsDto,
     UpdateNotificationSettingsDto,
 )
 from app.modules.notifications.usecases import (
+    DeleteNotificationChatUseCase,
     DeletePushSubscriptionUseCase,
     GenerateVapidKeysUseCase,
     GetNotificationChannelsUseCase,
     GetNotificationSettingsUseCase,
     GetPushPublicKeyUseCase,
+    ListNotificationChatsUseCase,
     ListPushSubscriptionsUseCase,
+    SaveNotificationChatUseCase,
     SendTestPushUseCase,
+    SendTestToChatUseCase,
     SubscribePushUseCase,
     UpdateNotificationChannelsUseCase,
     UpdateNotificationSettingsUseCase,
@@ -45,10 +54,15 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 settings_router = APIRouter(prefix="/notifications/settings", tags=["notifications"])
 
 
+def _event_types() -> dict[str, list[str]]:
+    return {group: sorted(event_types) for group, event_types in NOTIFICATION_GROUPS.items()}
+
+
 def _channels_response(dto: NotificationChannelsDto) -> NotificationChannelsResponse:
     return NotificationChannelsResponse.model_validate(
         {
             **asdict(dto),
+            "event_types": _event_types(),
             "available_groups": list(NOTIFICATION_GROUPS),
             "available_channels": [c.value for c in NotificationChannel],
         }
@@ -74,7 +88,12 @@ async def update_notification_channels(
     actor: UserDto = Depends(require_admin_user),
 ) -> NotificationChannelsResponse:
     return _channels_response(
-        await use_case(actor, UpdateNotificationChannelsDto(channels=body.channels))
+        await use_case(
+            actor,
+            UpdateNotificationChannelsDto(
+                channels=body.channels, event_channels=body.event_channels
+            ),
+        )
     )
 
 
@@ -192,3 +211,66 @@ async def generate_vapid_keys(
     actor: UserDto = Depends(require_admin_user),
 ) -> NotificationSettingsResponse:
     return NotificationSettingsResponse.model_validate(await use_case(actor), from_attributes=True)
+
+
+@settings_router.get("/chats", response_model=NotificationChatListResponse)
+@inject
+async def list_notification_chats(
+    use_case: FromDishka[ListNotificationChatsUseCase],
+    actor: Actor = Depends(require_admin),
+) -> NotificationChatListResponse:
+    items = await use_case(actor)
+    return NotificationChatListResponse(
+        items=[NotificationChatResponse.model_validate(i, from_attributes=True) for i in items],
+        total=len(items),
+        event_types=_event_types(),
+    )
+
+
+@settings_router.put(
+    "/chats/{group}", response_model=NotificationChatResponse, responses=error_responses(400)
+)
+@inject
+async def save_notification_chat(
+    group: NotificationGroup,
+    body: SaveNotificationChatRequest,
+    use_case: FromDishka[SaveNotificationChatUseCase],
+    actor: Actor = Depends(require_admin),
+) -> NotificationChatResponse:
+    saved = await use_case(
+        actor,
+        SaveNotificationChatDto(
+            group=group,
+            chat=body.chat,
+            topic_id=body.topic_id,
+            also_personal=body.also_personal,
+            disabled_event_types=body.disabled_event_types,
+        ),
+    )
+    return NotificationChatResponse.model_validate(saved, from_attributes=True)
+
+
+@settings_router.delete(
+    "/chats/{group}", status_code=status.HTTP_204_NO_CONTENT, responses=error_responses(404)
+)
+@inject
+async def delete_notification_chat(
+    group: NotificationGroup,
+    use_case: FromDishka[DeleteNotificationChatUseCase],
+    actor: Actor = Depends(require_admin),
+) -> None:
+    await use_case(actor, group)
+
+
+@settings_router.post(
+    "/chats/{group}/actions/test",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(400, 404),
+)
+@inject
+async def send_test_to_notification_chat(
+    group: NotificationGroup,
+    use_case: FromDishka[SendTestToChatUseCase],
+    actor: Actor = Depends(require_admin),
+) -> None:
+    await use_case(actor, group)
