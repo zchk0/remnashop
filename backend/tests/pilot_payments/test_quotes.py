@@ -1,9 +1,11 @@
 from dataclasses import replace
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from dishka import AsyncContainer
+from remnapy.controllers import UsersController
 from sqlalchemy import update
 
 from app.core.db.models.bot_settings import BotSettings
@@ -13,12 +15,17 @@ from app.core.exceptions import ConflictError
 from app.modules.plans.dto import SetPlanDurationDto
 from app.modules.settings.dto import UpdateShopSettingsDto
 from app.modules.settings.repository import SettingsRepository
+from app.modules.subscriptions.lifecycle import SubscriptionLifecycleService
 from app.modules.transactions.checkout_pricing import CheckoutPricer
 from app.modules.transactions.device_quote_response import device_methods
-from app.modules.transactions.dto import CataloguePlanDto, CheckTransactionPaymentDto
+from app.modules.transactions.dto import (
+    CataloguePlanDto,
+    CheckTransactionPaymentDto,
+    QuoteCheckoutDto,
+)
 from app.modules.transactions.gateways.platega import PlategaGateway
 from app.modules.transactions.gateways.valutix import ValutixGateway
-from app.modules.transactions.usecases import QuoteCatalogueUseCase
+from app.modules.transactions.usecases import QuoteCatalogueUseCase, QuoteCheckoutUseCase
 from app.modules.users.repository import UserRepository
 from tests.fakes.dispatch import RecordingDispatch
 from tests.fakes.events import RecordingEventPublisher
@@ -194,3 +201,103 @@ async def test_app_quote_of_many_plans(
     if purchase is PurchaseType.CHANGE:
         refused = await _quote(test_container, user_id, replace(asked, target_id=target + 1000))
         assert refused.plans[plan.id].refusal is not None
+
+
+@pytest.mark.parametrize(("used_percent", "unlimited"), [(0, False), (85, False), (85, True)])
+async def test_app_quote_of_a_credited_change_is_checkouts(
+    test_container,
+    user_id,
+    plan,
+    plan_repository,
+    session,
+    subscription_repository,
+    gateway_repository,
+    uow,
+    monkeypatch,
+    used_percent,
+    unlimited,
+):
+    async with uow:
+        await session.merge(BotSettings(id=1, username="pilot_example_bot"))
+        await gateway_repository.update_settings(
+            PaymentGatewayType.YOOKASSA, {"shop_id": "123", "api_key": "test"}
+        )
+        for kind in (PaymentGatewayType.YOOKASSA, PaymentGatewayType.TELEGRAM_STARS):
+            await gateway_repository.set_active(kind, True)
+            await gateway_repository.set_channels(
+                kind, telegram_enabled=True, cabinet_enabled=False
+            )
+        await gateway_repository.set_markup(PaymentGatewayType.YOOKASSA, None, Decimal("10"))
+        await plan_repository.set_durations(
+            plan.id,
+            [
+                SetPlanDurationDto(days=days, order_index=index, base_price=Decimal(price))
+                for index, (days, price) in enumerate(((30, 300), (90, 700), (0, 5000)))
+            ],
+        )
+        await SettingsRepository(session).update_shop_settings(
+            UpdateShopSettingsDto(
+                plan_change_credit_enabled=True,
+                plan_change_traffic_cap_enabled=True,
+                fields_set=frozenset(
+                    {"plan_change_credit_enabled", "plan_change_traffic_cap_enabled"}
+                ),
+            )
+        )
+        target = await _seed_subscription(
+            subscription_repository, user_id=user_id, remnawave_user_id=81828, plan_id=plan.id + 100
+        )
+        if unlimited:
+            await _make_unlimited(subscription_repository, target)
+
+    asked_panel = read_segments = 0
+    read = SubscriptionLifecycleService.credit_segments
+
+    async def panel_user(*args, **kwargs):
+        nonlocal asked_panel
+        asked_panel += 1
+        return SimpleNamespace(used_traffic_bytes=used_percent * 1024**3)
+
+    async def segments(*args, **kwargs):
+        nonlocal read_segments
+        read_segments += 1
+        return await read(*args, **kwargs)
+
+    monkeypatch.setattr(UsersController, "get_user_by_id", panel_user)
+    monkeypatch.setattr(SubscriptionLifecycleService, "credit_segments", segments)
+
+    result = await _quote(
+        test_container,
+        user_id,
+        CataloguePlanDto(
+            plan_id=plan.id, days=[30, 90, 0], purchase=PurchaseType.CHANGE, target_id=target
+        ),
+    )
+    assert (read_segments, asked_panel) == (1, 0 if unlimited else 1)
+    assert result.depends_on_usage
+
+    durations = result.plans[plan.id].durations
+    assert list(durations) == [30, 90, 0]
+    async with test_container() as scope:
+        actor = await (await scope.get(UserRepository)).find_by_id(user_id)
+        checkout = await scope.get(QuoteCheckoutUseCase)
+        for days, rows in durations.items():
+            assert {row.method.currency for row in rows} == {Currency.RUB, Currency.XTR}
+            for row in rows:
+                assert row.price == await checkout(
+                    actor,
+                    QuoteCheckoutDto(
+                        plan_id=plan.id,
+                        duration_days=days,
+                        currency=row.method.currency,
+                        gateway_type=row.method.gateway_type,
+                        payment_method=row.method.method,
+                        change_subscription_id=target,
+                    ),
+                )
+    (month,) = {row.price.change_credit_days for row in durations[30]}
+    (forever,) = {
+        row.price.change_credit for row in durations[0] if row.method.currency is Currency.RUB
+    }
+    # 500 left at 10 a day, 15% of it once 85% of the traffic is gone
+    assert (month, forever) == ((0, 500) if unlimited else (7 if used_percent else 49, 0))

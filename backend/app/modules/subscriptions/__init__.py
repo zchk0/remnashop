@@ -1,4 +1,4 @@
-from app.modules.subscriptions.change_credit import ChangeCreditCalculator
+from app.modules.subscriptions.change_credit import ChangeCredit, ChangeCreditCalculator
 from app.modules.subscriptions.device_name_repository import DeviceNameRepository
 from app.modules.subscriptions.di import get_subscriptions_providers
 from app.modules.subscriptions.dispatch import GrantAddOnDispatch, PurchaseSubscriptionDispatch
@@ -116,6 +116,7 @@ __all__ = [
     "CaptchaResult",
     "CatalogDurationDto",
     "CatalogPlanDto",
+    "ChangeCredit",
     "ChangeCreditCalculator",
     "ChannelMembershipAction",
     "ChannelMembershipDto",

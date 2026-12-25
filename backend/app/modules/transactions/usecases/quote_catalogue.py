@@ -1,15 +1,24 @@
+from dataclasses import replace
 from decimal import Decimal
 from typing import Optional
 
+from app.core.constants import ZERO_AMOUNT
 from app.core.db.uow import UnitOfWork
-from app.core.enums import PurchaseType
+from app.core.enums import Currency, PurchaseType
 from app.core.exceptions import AppError
 from app.core.security.permissions import Permission
 from app.core.usecase import UseCase
+from app.core.utils.time import datetime_now
 from app.modules.plans import PlanDto
 from app.modules.pricing import PricingRepository
 from app.modules.settings import SettingsRepository
-from app.modules.subscriptions import SubscriptionDto, SubscriptionRepository, get_owned_target
+from app.modules.subscriptions import (
+    ChangeCredit,
+    ChangeCreditCalculator,
+    SubscriptionDto,
+    SubscriptionRepository,
+    get_owned_target,
+)
 from app.modules.transactions.checkout_pricing import CheckoutPricer
 from app.modules.transactions.dto import (
     CataloguePlanDto,
@@ -18,11 +27,10 @@ from app.modules.transactions.dto import (
     MethodQuoteDto,
     PaymentMethodDto,
     PlanQuotesDto,
-    QuoteCheckoutDto,
+    PriceQuote,
 )
 from app.modules.transactions.pricing import quote_price
 from app.modules.transactions.usecases.list_payment_methods import ListPaymentMethodsUseCase
-from app.modules.transactions.usecases.quote_checkout import QuoteCheckoutUseCase
 from app.modules.users import UserDto
 
 
@@ -36,7 +44,7 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
         self,
         pricer: CheckoutPricer,
         list_payment_methods_use_case: ListPaymentMethodsUseCase,
-        quote_checkout_use_case: QuoteCheckoutUseCase,
+        change_credit_calculator: ChangeCreditCalculator,
         settings_repository: SettingsRepository,
         subscription_repository: SubscriptionRepository,
         pricing_repository: PricingRepository,
@@ -44,7 +52,7 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
     ) -> None:
         self._pricer = pricer
         self._list_payment_methods_use_case = list_payment_methods_use_case
-        self._quote_checkout_use_case = quote_checkout_use_case
+        self._change_credit_calculator = change_credit_calculator
         self._settings_repository = settings_repository
         self._subscription_repository = subscription_repository
         self._pricing_repository = pricing_repository
@@ -68,8 +76,7 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
             )
 
         quotes: dict[int, PlanQuotesDto] = {}
-        fixed: list[tuple[CataloguePlanDto, PlanDto]] = []
-        credited: list[CataloguePlanDto] = []
+        sold: list[tuple[CataloguePlanDto, PlanDto]] = []
         known_squads = await self._pricer.known_squads()
         async with self._uow:
             loaded, user = await self._pricer.load_purchasable_plans(
@@ -80,18 +87,22 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
                 plan = loaded[item.plan_id]
                 if isinstance(plan, AppError):
                     quotes[item.plan_id] = PlanQuotesDto(refusal=plan)
-                elif item.purchase is not PurchaseType.CHANGE:
-                    fixed.append((item, plan))
-                elif refused := await self._refused_change(actor, item, targets):
+                elif item.purchase is PurchaseType.CHANGE and (
+                    refused := await self._refused_change(actor, item, targets)
+                ):
                     quotes[item.plan_id] = refused
-                elif shop.plan_change_credit_enabled:
-                    credited.append(item)
                 else:
-                    fixed.append((item, plan))
-        if fixed:
-            quotes |= await self._quote_fixed(user, fixed, methods)
-        for item in credited:
-            quotes[item.plan_id] = await self._quote_credited(actor, item, methods)
+                    sold.append((item, plan))
+        if sold:
+            credits = (
+                {
+                    target.id: await self._change_credit_calculator.load(target)
+                    for target in targets.values()
+                }
+                if shop.plan_change_credit_enabled
+                else {}
+            )
+            quotes |= await self._quote_plans(user, sold, methods, credits)
         return CatalogueQuotesDto(
             bot_username=username,
             plans=quotes,
@@ -117,11 +128,12 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
             PlanQuotesDto(is_current=True) if target.plan_snapshot.plan_id == item.plan_id else None
         )
 
-    async def _quote_fixed(
+    async def _quote_plans(
         self,
         user: UserDto,
         plans: list[tuple[CataloguePlanDto, PlanDto]],
         methods: list[PaymentMethodDto],
+        credits: dict[int, ChangeCredit],
     ) -> dict[int, PlanQuotesDto]:
         user = await self._pricer.drop_dead_promocode_discounts(user)
         fees: list[tuple[PaymentMethodDto, Decimal, Optional[Decimal]]] = []
@@ -140,57 +152,46 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
             }
         quotes: dict[int, PlanQuotesDto] = {}
         for item, plan in plans:
+            credit = (
+                credits.get(item.target_id)
+                if item.purchase is PurchaseType.CHANGE and item.target_id is not None
+                else None
+            )
+            durations: dict[int, list[MethodQuoteDto]] = {}
             try:
-                quotes[plan.id] = PlanQuotesDto(
-                    durations={
-                        days: [
-                            MethodQuoteDto(
-                                method=method,
-                                price=quote_price(
-                                    plan,
-                                    days,
-                                    method.currency,
-                                    user,
-                                    rates,
-                                    method_markup_percent=markup,
-                                    gateway_min_amount=minimum,
-                                    plan_discount_uses=uses[plan.id],
-                                ),
-                            )
-                            for method, markup, minimum in fees
-                        ]
-                        for days in item.days
-                    }
-                )
+                for days in dict.fromkeys(item.days):
+                    durations[days] = []
+                    for method, markup, minimum in fees:
+                        price = quote_price(
+                            plan,
+                            days,
+                            method.currency,
+                            user,
+                            rates,
+                            change_credit=credit.unlimited(method.currency)
+                            if credit is not None and days == 0
+                            else ZERO_AMOUNT,
+                            method_markup_percent=markup,
+                            gateway_min_amount=minimum,
+                            plan_discount_uses=uses[plan.id],
+                        )
+                        if credit is not None and days != 0:
+                            price = await _with_credit_days(price, credit, method.currency, days)
+                        durations[days].append(MethodQuoteDto(method=method, price=price))
             except AppError as error:
                 quotes[plan.id] = PlanQuotesDto(refusal=error)
+            else:
+                quotes[plan.id] = PlanQuotesDto(durations=durations)
         return quotes
 
-    async def _quote_credited(
-        self, actor: UserDto, item: CataloguePlanDto, methods: list[PaymentMethodDto]
-    ) -> PlanQuotesDto:
-        # the credit may depend on live usage: checkout's own calculation, method by method
-        durations: dict[int, list[MethodQuoteDto]] = {}
-        try:
-            for days in dict.fromkeys(item.days):
-                durations[days] = [
-                    MethodQuoteDto(
-                        method=method,
-                        price=await self._quote_checkout_use_case(
-                            actor,
-                            QuoteCheckoutDto(
-                                plan_id=item.plan_id,
-                                duration_days=days,
-                                currency=method.currency,
-                                plan_code=item.code,
-                                gateway_type=method.gateway_type,
-                                payment_method=method.method,
-                                change_subscription_id=item.target_id,
-                            ),
-                        ),
-                    )
-                    for method in methods
-                ]
-        except AppError as error:
-            return PlanQuotesDto(refusal=error)
-        return PlanQuotesDto(durations=durations)
+
+async def _with_credit_days(
+    price: PriceQuote, credit: ChangeCredit, currency: Currency, duration_days: int
+) -> PriceQuote:
+    _, days = await credit.days(
+        currency=currency,
+        list_price=price.base_price,
+        duration_days=duration_days,
+        now=datetime_now(),
+    )
+    return replace(price, change_credit_days=days)
