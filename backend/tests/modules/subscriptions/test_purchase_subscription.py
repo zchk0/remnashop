@@ -2756,6 +2756,30 @@ async def test_only_a_paid_purchase_event_carries_the_payment_key(
     ).all()
     assert [row.payload["payment_key"] for row in rows] == ["paid-order-key", None]
 
+    # a trial sold for money is announced as a purchase, not as a free trial
+    await use_case(
+        buyer,
+        PurchaseSubscriptionDto(
+            user_id=buyer.id,
+            plan_snapshot=snapshot_from_plan(
+                plan,
+                price_paid=Decimal("10.00"),
+                currency=Currency.RUB,
+                duration_days=3,
+                is_trial=True,
+            ),
+            duration_days=3,
+            price_paid=Decimal("10.00"),
+            currency=Currency.RUB,
+            purchase_type=PurchaseType.NEW,
+        ),
+    )
+    last = await session.scalar(
+        select(EventOutboxEntry).order_by(EventOutboxEntry.id.desc()).limit(1)
+    )
+    assert last is not None
+    assert (last.event_type, last.payload["is_trial"]) == ("SubscriptionPurchasedEvent", True)
+
 
 async def test_change_that_loses_the_race_gives_the_panel_back_to_the_winner(
     plan_repository: PlanRepository,

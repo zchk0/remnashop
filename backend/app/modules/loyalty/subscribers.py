@@ -9,6 +9,7 @@ from app.modules.subscriptions import (
     SubscriptionChangedEvent,
     SubscriptionPurchasedEvent,
     SubscriptionRenewedEvent,
+    SubscriptionTrialActivatedEvent,
 )
 from app.modules.transactions import TransactionRefundedEvent
 
@@ -31,6 +32,7 @@ async def _recalculate_merged(event: AccountsMergedEvent, entry: StoredEvent) ->
 
 def register_subscribers(bus: EventBus) -> None:
     bus.subscribe(SubscriptionPurchasedEvent, _recalculate_buyer)
+    bus.subscribe(SubscriptionTrialActivatedEvent, _recalculate_buyer)
     bus.subscribe(SubscriptionRenewedEvent, _recalculate_buyer)
     bus.subscribe(SubscriptionChangedEvent, _recalculate_buyer)
     bus.subscribe(TransactionRefundedEvent, _recalculate_refunded)

@@ -52,6 +52,8 @@ ntf-subscription-purchased = Клиент: { $user }
            *[other] Подписка куплена!
         }
     }
+ntf-subscription-trial-activated = Клиент: { $user }
+    .title = Пробная подписка активирована!
 ntf-subscription-renewed = Клиент: { $user }, { $duration_days ->
         [0] бессрочно
        *[other] на { $duration_days ->

@@ -67,6 +67,7 @@ from app.modules.subscriptions.events import (
     SubscriptionSwitchOffEvent,
     SubscriptionTrafficLimitedEvent,
     SubscriptionTrafficThresholdEvent,
+    SubscriptionTrialActivatedEvent,
     SwitchOffLiftedBy,
     SwitchOffSource,
     TorrentBlockerReportEvent,
@@ -111,6 +112,9 @@ _REGISTERED_EVENTS: dict[str, BaseEvent] = {
         SessionRevokedEvent(user=_USER, session_id=1),
         UserSessionRevokedByAdminEvent(actor=_USER, target=_TARGET, session_id=1),
         SubscriptionPurchasedEvent(user=_USER, subscription_id=1, plan_id=1, purchase_type="NEW"),
+        SubscriptionTrialActivatedEvent(
+            user=_USER, subscription_id=1, plan_id=1, purchase_type="NEW"
+        ),
         SubscriptionRenewedEvent(user=_USER, subscription_id=1, duration_days=30),
         SubscriptionChangedEvent(
             user=_USER, subscription_id=2, previous_subscription_id=1, previous_plan_snapshot={}

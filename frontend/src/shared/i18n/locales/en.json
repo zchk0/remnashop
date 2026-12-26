@@ -869,6 +869,7 @@
       "SubscriptionAddOnGrantedEvent": "Add-on granted",
       "SubscriptionChangedEvent": "Subscription plan changed",
       "SubscriptionPurchasedEvent": "Subscription purchased",
+      "SubscriptionTrialActivatedEvent": "Trial activated",
       "SubscriptionRenewedEvent": "Subscription renewed",
       "SubscriptionStatusSyncedEvent": "Subscription status updated from panel",
       "TelegramRegistrationBlockedEvent": "Bot sign-up blocked",

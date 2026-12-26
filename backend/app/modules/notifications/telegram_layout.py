@@ -278,6 +278,7 @@ LAYOUTS: Final[dict[str, CardLayout]] = {
     ),
     "BroadcastFailedEvent": CardLayout(details=(_BROADCAST, _ERROR)),
     "SubscriptionPurchasedEvent": CardLayout(sections=_PURCHASE),
+    "SubscriptionTrialActivatedEvent": CardLayout(sections=_PURCHASE),
     "SubscriptionRenewedEvent": CardLayout(sections=_PURCHASE),
     "SubscriptionChangedEvent": CardLayout(sections=_PURCHASE),
     "TransactionRefundedEvent": CardLayout(

@@ -42,6 +42,7 @@ from app.modules.subscriptions import (
     SubscriptionSwitchOffEvent,
     SubscriptionTrafficLimitedEvent,
     SubscriptionTrafficThresholdEvent,
+    SubscriptionTrialActivatedEvent,
     SwitchOffSource,
     TorrentBlockerReportEvent,
     is_unlimited_expiry,
@@ -68,13 +69,14 @@ async def _notify(
     payment_key: Optional[str] = None,
     subscription_id: Optional[int] = None,
     cooldown_until: Optional[str] = None,
+    event_type: Optional[str] = None,
 ) -> None:
     # the system actor owns nothing
     if user_id <= 0:
         return
     await _notify_customer.kiq(
         user_id=user_id,
-        event_type=entry.event_type,
+        event_type=event_type or entry.event_type,
         outbox_id=entry.outbox_id,
         args=args,
         payment_key=payment_key,
@@ -95,6 +97,18 @@ async def _on_paid(
     if isinstance(event, SubscriptionPurchasedEvent):
         args["is_trial"] = _yes(event.is_trial)
     await _notify(entry, event.user.id, args, event.payment_key, event.subscription_id)
+
+
+async def _on_trial(event: SubscriptionTrialActivatedEvent, entry: StoredEvent) -> None:
+    # the customer's text, bell and buttons are the purchase's, told apart by is_trial
+    await _notify(
+        entry,
+        event.user.id,
+        {"paid": _yes(event.payment_key is not None), "is_trial": _yes(event.is_trial)},
+        event.payment_key,
+        event.subscription_id,
+        event_type=SubscriptionPurchasedEvent.__name__,
+    )
 
 
 async def _on_renewed(event: SubscriptionRenewedEvent, entry: StoredEvent) -> None:
@@ -337,6 +351,7 @@ def register_subscribers(bus: EventBus) -> None:
     bus.subscribe(RecurringPaymentPausedEvent, _on_recurring)
     bus.subscribe(RecurringPaymentExhaustedEvent, _on_recurring)
     bus.subscribe(SubscriptionPurchasedEvent, _on_paid)
+    bus.subscribe(SubscriptionTrialActivatedEvent, _on_trial)
     bus.subscribe(SubscriptionChangedEvent, _on_paid)
     bus.subscribe(SubscriptionRenewedEvent, _on_renewed)
     bus.subscribe(SubscriptionAddOnGrantedEvent, _on_addon)

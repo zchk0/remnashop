@@ -33,6 +33,7 @@ _KEPT_SUBSCRIPTION_EVENTS = {
     "SubscriptionPurchasedEvent",
     "SubscriptionRenewedEvent",
     "SubscriptionRevokedEvent",
+    "SubscriptionTrialActivatedEvent",
 }
 
 

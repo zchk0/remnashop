@@ -47,6 +47,7 @@ from app.modules.subscriptions.events import (
     SubscriptionSwitchOffEvent,
     SubscriptionTrafficLimitedEvent,
     SubscriptionTrafficThresholdEvent,
+    SubscriptionTrialActivatedEvent,
     SwitchOffSource,
     TorrentBlockerReportEvent,
 )
@@ -182,6 +183,7 @@ __all__ = [
     "SubscriptionSwitchOffEvent",
     "SubscriptionTrafficLimitedEvent",
     "SubscriptionTrafficThresholdEvent",
+    "SubscriptionTrialActivatedEvent",
     "SwitchOffSource",
     "TorrentBlockerReportEvent",
     "TrialCaptcha",

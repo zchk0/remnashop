@@ -145,6 +145,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   SubscriptionChangedEvent: ArrowLeftRight,
   SubscriptionSwitchOffEvent: Pause,
   SubscriptionPurchasedEvent: ShoppingCart,
+  SubscriptionTrialActivatedEvent: Gift,
   SubscriptionRenewedEvent: CalendarClock,
   SubscriptionStatusSyncedEvent: RefreshCcw,
   TelegramRegistrationBlockedEvent: ShieldBan,

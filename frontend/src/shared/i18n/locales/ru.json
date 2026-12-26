@@ -947,6 +947,7 @@
       "SubscriptionAddOnGrantedEvent": "Дополнение выдано",
       "SubscriptionChangedEvent": "План подписки изменён",
       "SubscriptionPurchasedEvent": "Подписка куплена",
+      "SubscriptionTrialActivatedEvent": "Пробная подписка активирована",
       "SubscriptionRenewedEvent": "Подписка продлена",
       "SubscriptionStatusSyncedEvent": "Статус подписки обновлён из панели",
       "TelegramRegistrationBlockedEvent": "Регистрация в боте заблокирована",

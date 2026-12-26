@@ -16,6 +16,7 @@ from app.modules.subscriptions import (
     SubscriptionChangedEvent,
     SubscriptionPurchasedEvent,
     SubscriptionRenewedEvent,
+    SubscriptionTrialActivatedEvent,
 )
 from app.modules.transactions import TransactionRefundedEvent
 from app.modules.users import CabinetUserRegisteredEvent, TelegramUserRegisteredEvent
@@ -76,6 +77,7 @@ def register_subscribers(bus: EventBus) -> None:
     bus.subscribe(TelegramUserRegisteredEvent, _on_user_registered)
     bus.subscribe(CabinetUserRegisteredEvent, _on_user_registered)
     bus.subscribe(SubscriptionPurchasedEvent, _on_subscription_purchased)
+    bus.subscribe(SubscriptionTrialActivatedEvent, _on_subscription_purchased)
     bus.subscribe(SubscriptionRenewedEvent, _on_subscription_renewed_or_changed)
     bus.subscribe(SubscriptionChangedEvent, _on_subscription_renewed_or_changed)
     bus.subscribe(TransactionRefundedEvent, _on_transaction_refunded)

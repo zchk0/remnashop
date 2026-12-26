@@ -59,6 +59,8 @@ ntf-subscription-purchased = { $is_trial ->
            *[other] Subscription purchased!
         }
     }
+ntf-subscription-trial-activated = { $user } activated a trial
+    .title = Trial activated!
 ntf-subscription-renewed = { $duration_days ->
         [0] { $user } renewed with no end date
        *[other] { $user } renewed for { $duration_days } days

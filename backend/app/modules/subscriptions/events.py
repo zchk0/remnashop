@@ -77,6 +77,14 @@ class SubscriptionPurchasedEvent(UserEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class SubscriptionTrialActivatedEvent(SubscriptionPurchasedEvent):
+    """A free trial. The bus matches the exact type, so whoever handles a purchase
+    subscribes to this one too."""
+
+    is_trial: bool = True
+
+
+@dataclass(frozen=True, kw_only=True)
 class SubscriptionRenewedEvent(UserEvent):
     category: ClassVar[EventCategory] = EventCategory.SUBSCRIPTION
     subscription_id: int

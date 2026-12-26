@@ -12,11 +12,14 @@ from app.core.event_bus import EventBus
 from app.modules.customer_notifications.render_args import customer_render_args
 from app.modules.customer_notifications.subscribers import register_subscribers
 from app.modules.notifications.render import message_id
+from app.modules.subscriptions import SubscriptionTrialActivatedEvent
 from app.modules.transactions import TransactionCanceledEvent, TransactionExpiredEvent
 
 _TRANSLATIONS_DIR = Path(__file__).parents[3] / "assets" / "translations"
 # shown only as a bot window, never as a text
 _WINDOW_ONLY = {TransactionCanceledEvent.__name__, TransactionExpiredEvent.__name__}
+# sent to the customer as the purchase notice
+_RENAMED = {SubscriptionTrialActivatedEvent.__name__}
 
 
 @pytest.mark.parametrize("locale", (Locale.EN, Locale.RU))
@@ -27,7 +30,7 @@ def test_every_customer_event_has_a_template(locale: Locale) -> None:
     ids = {e.id.name for e in resource.body if isinstance(e, Message)}
     bus = EventBus()
     register_subscribers(bus)
-    for event_type in bus._handlers.keys() - _WINDOW_ONLY:
+    for event_type in bus._handlers.keys() - _WINDOW_ONLY - _RENAMED:
         key = message_id(f"Customer{event_type}")
         assert key in ids, f"{key} missing in {locale}"
 

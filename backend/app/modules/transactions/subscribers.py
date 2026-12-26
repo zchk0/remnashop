@@ -7,6 +7,7 @@ from app.modules.subscriptions import (
     SubscriptionChangedEvent,
     SubscriptionPurchasedEvent,
     SubscriptionRenewedEvent,
+    SubscriptionTrialActivatedEvent,
 )
 from app.modules.transactions.dispatch import (
     MarkOrderFulfilledDispatch,
@@ -42,5 +43,6 @@ async def _mark_fulfilled(
 def register_subscribers(bus: EventBus) -> None:
     bus.subscribe(AccessSettingsChangedEvent, _notify_waitlist)
     bus.subscribe(SubscriptionPurchasedEvent, _mark_fulfilled)
+    bus.subscribe(SubscriptionTrialActivatedEvent, _mark_fulfilled)
     bus.subscribe(SubscriptionRenewedEvent, _mark_fulfilled)
     bus.subscribe(SubscriptionChangedEvent, _mark_fulfilled)

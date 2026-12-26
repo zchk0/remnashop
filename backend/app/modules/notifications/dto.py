@@ -91,6 +91,7 @@ NOTIFICATION_GROUPS: Final[dict[NotificationGroup, frozenset[str]]] = {
     NotificationGroup.MONEY: frozenset(
         {
             "SubscriptionPurchasedEvent",
+            "SubscriptionTrialActivatedEvent",
             "SubscriptionRenewedEvent",
             "TransactionRefundedEvent",
             "TransactionPartiallyRefundedEvent",

@@ -37,6 +37,7 @@ from app.modules.subscriptions import (
     SubscriptionSwitchOffEvent,
     SubscriptionTrafficLimitedEvent,
     SubscriptionTrafficThresholdEvent,
+    SubscriptionTrialActivatedEvent,
     SwitchOffSource,
     TorrentBlockerReportEvent,
 )
@@ -203,6 +204,19 @@ async def test_event_enqueues_notification(
         subscription_id=ANY,
         cooldown_until=ANY,
     )
+
+
+async def test_a_trial_reaches_the_customer_as_the_purchase_notice() -> None:
+    kiq = await _dispatch(
+        SubscriptionTrialActivatedEvent(
+            user=_user(7), plan_id=1, purchase_type=PurchaseType.NEW, **_SUB
+        )
+    )
+
+    kiq.assert_awaited_once()
+    assert kiq.await_args is not None
+    assert kiq.await_args.kwargs["event_type"] == "SubscriptionPurchasedEvent"
+    assert kiq.await_args.kwargs["args"] == {"paid": "no", "is_trial": "yes"}
 
 
 async def test_system_actor_owner_is_skipped() -> None:

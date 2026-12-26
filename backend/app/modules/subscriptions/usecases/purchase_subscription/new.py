@@ -17,7 +17,11 @@ from app.core.utils.time import datetime_now
 from app.modules.subscriptions.domain import SupersededError
 from app.modules.subscriptions.dto import PurchaseSubscriptionDto, SubscriptionDto
 from app.modules.subscriptions.eligibility import PurchaseEligibility
-from app.modules.subscriptions.events import SubscriptionPurchasedEvent, SwitchOffSource
+from app.modules.subscriptions.events import (
+    SubscriptionPurchasedEvent,
+    SubscriptionTrialActivatedEvent,
+    SwitchOffSource,
+)
 from app.modules.subscriptions.idempotency_repository import PurchaseIdempotencyRepository
 from app.modules.subscriptions.lifecycle import SubscriptionLifecycleService
 from app.modules.subscriptions.panel import (
@@ -313,8 +317,13 @@ class NewPurchase:
             await self._idempotency.link(data.idempotency_key, subscription.id, data.claim_token)
         if not data.publish_event:
             return
+        # a trial sold for money is a purchase
+        is_free_trial = data.plan_snapshot.is_trial and data.price_paid == 0
+        event_type = (
+            SubscriptionTrialActivatedEvent if is_free_trial else SubscriptionPurchasedEvent
+        )
         await self._event_publisher.publish(
-            SubscriptionPurchasedEvent(
+            event_type(
                 user=actor,
                 subscription_id=subscription.id,
                 plan_id=data.plan_snapshot.plan_id,
