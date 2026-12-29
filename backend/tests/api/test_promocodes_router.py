@@ -6,6 +6,8 @@ import httpx
 import pytest
 from dishka import AsyncContainer
 from fastapi import FastAPI
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import AppConfig
 from app.core.constants import API_V1
@@ -58,6 +60,40 @@ async def owner_headers(
         await uow.commit()
     token = create_access_token(user.id, session.id, config.jwt_secret.get_secret_value())
     return {"Authorization": f"Bearer {token}"}
+
+
+async def test_delete_waits_for_the_reward_and_then_releases_the_code(
+    client: httpx.AsyncClient, owner_headers: dict[str, str], session: AsyncSession, uow: UnitOfWork
+) -> None:
+    url = f"{API_V1}/promocodes"
+    payload = {"code": "INPROGRESS", "reward_type": "DURATION", "reward": 7}
+    created = await client.post(url, headers=owner_headers, json=payload)
+    promo_id = created.json()["id"]
+    async with uow:
+        await session.execute(
+            text("""
+                INSERT INTO tobevpn.promocode_activations
+                    (promocode_id, user_id, code_snapshot, reward_type_snapshot, status)
+                SELECT :id, id, 'INPROGRESS', 'DURATION', 'REQUIRES_REVIEW'
+                  FROM public.users WHERE login = 'promotest'
+            """),
+            {"id": promo_id},
+        )
+
+    blocked = await client.delete(f"{url}/{promo_id}", headers=owner_headers)
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "PROMOCODE_ACTIVATION_PENDING"
+    async with uow:
+        await session.execute(
+            text(
+                "UPDATE tobevpn.promocode_activations SET status='APPLIED' WHERE promocode_id=:id"
+            ),
+            {"id": promo_id},
+        )
+
+    assert (await client.delete(f"{url}/{promo_id}", headers=owner_headers)).status_code == 204
+    assert (await client.get(f"{url}/{promo_id}", headers=owner_headers)).status_code == 404
+    assert (await client.post(url, headers=owner_headers, json=payload)).status_code == 201
 
 
 async def test_a_null_lifts_a_promocode_limit_and_a_missing_field_keeps_it(

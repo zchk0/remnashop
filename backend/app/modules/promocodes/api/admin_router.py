@@ -225,7 +225,9 @@ async def update_promocode(
 
 
 @router.delete(
-    "/{promocode_id:int}", status_code=status.HTTP_204_NO_CONTENT, responses=error_responses(404)
+    "/{promocode_id:int}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(404, 409),
 )
 @inject
 async def delete_promocode(

@@ -34,6 +34,7 @@ from app.modules.subscriptions.tasks import grant_addon_task
 from app.modules.subscriptions.usecases import GrantAddOnUseCase
 from app.modules.tobevpn.dto import ActivateDevicePromocodeDto
 from app.modules.tobevpn.exceptions import PromocodePendingError, PromocodeRefusedError
+from app.modules.tobevpn.repository import DevicePromocodeRepository
 from app.modules.tobevpn.usecases import (
     ActivateDevicePromocodeUseCase,
     ResumePromocodeActivationsUseCase,
@@ -210,6 +211,26 @@ def assert_pending(response):
         "code": "PROMOCODE_TIMEOUT",
         "detail": "Activation not confirmed. Retry with the same request_id.",
     }
+
+
+async def test_deleted_code_keeps_history_and_replays_the_original_request(
+    session, activate, add_promo, owner, promocode_repository
+):
+    promo = await add_promo("ONCE", PromocodeRewardType.PURCHASE_DISCOUNT, 15)
+    request_id = uuid4()
+    first = await activate("ONCE", request_id)
+    assert first.status_code == 200
+    await promocode_repository.delete(promo.id)
+    await add_promo("ONCE", PromocodeRewardType.PURCHASE_DISCOUNT, 25)
+
+    again = await activate("ONCE", request_id)
+    assert again.status_code == 200
+    assert again.json() == first.json()
+    history, total = await DevicePromocodeRepository(session).list_applied(
+        owner.id, limit=10, offset=0
+    )
+    assert total == 1
+    assert (history[0].promocode_id, history[0].code, history[0].reward) == (promo.id, "ONCE", 15)
 
 
 async def test_days_are_added_once_for_one_request(

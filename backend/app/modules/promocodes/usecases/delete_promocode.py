@@ -29,7 +29,7 @@ class DeletePromocodeUseCase(UseCase[DeletePromocodeDto, None]):
     async def _execute(self, actor: Actor, data: DeletePromocodeDto) -> None:
         promocode_id = data.promocode_id
         async with self._uow:
-            promo = await self._promocode_repository.get_by_id(promocode_id)
+            promo = await self._promocode_repository.get_by_id_for_update(promocode_id)
             await self._user_repository.clear_discounts_from({promocode_id})
             await self._promocode_repository.delete(promocode_id)
             await self._event_publisher.publish(

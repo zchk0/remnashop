@@ -410,6 +410,16 @@ async def test_reward_format(ask, eligible, grants, codes):
     assert await grants() == [codes["GIFT"]]
 
 
+async def test_deleting_a_granted_code_does_not_issue_a_second_gift(
+    ask, eligible, codes, promocode_repository, pay, grants
+):
+    assert (await ask())["reward"]["code"] == "CODE-GIFT"
+    await promocode_repository.delete(codes["GIFT"])
+    await pay(eligible, "950")
+    assert (await ask())["reward"] is None
+    assert await grants() == [None]
+
+
 async def test_reward_ends_with_its_code(ask, eligible, session):
     await session.execute(text("UPDATE public.promocodes SET expires_at='2027-01-20T00:00Z'"))
     assert (await ask())["reward"]["expires_at"] == "2027-01-20T00:00:00Z"

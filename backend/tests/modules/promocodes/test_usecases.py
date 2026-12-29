@@ -1792,6 +1792,7 @@ async def test_deleting_a_promocode_ends_the_discounts_it_gave(
     holder = await user_repository.create(CreateUserDto(name="Holder", telegram_id=340))
     bystander = await user_repository.create(CreateUserDto(name="Admin-given", telegram_id=341))
     async with uow:
+        await promocode_repository.add_activation(promo.id, holder.id, subscription_id=None)
         await user_repository.update_fields(
             holder.id,
             UpdateUserDto(

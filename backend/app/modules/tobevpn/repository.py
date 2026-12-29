@@ -164,7 +164,8 @@ class DevicePromocodeRepository:
         )
         result = await self._session.execute(
             text("""
-                SELECT id, promocode_id, code_snapshot AS code,
+                SELECT id, COALESCE(promocode_id, deleted_promocode_id) AS promocode_id,
+                       code_snapshot AS code,
                        reward_type_snapshot::text AS reward_type, reward_snapshot AS reward,
                        plan_snapshot, activated_at
                   FROM tobevpn.promocode_activations

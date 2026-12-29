@@ -230,6 +230,29 @@ class PromocodeRepository:
 
     async def delete(self, promocode_id: int) -> None:
         row = await self._get_or_raise(promocode_id)
+        # Claims take the same promocode lock as deletion. An unsettled reward
+        # still needs the live code when the worker resumes it.
+        if await self.session.scalar(
+            text("""
+                SELECT EXISTS (SELECT FROM tobevpn.promocode_activations
+                                WHERE promocode_id = :id AND status <> 'APPLIED')
+            """),
+            {"id": promocode_id},
+        ):
+            raise ConflictError(
+                "The promocode has unsettled activations",
+                code=ErrorCode.PROMOCODE_ACTIVATION_PENDING,
+            )
+        # Keep request ids for replay and the one-grant-per-year constraint.
+        for table in ("promocode_activations", "yearly_reward_grants"):
+            await self.session.execute(
+                text(f"""
+                    UPDATE tobevpn.{table}
+                       SET deleted_promocode_id = promocode_id, promocode_id = NULL
+                     WHERE promocode_id = :id
+                """),
+                {"id": promocode_id},
+            )
         await self.session.delete(row)
         await self.session.flush()
 

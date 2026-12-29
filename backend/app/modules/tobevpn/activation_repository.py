@@ -14,7 +14,8 @@ from app.modules.tobevpn.dto import (
 )
 
 _COLUMNS: Final[str] = """
-    id, promocode_id, user_id, request_id, code_snapshot AS code,
+    id, COALESCE(promocode_id, deleted_promocode_id) AS promocode_id,
+    user_id, request_id, code_snapshot AS code,
     reward_type_snapshot::text AS reward_type, reward_snapshot AS reward, plan_snapshot,
     reset_traffic, status, remote_action, target_subscription_id, attempt_count, next_retry_at
 """
