@@ -110,13 +110,33 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository }}
           TAGS: ${{ inputs.tags }}
         run: |
+          set -euo pipefail
           args=()
+          tags=()
           while IFS= read -r tag; do
-            [ -n "$tag" ] && args+=(-t "$tag")
+            [[ -n "$tag" ]] || continue
+            tags+=("$tag")
+            args+=(-t "$tag")
           done <<< "$TAGS"
+          (( ${#tags[@]} > 0 ))
           sources=()
           for digest in *; do
             sources+=("${IMAGE}@sha256:${digest}")
           done
-          docker buildx imagetools create "${args[@]}" "${sources[@]}"
-          docker buildx imagetools inspect "${args[1]}"
+          metadata="$RUNNER_TEMP/manifest.json"
+          docker buildx imagetools create --metadata-file "$metadata" "${args[@]}" "${sources[@]}"
+          expected=$(jq -er '."containerimage.descriptor".digest' "$metadata")
+
+          # GHCR can briefly return a missing tag or the previous index after a push.
+          for tag in "${tags[@]}"; do
+            for delay in 0 2 4 8 16 30; do
+              sleep "$delay"
+              if actual=$(docker buildx imagetools inspect "$tag" | awk '/^Digest:/ {print $2}') &&
+                 [[ "$actual" == "$expected" ]]; then
+                echo "$tag -> $actual"
+                continue 2
+              fi
+            done
+            echo "::error::$tag expected $expected, got ${actual:-unavailable}"
+            exit 1
+          done

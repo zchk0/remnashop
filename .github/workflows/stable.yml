@@ -59,6 +59,15 @@ jobs:
           for i in "${!suffixes[@]}"; do
             target="$IMAGE:latest${suffixes[i]}"
             docker buildx imagetools create --tag "$target" "${sources[i]}"
-            actual=$(docker buildx imagetools inspect "$target" | awk '/^Digest:/ {print $2}')
-            [[ "$IMAGE@$actual" == "${sources[i]}" ]]
+            # A newly moved latest tag can still resolve to the previous release.
+            for delay in 0 2 4 8 16 30; do
+              sleep "$delay"
+              if actual=$(docker buildx imagetools inspect "$target" | awk '/^Digest:/ {print $2}') &&
+                 [[ "$IMAGE@$actual" == "${sources[i]}" ]]; then
+                echo "$target -> $actual"
+                continue 2
+              fi
+            done
+            echo "::error::$target expected ${sources[i]}, got ${actual:-unavailable}"
+            exit 1
           done
