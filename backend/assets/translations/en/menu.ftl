@@ -521,6 +521,7 @@ frg-purchase-plan =
     • <b>Duration</b>: { $period }
     </blockquote>
 frg-purchase-discount = <i>Prices include your { $percent }% discount</i>
+frg-purchase-discount-min-duration = <i>{ $percent }% off purchases of { $period } or longer.</i>
 frg-purchase-plan-changed = <i>ℹ️ The plan's terms have changed since your purchase. After renewal your subscription moves to the new terms shown above.</i>
 msg-purchase-confirm =
     <b>🛒 { $purchase_type ->

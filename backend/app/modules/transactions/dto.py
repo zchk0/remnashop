@@ -40,6 +40,7 @@ class PriceQuote:
     anchor_base_price: Decimal
     anchor_final_price: Decimal
     discount_promocode_id: Optional[int] = None
+    purchase_discount_min_duration_days: Optional[int] = None
     plan_discount_percent: int = 0
     # the customer's markup, already in base_price
     markup_percent: int = 0

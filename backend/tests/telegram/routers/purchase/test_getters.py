@@ -22,7 +22,8 @@ from app.telegram.routers.purchase.getters import (
     method_getter,
     plan_getter,
 )
-from tests.telegram.routers.purchase.test_handlers import _plan
+from tests.seeded_translations import seeded_hub
+from tests.telegram.routers.purchase.test_handlers import _duration, _plan
 
 
 def _get(key: str, **kwargs: Any) -> str:
@@ -56,10 +57,18 @@ async def test_plan_list_hides_the_current_plan_on_change() -> None:
     assert data["plans"] == [{"id": 11, "label": "Plan 11", "icon_id": None, "badge": ""}]
 
 
-def _quote(price: str, percent: int = 0, source: DiscountSource = DiscountSource.NONE) -> AsyncMock:
+def _quote(
+    price: str,
+    percent: int = 0,
+    source: DiscountSource = DiscountSource.NONE,
+    min_duration_days: Optional[int] = None,
+) -> AsyncMock:
     return AsyncMock(
         return_value=MagicMock(
-            final_price=Decimal(price), discount_percent=percent, discount_source=source
+            final_price=Decimal(price),
+            discount_percent=percent,
+            discount_source=source,
+            purchase_discount_min_duration_days=min_duration_days,
         )
     )
 
@@ -101,6 +110,36 @@ async def test_duration_labels_carry_the_quoted_price_and_the_period() -> None:
     assert "frg-purchase-discount" in data["window_text"]
     assert "'percent': 10" in data["window_text"]
     assert data["back_text"].text.endswith(" btn-purchase.back-plans")
+
+
+@pytest.mark.parametrize(
+    ("locale", "notice"),
+    [
+        (Locale.RU, "Скидка 25% применяется при покупке на 30 дней и дольше."),
+        (Locale.EN, "25% off purchases of 30 days or longer."),
+    ],
+)
+async def test_duration_notice_names_the_purchase_discount_minimum(
+    locale: Locale, notice: str
+) -> None:
+    manager = _manager({"plan_id": 10, "purchase_type": "NEW"})
+    manager.middleware_data[USER_KEY].language = locale
+    catalog = PlanCatalogDto(
+        plans=[_plan(id=10, durations=[_duration(7), _duration(30)])],
+        anchor_currency=Currency.RUB,
+    )
+    short = _quote("90", 10, DiscountSource.PERSONAL).return_value
+    long = _quote("75", 25, DiscountSource.PURCHASE, min_duration_days=30).return_value
+
+    data = await duration_getter.__dishka_orig_func__(
+        manager,
+        list_active_plans=AsyncMock(return_value=catalog),
+        list_own_subscriptions=AsyncMock(return_value=[]),
+        quote_checkout=AsyncMock(side_effect=[short, long]),
+        i18n=seeded_hub(locale, "menu.ftl"),
+    )
+
+    assert f"<i>{notice}</i>" in data["window_text"]
 
 
 async def test_a_free_duration_is_labelled_free() -> None:

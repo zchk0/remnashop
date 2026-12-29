@@ -318,6 +318,7 @@ async def test_purchase_discount_only_applies_to_eligible_durations(
     short_quote = await quote_use_case(buyer, replace(_quote_dto(plan), duration_days=29))
     assert short_quote.discount_source is DiscountSource.PERSONAL
     assert short_quote.discount_promocode_id is None
+    assert short_quote.purchase_discount_min_duration_days is None
     short = await checkout_use_case(buyer, replace(_checkout_dto(buyer, plan), duration_days=29))
     assert (await transaction_repository.get_by_id(short.order_id)).final_price == 450
     after_short = await user_repository.find_by_id(buyer.id)
@@ -326,6 +327,7 @@ async def test_purchase_discount_only_applies_to_eligible_durations(
     for days in (30, 60, 0):
         quote = await quote_use_case(buyer, replace(_quote_dto(plan), duration_days=days))
         assert quote.discount_promocode_id == promo.id
+        assert quote.purchase_discount_min_duration_days == 30
         assert quote.final_price == 400
 
     eligible = await checkout_use_case(buyer, _checkout_dto(buyer, plan))

@@ -30,6 +30,7 @@ from app.modules.subscriptions import (
     SubscriptionDto,
 )
 from app.modules.transactions import (
+    PriceQuote,
     QuoteCheckoutUseCase,
 )
 from app.modules.users import UserDto
@@ -190,9 +191,23 @@ def _plan_changed_notice(
     return TrustedHtml(render_window_text(runner, "frg-purchase-plan-changed"))
 
 
-def _discount_notice(runner: TranslatorRunner, percent: int, source: DiscountSource) -> str:
+def _discount_notice(
+    runner: TranslatorRunner,
+    percent: int,
+    source: DiscountSource,
+    min_duration_days: Optional[int] = None,
+) -> str:
     if percent <= 0 or source is DiscountSource.NONE:
         return ""
+    if min_duration_days is not None:
+        return TrustedHtml(
+            render_window_text(
+                runner,
+                "frg-purchase-discount-min-duration",
+                percent=percent,
+                period=runner.get("time-unit.day", value=min_duration_days),
+            )
+        )
     return TrustedHtml(render_window_text(runner, "frg-purchase-discount", percent=percent))
 
 
@@ -286,15 +301,16 @@ async def duration_getter(
     quote = checkout_quoter(user, dialog_manager, quote_checkout)
     currency = catalog.anchor_currency
     durations = []
-    discount_notice = ""
+    discount_quote: Optional[PriceQuote] = None
     for duration in plan.durations:
         # the price checkout would charge, personal discounts included
         try:
             quoted = await quote(duration.days, currency)
             price = quoted.final_price
-            discount_notice = discount_notice or _discount_notice(
-                runner, quoted.discount_percent, quoted.discount_source
-            )
+            if quoted.discount_percent > 0 and (
+                discount_quote is None or quoted.purchase_discount_min_duration_days is not None
+            ):
+                discount_quote = quoted
         except AppError:
             price = price_in(duration, currency)
         durations.append(
@@ -315,7 +331,14 @@ async def duration_getter(
             runner,
             "msg-purchase-duration",
             plan_details=_plan_details(runner, plan),
-            discount_notice=discount_notice,
+            discount_notice=_discount_notice(
+                runner,
+                discount_quote.discount_percent,
+                discount_quote.discount_source,
+                min_duration_days=discount_quote.purchase_discount_min_duration_days,
+            )
+            if discount_quote is not None
+            else "",
             plan_changed_notice=_plan_changed_notice(runner, plan, renewed),
         ),
         "durations": durations,

@@ -124,6 +124,9 @@ def quote_price(
         anchor_base_price=convert_for_report(payable, currency, rates.anchor, rates),
         anchor_final_price=convert_for_report(final_price, currency, rates.anchor, rates),
         discount_promocode_id=discount_promocode_id,
+        purchase_discount_min_duration_days=min_purchase_duration_days
+        if discount_source is DiscountSource.PURCHASE
+        else None,
         plan_discount_percent=plan_discount_percent,
         change_credit=change_credit,
         markup_percent=user.markup_percent if base_price else 0,

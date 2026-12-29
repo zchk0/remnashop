@@ -530,6 +530,7 @@ frg-purchase-plan =
     • <b>Длительность</b>: { $period }
     </blockquote>
 frg-purchase-discount = <i>Цены указаны с учётом вашей скидки { $percent }%</i>
+frg-purchase-discount-min-duration = <i>Скидка { $percent }% применяется при покупке на { $period } и дольше.</i>
 frg-purchase-plan-changed = <i>ℹ️ Условия тарифа изменились с момента покупки. После продления подписка перейдёт на новые условия — они указаны выше.</i>
 msg-purchase-confirm =
     <b>🛒 { $purchase_type ->
