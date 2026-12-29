@@ -194,14 +194,19 @@ async def events(session, name):
     return [entry.payload for entry in found if entry.event_type == name]
 
 
-def assert_refused(response):
+def assert_refused(
+    response,
+    code="PROMOCODE_INVALID",
+    message="Promocode is invalid, unavailable, or already activated",
+):
     assert response.status_code == 400, response.text
+    ru = response.json()["detail"]["translations"]["ru"]
+    assert any("а" <= c <= "я" for c in ru.lower())
+    if code == "PROMOCODE_DISCOUNT_NOT_BETTER":
+        assert ru == "Промокод не применён. Ваша текущая скидка больше."
     assert response.json() == {
-        "code": "PROMOCODE_INVALID",
-        "detail": {
-            "code": "PROMOCODE_INVALID",
-            "message": "Promocode is invalid, unavailable, or already activated",
-        },
+        "code": code,
+        "detail": {"code": code, "message": ru, "translations": {"ru": ru, "en": message}},
     }
 
 
@@ -276,7 +281,9 @@ async def test_a_used_code_is_refused_under_a_new_request(activate, add_subscrip
     await add_subscription()
     await add_promo("ONCE")
     assert (await activate("ONCE")).status_code == 200
-    assert_refused(await activate("ONCE"))
+    assert_refused(
+        await activate("ONCE"), "PROMOCODE_ALREADY_ACTIVATED", "Promocode already activated"
+    )
 
 
 @pytest.mark.parametrize("other", ["code", "customer"])
@@ -328,7 +335,9 @@ async def test_a_gift_prolongs_and_zeroes_the_traffic(
     after = await subscription_repository.get_by_id(subscription.id)
     assert after.status is SubscriptionStatus.ACTIVE
     assert after.expire_at > subscription.expire_at + timedelta(days=20)
-    assert_refused(await activate("GIFT"))
+    assert_refused(
+        await activate("GIFT"), "PROMOCODE_ALREADY_ACTIVATED", "Promocode already activated"
+    )
 
 
 async def test_a_reset_the_panel_refused_is_repeated_without_the_days(
@@ -561,7 +570,7 @@ async def test_a_trial_from_a_code_is_the_customers_only_one(
 
     assert response.status_code == 200, response.text
     assert not await _has_trial(session, owner.id)
-    assert_refused(await activate("TRIAL2"))
+    assert_refused(await activate("TRIAL2"), "PLAN_NOT_AVAILABLE", "Reward plan is not available")
 
 
 async def test_a_trial_that_was_not_given_is_still_available(
@@ -603,7 +612,11 @@ async def test_discounts_need_no_panel(
     promo = await add_promo("SALE", reward_type, 15)
     await add_promo("LESS", reward_type, 10)
     assert (await activate("SALE")).status_code == 200
-    assert_refused(await activate("LESS"))
+    assert_refused(
+        await activate("LESS"),
+        "PROMOCODE_DISCOUNT_NOT_BETTER",
+        "Your current discount is already higher",
+    )
     user = await user_repository.find_by_id(owner.id)
     assert getattr(user, field) == 15
     assert getattr(user, f"{field}_promocode_id") == promo.id
@@ -655,7 +668,7 @@ async def test_which_subscriptions_take_days(
         assert after.expire_at > max(before.expire_at, datetime_now()) + timedelta(days=6, hours=23)
         assert after.is_trial is trial
     else:
-        assert_refused(response)
+        assert_refused(response, "PROMOCODE_NOT_AVAILABLE", "Active subscription required")
         assert after.expire_at == before.expire_at
         assert await rows(session) == []
 
@@ -685,17 +698,32 @@ async def test_codes_that_are_not_for_this_customer(
     await promocode_repository.add_activation(full.id, stranger.id, None)
     await add_promo("PLANS", allowed_plan_ids=[987654])
     taken = len(await rows(session))
-    for code in ("", "N" * 200, "NOPE", "EXPIRED", "OTHERS", "FULL", "PLANS"):
-        assert_refused(await activate(code))
+    for code in ("", "N" * 200, "NOPE"):
+        assert_refused(await activate(code), "PROMOCODE_NOT_FOUND", "Promocode not found")
+    assert_refused(await activate("EXPIRED"), "PROMOCODE_EXPIRED", "Promocode expired")
+    assert_refused(await activate("OTHERS"))
+    assert_refused(await activate("FULL"), "PROMOCODE_NOT_AVAILABLE", "Activation limit reached")
+    assert_refused(
+        await activate("PLANS"),
+        "PROMOCODE_PLAN_NOT_ALLOWED",
+        "Promocode is not valid for this plan",
+    )
     assert len(await rows(session)) == taken
+
+
+async def test_missing_subscription_has_a_specific_refusal(activate, add_promo, owner):
+    await add_promo("DAYS")
+    assert_refused(
+        await activate("DAYS"), "PROMOCODE_NOT_AVAILABLE", "Active subscription required"
+    )
 
 
 async def test_unlimited_resources_take_nothing(session, activate, add_subscription, add_promo):
     await add_subscription(traffic_limit=0, device_limit=0)
     await add_promo("GB", TRAFFIC, 5)
     await add_promo("PHONES", DEVICES, 1)
-    assert_refused(await activate("GB"))
-    assert_refused(await activate("PHONES"))
+    assert_refused(await activate("GB"), "PROMOCODE_NOT_AVAILABLE", "Already unlimited")
+    assert_refused(await activate("PHONES"), "PROMOCODE_NOT_AVAILABLE", "Already unlimited")
     assert await rows(session) == []
 
 
@@ -784,7 +812,7 @@ async def test_an_unknown_customer(client, device):
 
 async def test_guessing_is_limited(activate, owner):
     for _ in range(10):
-        assert_refused(await activate("GUESS"))
+        assert_refused(await activate("GUESS"), "PROMOCODE_NOT_FOUND", "Promocode not found")
     response = await activate("GUESS")
     assert response.status_code == 429
     assert response.json()["code"] == "RATE_LIMITED"

@@ -1,3 +1,6 @@
+from typing import Optional
+
+from app.core.error_codes import ErrorCode
 from app.modules.tobevpn.dto import DeviceSignInOutcome, DeviceTrialRefusal, ReferrerRefusal
 
 
@@ -77,6 +80,9 @@ class DeviceSessionChangedError(Exception):
 
 class PromocodeRefusedError(Exception):
     """The code doesn't exist, isn't for this customer or can't help them; it isn't spent."""
+
+    def __init__(self, code: Optional[ErrorCode] = None) -> None:
+        self.code = code
 
 
 class PromocodePendingError(Exception):

@@ -1,6 +1,6 @@
 import asyncio
 from datetime import timedelta
-from typing import Final, Optional
+from typing import Final, Optional, TypeGuard
 
 from loguru import logger
 
@@ -41,7 +41,7 @@ _PASSING_CODES: Final[frozenset[ErrorCode]] = frozenset(
 )
 
 
-def _is_refusal(error: Exception) -> bool:
+def _is_refusal(error: Exception) -> TypeGuard[AppError]:
     return (
         isinstance(error, (ValidationError, NotFoundError, PermissionDeniedError))
         and error.code not in _PASSING_CODES
@@ -87,7 +87,7 @@ class PromocodeSettlement:
         except Exception as error:
             if _is_refusal(error) and await self._release(activation):
                 logger.info(f"{user.log} Promocode activation '{activation.id}' refused: {error}")
-                raise PromocodeRefusedError from error
+                raise PromocodeRefusedError(error.code) from error
             await self._postpone(activation, error, is_final=_is_refusal(error))
             raise PromocodePendingError from error
         logger.info(f"{user.log} Activated promocode '{activation.code}' from the app")

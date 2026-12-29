@@ -1,7 +1,7 @@
 """Wire format of the released apps, separate from the dashboard's errors."""
 
 from collections.abc import Callable, Coroutine
-from typing import Any, Final, Optional, Union
+from typing import Any, Final, Optional, TypedDict, Union
 
 from fastapi import HTTPException, Request, Response, status
 from fastapi.encoders import jsonable_encoder
@@ -29,11 +29,17 @@ _CODE_BY_STATUS: Final[dict[int, str]] = {
 _VALIDATION_FIELDS: Final[tuple[str, ...]] = ("loc", "msg", "type")
 
 
+class LocalizedDeviceErrorDetail(TypedDict):
+    code: str
+    message: str
+    translations: dict[str, str]
+
+
 class DeviceError(HTTPException):
     def __init__(
         self,
         status_code: int,
-        detail: Union[str, dict[str, str]],
+        detail: Union[str, dict[str, str], LocalizedDeviceErrorDetail],
         *,
         code: Optional[str] = None,
         headers: Optional[dict[str, str]] = None,

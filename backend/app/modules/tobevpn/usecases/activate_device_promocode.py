@@ -136,7 +136,7 @@ class ActivateDevicePromocodeUseCase:
             async with asyncio.timeout_at(deadline):
                 return await self._reserve(user, data)
         except (ValidationError, NotFoundError, PermissionDeniedError) as error:
-            raise PromocodeRefusedError from error
+            raise PromocodeRefusedError(error.code) from error
         except TimeoutError as error:
             raise PromocodePendingError from error
 
@@ -196,7 +196,9 @@ class ActivateDevicePromocodeUseCase:
         async with self._uow:
             current = await self._device_subscriptions.find_current(user.id)
             if current is None:
-                raise _refused("No subscription to give the reward to")
+                raise _refused(
+                    "No subscription to give the reward to", ErrorCode.TARGET_SUBSCRIPTION_REQUIRED
+                )
             target = await self._subscription_repository.get_by_id(current.id)
         if target.is_trial:
             is_taken = self._trial_takes(promo, flags, target)
@@ -209,7 +211,10 @@ class ActivateDevicePromocodeUseCase:
                 ErrorCode.TARGET_SUBSCRIPTION_NOT_ACTIVE,
             )
         if self._is_unlimited(promo, target):
-            raise _refused("There is nothing to add to an unlimited subscription")
+            raise _refused(
+                "There is nothing to add to an unlimited subscription",
+                ErrorCode.SUBSCRIPTION_UNLIMITED,
+            )
         if not await self._targets.plan_accepts(promo, target):
             raise _refused(
                 "Not valid for the subscription's plan", ErrorCode.PROMOCODE_PLAN_NOT_ALLOWED

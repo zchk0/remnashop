@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from redis.asyncio import Redis
 
 from app.core.constants import TTL_5M
+from app.core.error_codes import ErrorCode
 from app.modules.tobevpn.api.dependencies import (
     CurrentDevice,
     check_own_device,
@@ -21,7 +22,7 @@ from app.modules.tobevpn.api.dependencies import (
     linked_telegram_id,
     own_telegram_id,
 )
-from app.modules.tobevpn.api.errors import DeviceError, DeviceRoute
+from app.modules.tobevpn.api.errors import DeviceError, DeviceRoute, LocalizedDeviceErrorDetail
 from app.modules.tobevpn.api.schemas import (
     NO_NUL,
     ActivatePromocodeRequest,
@@ -176,6 +177,89 @@ _REFERRALS_LIMIT: Final[int] = 20
 _PANEL_RETRY_AFTER_S: Final[str] = "5"
 _FEED_CACHE_CONTROL: Final[str] = "private, no-store"
 
+# Only public messages go to devices. Domain exceptions may contain customer data.
+_PROMOCODE_REFUSALS: Final[dict[Optional[ErrorCode], tuple[str, str, str]]] = {
+    None: (
+        "PROMOCODE_INVALID",
+        "Промокод недействителен, недоступен или уже использован.",
+        "Promocode is invalid, unavailable, or already activated",
+    ),
+    ErrorCode.PROMOCODE_NOT_FOUND: (
+        "PROMOCODE_NOT_FOUND",
+        "Промокод не найден.",
+        "Promocode not found",
+    ),
+    ErrorCode.PROMOCODE_EXPIRED: (
+        "PROMOCODE_EXPIRED",
+        "Срок действия промокода истёк.",
+        "Promocode expired",
+    ),
+    ErrorCode.PROMOCODE_ALREADY_ACTIVATED: (
+        "PROMOCODE_ALREADY_ACTIVATED",
+        "Вы уже активировали этот промокод.",
+        "Promocode already activated",
+    ),
+    ErrorCode.PROMOCODE_DISCOUNT_NOT_BETTER: (
+        "PROMOCODE_DISCOUNT_NOT_BETTER",
+        "Промокод не применён. Ваша текущая скидка больше.",
+        "Your current discount is already higher",
+    ),
+    ErrorCode.PROMOCODE_LIMIT_REACHED: (
+        "PROMOCODE_NOT_AVAILABLE",
+        "Лимит активаций промокода исчерпан.",
+        "Activation limit reached",
+    ),
+    ErrorCode.PROMOCODE_NEW_USERS_ONLY: (
+        "PROMOCODE_NOT_AVAILABLE",
+        "Промокод доступен только новым пользователям.",
+        "New users only",
+    ),
+    ErrorCode.PROMOCODE_EXISTING_USERS_ONLY: (
+        "PROMOCODE_NOT_AVAILABLE",
+        "Промокод доступен только действующим клиентам.",
+        "Existing users only",
+    ),
+    ErrorCode.TARGET_SUBSCRIPTION_REQUIRED: (
+        "PROMOCODE_NOT_AVAILABLE",
+        "Для этого промокода нужна активная подписка.",
+        "Active subscription required",
+    ),
+    ErrorCode.TARGET_SUBSCRIPTION_NOT_ACTIVE: (
+        "PROMOCODE_NOT_AVAILABLE",
+        "Для этого промокода нужна активная подписка.",
+        "Active subscription required",
+    ),
+    ErrorCode.SUBSCRIPTION_UNLIMITED: (
+        "PROMOCODE_NOT_AVAILABLE",
+        "У вас уже нет ограничения, которое снимает этот промокод.",
+        "Already unlimited",
+    ),
+    ErrorCode.PROMOCODE_PLAN_NOT_ALLOWED: (
+        "PROMOCODE_PLAN_NOT_ALLOWED",
+        "Этот промокод не действует на вашем тарифе.",
+        "Promocode is not valid for this plan",
+    ),
+    ErrorCode.PROMOCODE_ONE_PURCHASE_ONLY: (
+        "PROMOCODE_ONE_PURCHASE_ONLY",
+        "Промокод доступен только тем, кто совершил ровно одну покупку.",
+        "Exactly one purchase required",
+    ),
+    ErrorCode.TRIAL_NOT_AVAILABLE: (
+        "TRIAL_NOT_AVAILABLE",
+        "Пробная подписка вам недоступна.",
+        "Trial is not available",
+    ),
+    ErrorCode.PLAN_NOT_AVAILABLE: (
+        "PLAN_NOT_AVAILABLE",
+        "Тариф по этому промокоду вам недоступен.",
+        "Reward plan is not available",
+    ),
+    ErrorCode.SUBSCRIPTION_LIMIT_REACHED: (
+        "SUBSCRIPTION_LIMIT_REACHED",
+        "Достигнут лимит подписок.",
+        "Subscription limit reached",
+    ),
+}
 _TRIAL_REFUSALS: Final[dict[DeviceTrialRefusal, str]] = {
     DeviceTrialRefusal.PANEL_USER_NOT_FOUND: "Device is linked but panel user was not found",
     DeviceTrialRefusal.REGISTRATION_CLOSED: "Registration is closed",
@@ -873,12 +957,10 @@ async def activate_device_promocode(
             },
         ) from error
     except PromocodeRefusedError as error:
+        code, ru, en = _PROMOCODE_REFUSALS.get(error.code, _PROMOCODE_REFUSALS[None])
         raise DeviceError(
             status.HTTP_400_BAD_REQUEST,
-            {
-                "code": "PROMOCODE_INVALID",
-                "message": "Promocode is invalid, unavailable, or already activated",
-            },
+            LocalizedDeviceErrorDetail(code=code, message=ru, translations={"ru": ru, "en": en}),
         ) from error
     except PromocodePendingError as error:
         raise DeviceError(
