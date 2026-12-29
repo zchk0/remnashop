@@ -37,6 +37,7 @@ class PromocodeDto(BaseDto, TimestampMixin):
     reward_addon_id: Optional[int] = None
     reward_plan_id: Optional[int] = None
     reward_duration_days: Optional[int] = None
+    min_purchase_duration_days: Optional[int] = None
     availability: PromocodeAvailability = PromocodeAvailability.ALL
     allowed_user_ids: list[int] = Field(default_factory=list)
     prior_customers_only: bool = False
@@ -63,6 +64,7 @@ class CreatePromocodeDto:
     reward_addon_id: Optional[int] = None
     reward_plan_id: Optional[int] = None
     reward_duration_days: Optional[int] = None
+    min_purchase_duration_days: Optional[int] = None
     availability: PromocodeAvailability = PromocodeAvailability.ALL
     allowed_user_ids: list[int] = field(default_factory=list)
     prior_customers_only: bool = False
@@ -91,6 +93,7 @@ class UpdatePromocodeDto:
     expires_at: Optional[datetime] = None
     max_activations: Optional[int] = None
     is_reusable: Optional[bool] = None
+    min_purchase_duration_days: Optional[int] = None
     # fields sent as null: written back as None, which PATCH semantics otherwise skip
     cleared: frozenset[str] = frozenset()
     client_ip: str = ""

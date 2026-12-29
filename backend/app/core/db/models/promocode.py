@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,6 +12,13 @@ from app.core.enums import PromocodeAvailability, PromocodeRewardType
 
 class Promocode(BaseSql, TimestampMixin):
     __tablename__ = "promocodes"
+    __table_args__ = (
+        CheckConstraint(
+            "min_purchase_duration_days IS NULL OR "
+            "(reward_type = 'PURCHASE_DISCOUNT' AND min_purchase_duration_days > 0)",
+            name="min_purchase_duration_days",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(64), unique=True, index=True)
@@ -25,6 +32,7 @@ class Promocode(BaseSql, TimestampMixin):
     reward_addon_id: Mapped[Optional[int]] = mapped_column(ForeignKey("addons.id"))
     reward_plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id"))
     reward_duration_days: Mapped[Optional[int]]
+    min_purchase_duration_days: Mapped[Optional[int]]
 
     availability: Mapped[PromocodeAvailability]
     # the ALLOWED-availability allowlist, never queried (like User.permission_grants)

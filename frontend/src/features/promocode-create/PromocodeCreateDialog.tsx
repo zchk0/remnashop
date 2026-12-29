@@ -76,6 +76,7 @@ function PromocodeCreateDialogBody({
     allowedUserIds: [],
     priorCustomersOnly: false,
     allowedPlanIds: [],
+    minPurchaseDurationDays: "",
     expiresAt: "",
     maxActivations: "",
     isReusable: false,
@@ -331,6 +332,7 @@ function PromocodeCreateDialogBody({
             idPrefix="promo"
             value={limits}
             onChange={setLimits}
+            showMinPurchaseDuration={rewardType === "PURCHASE_DISCOUNT"}
             plans={PLAN_LIMITED_REWARDS.includes(rewardType) ? plans : undefined}
           />
         </div>

@@ -745,7 +745,9 @@ class CreateCheckoutUseCase(UseCase[CreateCheckoutDto, CheckoutResultDto, UserDt
     async def _spend_purchase_discount(self, quote: PriceQuote, user: UserDto) -> None:
         if quote.discount_source is not DiscountSource.PURCHASE:
             return
-        if not await self._user_repository.spend_purchase_discount(user.id, user.purchase_discount):
+        if not await self._user_repository.spend_purchase_discount(
+            user.id, quote.discount_percent, quote.discount_promocode_id
+        ):
             raise ValidationError(
                 "The purchase discount was already used, please retry",
                 code=ErrorCode.PURCHASE_DISCOUNT_USED,

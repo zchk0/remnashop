@@ -139,6 +139,7 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
         fees: list[tuple[PaymentMethodDto, Decimal, Optional[Decimal]]] = []
         async with self._uow:
             rates = await self._pricing_repository.get_rate_table()
+            min_purchase_duration_days = await self._pricer.min_purchase_duration_days(user)
             for method in methods:
                 fees.append(
                     (
@@ -174,6 +175,7 @@ class QuoteCatalogueUseCase(UseCase[list[CataloguePlanDto], CatalogueQuotesDto, 
                             method_markup_percent=markup,
                             gateway_min_amount=minimum,
                             plan_discount_uses=uses[plan.id],
+                            min_purchase_duration_days=min_purchase_duration_days,
                         )
                         if credit is not None and days != 0:
                             price = await _with_credit_days(price, credit, method.currency, days)

@@ -4,6 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.constants import INT32_MAX
 from app.core.dto import ResponseModel
 from app.core.enums import Currency, PromocodeAvailability, PromocodeRewardType
 from app.core.utils.time import range_start_utc
@@ -19,6 +20,7 @@ class PromocodeResponse(ResponseModel):
     reward_addon_id: Optional[int] = None
     reward_plan_id: Optional[int] = None
     reward_duration_days: Optional[int] = None
+    min_purchase_duration_days: Optional[int] = None
     availability: PromocodeAvailability
     allowed_user_ids: list[int]
     prior_customers_only: bool
@@ -39,6 +41,7 @@ class PublicPromocodeResponse(ResponseModel):
     reward_addon_id: Optional[int] = None
     reward_plan_id: Optional[int] = None
     reward_duration_days: Optional[int] = None
+    min_purchase_duration_days: Optional[int] = None
 
 
 class CreatePromocodeRequest(BaseModel):
@@ -48,6 +51,7 @@ class CreatePromocodeRequest(BaseModel):
     reward_addon_id: Optional[int] = None
     reward_plan_id: Optional[int] = None
     reward_duration_days: Optional[int] = None
+    min_purchase_duration_days: Optional[int] = Field(default=None, ge=1, le=INT32_MAX)
     availability: PromocodeAvailability = PromocodeAvailability.ALL
     allowed_user_ids: list[int] = Field(default_factory=list)
     prior_customers_only: bool = False
@@ -72,6 +76,7 @@ class UpdatePromocodeRequest(BaseModel):
     expires_at: Optional[datetime] = None
     max_activations: Optional[int] = Field(default=None, ge=1)
     is_reusable: Optional[bool] = None
+    min_purchase_duration_days: Optional[int] = Field(default=None, ge=1, le=INT32_MAX)
 
     @field_validator("expires_at")
     @classmethod

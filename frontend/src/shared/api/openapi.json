@@ -6602,6 +6602,19 @@
             ],
             "title": "Max Activations"
           },
+          "min_purchase_duration_days": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Purchase Duration Days"
+          },
           "prior_customers_only": {
             "default": false,
             "title": "Prior Customers Only",
@@ -8708,6 +8721,7 @@
           "PROMOCODE_REWARD_ADDON_REQUIRED",
           "PROMOCODE_REWARD_ADDON_TYPE_MISMATCH",
           "PROMOCODE_REWARD_INVALID",
+          "PROMOCODE_MIN_PURCHASE_DURATION_INVALID",
           "PROMOCODE_REWARD_PLAN_REQUIRED",
           "PROMOTE_LOGIN_REQUIRED",
           "PROMOTE_TARGET_CHANGED",
@@ -15414,6 +15428,17 @@
             ],
             "title": "Max Activations"
           },
+          "min_purchase_duration_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Purchase Duration Days"
+          },
           "prior_customers_only": {
             "title": "Prior Customers Only",
             "type": "boolean"
@@ -15475,6 +15500,7 @@
           "reward_addon_id",
           "reward_plan_id",
           "reward_duration_days",
+          "min_purchase_duration_days",
           "availability",
           "allowed_user_ids",
           "prior_customers_only",
@@ -16051,6 +16077,17 @@
             "title": "Code",
             "type": "string"
           },
+          "min_purchase_duration_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Purchase Duration Days"
+          },
           "reward": {
             "anyOf": [
               {
@@ -16105,7 +16142,8 @@
           "reward",
           "reward_addon_id",
           "reward_plan_id",
-          "reward_duration_days"
+          "reward_duration_days",
+          "min_purchase_duration_days"
         ],
         "title": "PublicPromocodeResponse",
         "type": "object"
@@ -25142,6 +25180,19 @@
               }
             ],
             "title": "Max Activations"
+          },
+          "min_purchase_duration_days": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Purchase Duration Days"
           },
           "prior_customers_only": {
             "anyOf": [

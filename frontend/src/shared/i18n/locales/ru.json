@@ -4173,6 +4173,8 @@
       "expiresPlaceholder": "Без срока",
       "maxActivationsLabel": "Лимит активаций",
       "maxActivationsHint": "Без ограничений",
+      "minPurchaseDurationLabel": "Минимальный срок тарифа, дней",
+      "anyPurchaseDuration": "Любой срок",
       "reusableLabel": "Многоразовый",
       "reusableHint": "Один пользователь может активировать несколько раз"
     },
@@ -5835,6 +5837,7 @@
     "PROMOCODE_REWARD_ADDON_REQUIRED": "Выберите дополнение для этой награды.",
     "PROMOCODE_REWARD_ADDON_TYPE_MISMATCH": "Дополнение не подходит к типу награды.",
     "PROMOCODE_REWARD_INVALID": "Недопустимое значение награды.",
+    "PROMOCODE_MIN_PURCHASE_DURATION_INVALID": "Минимальный срок должен быть положительным и доступен только для скидки на покупку.",
     "PROMOCODE_REWARD_PLAN_REQUIRED": "Выберите план и длительность для этой награды.",
     "PROMOTE_LOGIN_REQUIRED": "Чтобы сделать пользователя администратором, задайте ему логин.",
     "PROMOTE_TARGET_CHANGED": "Пользователь изменился, пока его делали администратором. Попробуйте ещё раз.",

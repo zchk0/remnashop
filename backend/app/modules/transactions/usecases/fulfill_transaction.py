@@ -94,7 +94,7 @@ class FulfillTransactionUseCase(UseCase[FulfillTransactionDto, TransactionWithUs
                         # back with the customer since (another order of theirs
                         # expired): this one spends it; a no-op while it's gone
                         await self._user_repository.spend_purchase_discount(
-                            order.user_id, order.discount_percent
+                            order.user_id, order.discount_percent, order.discount_promocode_id
                         )
                     order = order.model_copy(update={"fulfillment_hold": None})
                 if unpaid:

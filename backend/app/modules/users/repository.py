@@ -355,12 +355,18 @@ class UserRepository:
         )
         return set((await self.session.scalars(stmt)).all())
 
-    async def spend_purchase_discount(self, user_id: int, percent: int) -> bool:
+    async def spend_purchase_discount(
+        self, user_id: int, percent: int, promocode_id: Optional[int] = None
+    ) -> bool:
         # Atomic claim, like spend_trial: of two checkouts quoted against the
         # same one-shot discount only one sees rowcount 1.
         stmt = (
             update(User)
-            .where(User.id == user_id, User.purchase_discount == percent)
+            .where(
+                User.id == user_id,
+                User.purchase_discount == percent,
+                User.purchase_discount_promocode_id.is_not_distinct_from(promocode_id),
+            )
             .values(purchase_discount=0, purchase_discount_promocode_id=None)
         )
         result = await self.session.execute(stmt)

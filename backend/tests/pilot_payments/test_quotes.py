@@ -10,9 +10,16 @@ from sqlalchemy import update
 
 from app.core.db.models.bot_settings import BotSettings
 from app.core.db.models.transaction import Transaction
-from app.core.enums import Currency, PaymentGatewayType, PurchaseType, TransactionStatus
+from app.core.enums import (
+    Currency,
+    PaymentGatewayType,
+    PromocodeRewardType,
+    PurchaseType,
+    TransactionStatus,
+)
 from app.core.exceptions import ConflictError
 from app.modules.plans.dto import SetPlanDurationDto
+from app.modules.promocodes.dto import CreatePromocodeDto
 from app.modules.settings.dto import UpdateShopSettingsDto
 from app.modules.settings.repository import SettingsRepository
 from app.modules.subscriptions.lifecycle import SubscriptionLifecycleService
@@ -26,6 +33,7 @@ from app.modules.transactions.dto import (
 from app.modules.transactions.gateways.platega import PlategaGateway
 from app.modules.transactions.gateways.valutix import ValutixGateway
 from app.modules.transactions.usecases import QuoteCatalogueUseCase, QuoteCheckoutUseCase
+from app.modules.users.dto import UpdateUserDto
 from app.modules.users.repository import UserRepository
 from tests.fakes.dispatch import RecordingDispatch
 from tests.fakes.events import RecordingEventPublisher
@@ -126,6 +134,54 @@ async def test_app_quote_uses_telegram_pricing(
     assert Decimal(option.plan_amount) == 500
     assert Decimal(option.markup_amount) == 50
     assert Decimal(option.min_amount_raise) == 50
+
+
+async def test_app_quote_applies_purchase_promocode_per_duration(
+    test_container,
+    user_id,
+    plan,
+    plan_repository,
+    session,
+    gateway_repository,
+    promocode_repository,
+    user_repository,
+    uow,
+):
+    kind = PaymentGatewayType.YOOKASSA
+    async with uow:
+        await session.merge(BotSettings(id=1, username="pilot_example_bot"))
+        await gateway_repository.update_settings(kind, {"shop_id": "123", "api_key": "test"})
+        await gateway_repository.set_active(kind, True)
+        await gateway_repository.set_channels(kind, telegram_enabled=True, cabinet_enabled=False)
+        await plan_repository.set_durations(
+            plan.id,
+            [
+                SetPlanDurationDto(days=7, order_index=0, base_price=Decimal("500")),
+                SetPlanDurationDto(days=30, order_index=1, base_price=Decimal("500")),
+            ],
+        )
+        promo = await promocode_repository.create(
+            CreatePromocodeDto(
+                code="MIN30DAYS",
+                reward_type=PromocodeRewardType.PURCHASE_DISCOUNT,
+                reward=20,
+                min_purchase_duration_days=30,
+            )
+        )
+        await user_repository.update_fields(
+            user_id, UpdateUserDto(purchase_discount=20, purchase_discount_promocode_id=promo.id)
+        )
+
+    result = await _quote(
+        test_container,
+        user_id,
+        CataloguePlanDto(plan_id=plan.id, days=[7, 30], purchase=PurchaseType.NEW),
+    )
+
+    assert {
+        days: Decimal(device_methods(rows)[0].final_amount)
+        for days, rows in result.plans[plan.id].durations.items()
+    } == {7: 500, 30: 400}
 
 
 @pytest.mark.parametrize("purchase", list(PurchaseType))

@@ -20,6 +20,7 @@ import { usePermissions } from "@entities/user/use-current-user";
 import { PromocodeUsersList } from "@features/promocode-details/PromocodeUsersList";
 import { getErrorMessage } from "@shared/api/http";
 import { copyToClipboard } from "@shared/lib/clipboard";
+import { formatDurationLong } from "@shared/lib/duration";
 import { toast } from "@shared/lib/toast";
 import { useMeasuredHeight } from "@shared/lib/use-measured-height";
 import { ActionMenu, type ActionMenuItem } from "@shared/ui/ActionMenu";
@@ -229,6 +230,13 @@ function PromocodeDetailsDialogBody({
                 </DialogCard>
 
                 <DialogCard title={t("promocodes.sections.limits")} icon={ShieldCheck}>
+                  {promocode.reward_type === "PURCHASE_DISCOUNT" && (
+                    <InfoRow icon={CalendarDays} label={t("promocodes.limits.minPurchaseDurationLabel")}>
+                      {promocode.min_purchase_duration_days == null
+                        ? t("promocodes.limits.anyPurchaseDuration")
+                        : formatDurationLong(promocode.min_purchase_duration_days, t)}
+                    </InfoRow>
+                  )}
                   <InfoRow icon={Users} label={t("promocodes.details.availability")}>
                     <span className="truncate">{t(`promocodes.availability.${promocode.availability}`)}</span>
                   </InfoRow>
@@ -271,6 +279,7 @@ function PromocodeDetailsDialogBody({
                   idPrefix="promo-edit"
                   value={limits}
                   onChange={setLimits}
+                  showMinPurchaseDuration={promocode.reward_type === "PURCHASE_DISCOUNT"}
                   plans={PLAN_LIMITED_REWARDS.includes(promocode.reward_type) ? plans : undefined}
                 />
               </form>

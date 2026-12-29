@@ -677,7 +677,7 @@ async def test_provider_cancel_gives_back_the_purchase_discount_once(
 
     # spent again elsewhere; a repeated CANCELED must not hand it back a second time
     async with uow:
-        assert await user_repository.spend_purchase_discount(user_id, 20)
+        assert await user_repository.spend_purchase_discount(user_id, 20, promocode_id)
     await client.post("/api/v1/payments/yookassa", content=b"{}")
     assert (await user_repository.find_by_id(user_id)).purchase_discount == 0
 

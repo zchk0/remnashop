@@ -19,6 +19,7 @@ from app.core.enums import (
     PaymentMethodKind,
     PlanAvailability,
     PlanType,
+    PromocodeRewardType,
     TransactionStatus,
 )
 from app.core.error_codes import ErrorCode
@@ -40,6 +41,7 @@ from app.modules.plans.dto import (
 from app.modules.plans.repository import PlanRepository
 from app.modules.pricing import PricingRepository
 from app.modules.promocodes.availability import PromocodeLivenessCheck
+from app.modules.promocodes.dto import CreatePromocodeDto
 from app.modules.promocodes.repository import PromocodeRepository
 from app.modules.settings import GetAccessSettingsUseCase
 from app.modules.settings.dto import UpdateShopSettingsDto
@@ -274,6 +276,64 @@ async def test_quote_does_not_spend_the_purchase_discount(
     assert quote.discount_source is DiscountSource.PURCHASE
     user = await user_repository.find_by_id(actor.id)
     assert user is not None and user.purchase_discount == 20
+
+
+async def test_purchase_discount_only_applies_to_eligible_durations(
+    quote_use_case: QuoteCheckoutUseCase,
+    checkout_use_case: CreateCheckoutUseCase,
+    _active_yookassa: None,
+    actor: UserDto,
+    plan: PlanDto,
+    plan_repository: PlanRepository,
+    promocode_repository: PromocodeRepository,
+    user_repository: UserRepository,
+    transaction_repository: TransactionRepository,
+    uow: UnitOfWork,
+) -> None:
+    async with uow:
+        await plan_repository.set_durations(
+            plan.id,
+            [
+                SetPlanDurationDto(days=days, order_index=index, base_price=Decimal("500"))
+                for index, days in enumerate((29, 30, 60, 0))
+            ],
+        )
+        promo = await promocode_repository.create(
+            CreatePromocodeDto(
+                code="MIN30DAYS",
+                reward_type=PromocodeRewardType.PURCHASE_DISCOUNT,
+                reward=20,
+                min_purchase_duration_days=30,
+            )
+        )
+    buyer = await _set(
+        user_repository,
+        uow,
+        actor,
+        UpdateUserDto(
+            personal_discount=10, purchase_discount=20, purchase_discount_promocode_id=promo.id
+        ),
+    )
+
+    short_quote = await quote_use_case(buyer, replace(_quote_dto(plan), duration_days=29))
+    assert short_quote.discount_source is DiscountSource.PERSONAL
+    assert short_quote.discount_promocode_id is None
+    short = await checkout_use_case(buyer, replace(_checkout_dto(buyer, plan), duration_days=29))
+    assert (await transaction_repository.get_by_id(short.order_id)).final_price == 450
+    after_short = await user_repository.find_by_id(buyer.id)
+    assert after_short is not None and after_short.purchase_discount_promocode_id == promo.id
+
+    for days in (30, 60, 0):
+        quote = await quote_use_case(buyer, replace(_quote_dto(plan), duration_days=days))
+        assert quote.discount_promocode_id == promo.id
+        assert quote.final_price == 400
+
+    eligible = await checkout_use_case(buyer, _checkout_dto(buyer, plan))
+    order = await transaction_repository.get_by_id(eligible.order_id)
+    assert order.discount_promocode_id == promo.id
+    assert order.final_price == 400
+    after_eligible = await user_repository.find_by_id(buyer.id)
+    assert after_eligible is not None and after_eligible.purchase_discount == 0
 
 
 async def test_checkout_refuses_a_total_the_customer_was_not_shown(

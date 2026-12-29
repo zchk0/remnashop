@@ -14,6 +14,8 @@ from app.modules.users import UserDto
 class PromocodeLiveness(Protocol):
     async def is_live(self, promocode_id: int) -> bool: ...
 
+    async def min_purchase_duration_days(self, promocode_id: int) -> Optional[int]: ...
+
 
 class PaymentsRestoredNotifier(Protocol):
     # queues the "payments are back" notice for each user, as a notification of that outbox event

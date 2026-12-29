@@ -45,17 +45,17 @@ async def owner_headers(
                 language=Locale.EN,
             )
         )
-        await uow.commit()
-    session = await session_repository.create(
-        CreateSessionDto(
-            user_id=user.id,
-            refresh_token_hash=hash_refresh_token("test-refresh-token-promo"),
-            ip_address="127.0.0.1",
-            user_agent=None,
-            expires_at=datetime.datetime.now(timezone.utc) + timedelta(days=30),
-            audience=SessionAudience.DASHBOARD,
+        session = await session_repository.create(
+            CreateSessionDto(
+                user_id=user.id,
+                refresh_token_hash=hash_refresh_token("test-refresh-token-promo"),
+                ip_address="127.0.0.1",
+                user_agent=None,
+                expires_at=datetime.datetime.now(timezone.utc) + timedelta(days=30),
+                audience=SessionAudience.DASHBOARD,
+            )
         )
-    )
+        await uow.commit()
     token = create_access_token(user.id, session.id, config.jwt_secret.get_secret_value())
     return {"Authorization": f"Bearer {token}"}
 
@@ -106,3 +106,59 @@ async def test_an_unknown_plan_in_a_patch_is_a_bad_body_and_an_unknown_promocode
 
     assert (bad_plan.status_code, bad_plan.json()["code"]) == (400, "PLAN_NOT_FOUND")
     assert missing.status_code == 404
+
+
+async def test_purchase_discount_minimum_duration_can_be_set_changed_and_cleared(
+    client: httpx.AsyncClient, owner_headers: dict[str, str]
+) -> None:
+    created = await client.post(
+        f"{API_V1}/promocodes",
+        headers=owner_headers,
+        json={
+            "code": "THIRTYDAYS",
+            "reward_type": "PURCHASE_DISCOUNT",
+            "reward": 10,
+            "min_purchase_duration_days": 30,
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["min_purchase_duration_days"] == 30
+    path = f"{API_V1}/promocodes/{created.json()['id']}"
+
+    for fields, expected in (
+        ({"max_activations": 5}, 30),
+        ({"min_purchase_duration_days": 90}, 90),
+        ({"min_purchase_duration_days": None}, None),
+    ):
+        response = await client.patch(path, headers=owner_headers, json=fields)
+        assert response.status_code == 200
+        assert response.json()["min_purchase_duration_days"] == expected
+
+
+async def test_minimum_duration_requires_a_positive_purchase_discount_term(
+    client: httpx.AsyncClient, owner_headers: dict[str, str]
+) -> None:
+    path = f"{API_V1}/promocodes"
+    payload = {"code": "MINIMUM", "reward_type": "PERSONAL_DISCOUNT", "reward": 10}
+    invalid_type = await client.post(
+        path, headers=owner_headers, json={**payload, "min_purchase_duration_days": 30}
+    )
+    assert invalid_type.status_code == 400
+    assert invalid_type.json()["code"] == "PROMOCODE_MIN_PURCHASE_DURATION_INVALID"
+
+    personal = await client.post(path, headers=owner_headers, json=payload)
+    assert personal.status_code == 201
+    invalid_patch = await client.patch(
+        f"{path}/{personal.json()['id']}",
+        headers=owner_headers,
+        json={"min_purchase_duration_days": 30},
+    )
+    assert invalid_patch.status_code == 400
+    assert invalid_patch.json()["code"] == "PROMOCODE_MIN_PURCHASE_DURATION_INVALID"
+
+    invalid_term = await client.post(
+        path,
+        headers=owner_headers,
+        json={**payload, "reward_type": "PURCHASE_DISCOUNT", "min_purchase_duration_days": 0},
+    )
+    assert invalid_term.status_code == 422

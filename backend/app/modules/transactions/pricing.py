@@ -33,11 +33,17 @@ def _base_price(
     )
 
 
-def _effective_discount(user: UserDto) -> tuple[int, DiscountSource, Optional[int]]:
+def _effective_discount(
+    user: UserDto, *, purchase_discount_eligible: bool
+) -> tuple[int, DiscountSource, Optional[int]]:
     # (percent, source, promocode that set it); a tie goes to the earlier source
     candidates = (
         (user.personal_discount, DiscountSource.PERSONAL, user.personal_discount_promocode_id),
-        (user.purchase_discount, DiscountSource.PURCHASE, user.purchase_discount_promocode_id),
+        (
+            user.purchase_discount if purchase_discount_eligible else 0,
+            DiscountSource.PURCHASE,
+            user.purchase_discount_promocode_id,
+        ),
         (user.loyalty_discount, DiscountSource.LOYALTY, None),
     )
     percent, source, promocode_id = max(candidates, key=lambda candidate: candidate[0])
@@ -72,6 +78,7 @@ def quote_price(
     method_markup_percent: Decimal = ZERO_AMOUNT,
     gateway_min_amount: Optional[Decimal] = None,
     plan_discount_uses: int = 0,
+    min_purchase_duration_days: Optional[int] = None,
 ) -> PriceQuote:
     rate = rates.for_currency(currency)
     base_price = apply_markup(
@@ -85,7 +92,13 @@ def quote_price(
         # one above all) are kept for a real purchase; the plan's sale still applies
         discount_percent, discount_source, discount_promocode_id = 0, DiscountSource.NONE, None
     else:
-        discount_percent, discount_source, discount_promocode_id = _effective_discount(user)
+        # A duration of zero denotes an unlimited plan.
+        discount_percent, discount_source, discount_promocode_id = _effective_discount(
+            user,
+            purchase_discount_eligible=min_purchase_duration_days is None
+            or duration_days == 0
+            or duration_days >= min_purchase_duration_days,
+        )
 
     # applied one after the other: -20% and -10% make -28%, never past 100%
     plan_price = apply_discounts(payable, rate, plan_discount_percent, discount_percent)

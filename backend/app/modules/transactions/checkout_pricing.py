@@ -191,6 +191,14 @@ class CheckoutPricer:
                 return ZERO_AMOUNT
         return await self._change_credit_calculator.unlimited_credit(target, currency)
 
+    async def min_purchase_duration_days(self, user: UserDto) -> Optional[int]:
+        """Inside the caller's unit of work, once for all prices of a catalogue."""
+        if not user.purchase_discount or user.purchase_discount_promocode_id is None:
+            return None
+        return await self._promocode_liveness.min_purchase_duration_days(
+            user.purchase_discount_promocode_id
+        )
+
     async def anchor_currency(self) -> Currency:
         async with self._uow:
             return (await self._pricing_repository.get_settings()).anchor_currency
@@ -219,6 +227,7 @@ class CheckoutPricer:
                 method_markup_percent=method_markup_percent,
                 gateway_min_amount=gateway_min_amount,
                 plan_discount_uses=uses,
+                min_purchase_duration_days=await self.min_purchase_duration_days(user),
             )
 
     async def plan_discount_uses(self, plan: PlanDto, user_id: int) -> int:

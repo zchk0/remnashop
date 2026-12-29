@@ -80,6 +80,10 @@ class PromocodeLivenessCheck:
         promo = await self._promocode_repository.find_by_id(promocode_id)
         return promo is not None and is_promocode_live(promo, datetime_now())
 
+    async def min_purchase_duration_days(self, promocode_id: int) -> Optional[int]:
+        promo = await self._promocode_repository.find_by_id(promocode_id)
+        return promo.min_purchase_duration_days if promo is not None else None
+
 
 async def assert_subscription_reward_grantable(
     promo: PromocodeDto,

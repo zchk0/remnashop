@@ -13,6 +13,7 @@ from app.modules.promocodes.dto import CreatePromocodeDto, PromocodeDto
 from app.modules.promocodes.events import PromocodeChangedEvent
 from app.modules.promocodes.plan_limits import check_allowed_plans
 from app.modules.promocodes.repository import PromocodeRepository
+from app.modules.promocodes.rules import check_min_purchase_duration
 
 
 class CreatePromocodeUseCase(UseCase[CreatePromocodeDto, PromocodeDto]):
@@ -41,6 +42,7 @@ class CreatePromocodeUseCase(UseCase[CreatePromocodeDto, PromocodeDto]):
 
         async with self._uow:
             await self._validate_reward(data)
+            check_min_purchase_duration(data.reward_type, data.min_purchase_duration_days)
             await check_allowed_plans(
                 data.reward_type, data.allowed_plan_ids, self._plan_repository
             )

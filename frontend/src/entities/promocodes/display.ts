@@ -29,8 +29,11 @@ export interface PromocodeLimitsDraft {
   allowedPlanIds: number[];
   expiresAt: string;
   maxActivations: string;
+  minPurchaseDurationDays: string;
   isReusable: boolean;
 }
+
+export const MAX_PURCHASE_DURATION_DAYS = 2_147_483_647;
 type LimitsPayload = Required<
   Pick<
     CreatePromocodeRequest,
@@ -40,6 +43,7 @@ type LimitsPayload = Required<
     | "allowed_plan_ids"
     | "expires_at"
     | "max_activations"
+    | "min_purchase_duration_days"
     | "is_reusable"
   >
 >;
@@ -121,6 +125,7 @@ export function limitsDraftOf(promo: Promocode): PromocodeLimitsDraft {
     allowedPlanIds: promo.allowed_plan_ids,
     expiresAt: isoToLastDay(promo.expires_at),
     maxActivations: promo.max_activations !== null ? String(promo.max_activations) : "",
+    minPurchaseDurationDays: String(promo.min_purchase_duration_days ?? ""),
     isReusable: promo.is_reusable,
   };
 }
@@ -128,13 +133,22 @@ export function limitsDraftOf(promo: Promocode): PromocodeLimitsDraft {
 /** rewards applied to a chosen subscription, the only ones a plan list limits */
 export const PLAN_LIMITED_REWARDS: PromocodeRewardType[] = ["DURATION", "TRAFFIC", "DEVICES"];
 
-/** undefined means the activation limit isn't a valid number; reject the submit. */
+/** An invalid numeric limit returns undefined. */
 export function limitsToPayload(
   draft: PromocodeLimitsDraft,
   rewardType: PromocodeRewardType,
 ): LimitsPayload | undefined {
   const maxActivations = parseOptionalInt(draft.maxActivations, 1);
   if (maxActivations === undefined) return undefined;
+
+  const durationInput = rewardType === "PURCHASE_DISCOUNT" ? draft.minPurchaseDurationDays.trim() : "";
+  const minPurchaseDurationDays = durationInput === "" ? null : Number(durationInput);
+  if (minPurchaseDurationDays !== null && (
+    !Number.isInteger(minPurchaseDurationDays)
+    || minPurchaseDurationDays < 1
+    || minPurchaseDurationDays > MAX_PURCHASE_DURATION_DAYS
+  )) return undefined;
+
   return {
     availability: draft.availability,
     // the hidden allowlist is dropped with it, not left dangling on the row
@@ -144,6 +158,7 @@ export function limitsToPayload(
     // the end of the picked day in the admin's own time zone, as the list shows it
     expires_at: endOfDayToIso(draft.expiresAt),
     max_activations: maxActivations,
+    min_purchase_duration_days: minPurchaseDurationDays,
     is_reusable: draft.isReusable,
   };
 }

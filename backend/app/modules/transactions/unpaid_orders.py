@@ -75,7 +75,9 @@ async def clear_late_payment(
     # not handed back (its promocode deleted, the slot taken): nothing to spend twice
     if order.status not in UNPAID_FINAL or not order.purchase_discount_returned:
         return True
-    if await user_repository.spend_purchase_discount(order.user_id, order.discount_percent):
+    if await user_repository.spend_purchase_discount(
+        order.user_id, order.discount_percent, order.discount_promocode_id
+    ):
         return True
     if not await hold_paid_order(
         order,

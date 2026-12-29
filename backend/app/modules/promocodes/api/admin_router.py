@@ -45,8 +45,10 @@ from app.modules.promocodes.usecases import (
     UpdatePromocodeUseCase,
 )
 
-# limits an admin can lift by sending null: no expiry, no activation cap
-_CLEARABLE_FIELDS: Final[frozenset[str]] = frozenset({"expires_at", "max_activations"})
+# limits an admin can lift by sending null
+_CLEARABLE_FIELDS: Final[frozenset[str]] = frozenset(
+    {"expires_at", "max_activations", "min_purchase_duration_days"}
+)
 
 router = APIRouter(prefix="/promocodes", tags=["promocodes"])
 user_router = APIRouter(prefix="/users", tags=["promocodes"])
@@ -164,6 +166,7 @@ async def create_promocode(
                 reward_addon_id=payload.reward_addon_id,
                 reward_plan_id=payload.reward_plan_id,
                 reward_duration_days=payload.reward_duration_days,
+                min_purchase_duration_days=payload.min_purchase_duration_days,
                 availability=payload.availability,
                 allowed_user_ids=payload.allowed_user_ids,
                 prior_customers_only=payload.prior_customers_only,
@@ -204,6 +207,7 @@ async def update_promocode(
                 expires_at=payload.expires_at,
                 max_activations=payload.max_activations,
                 is_reusable=payload.is_reusable,
+                min_purchase_duration_days=payload.min_purchase_duration_days,
                 cleared=frozenset(
                     name
                     for name in _CLEARABLE_FIELDS & payload.model_fields_set

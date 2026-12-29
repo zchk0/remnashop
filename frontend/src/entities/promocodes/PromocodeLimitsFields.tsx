@@ -2,7 +2,7 @@ import { Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { PromocodeAvailability } from "@entities/promocodes/api";
-import { AVAILABILITIES, type PromocodeLimitsDraft } from "@entities/promocodes/display";
+import { AVAILABILITIES, MAX_PURCHASE_DURATION_DAYS, type PromocodeLimitsDraft } from "@entities/promocodes/display";
 import { blockNonIntegerKeys } from "@shared/lib/number-input";
 import { normalizePositiveInt } from "@shared/lib/chip-normalizers";
 import { ChipsInput } from "@shared/ui/ChipsInput";
@@ -41,16 +41,33 @@ interface PromocodeLimitsFieldsProps {
   idPrefix: string;
   value: PromocodeLimitsDraft;
   onChange: (value: PromocodeLimitsDraft) => void;
+  showMinPurchaseDuration: boolean;
   /** offered only for rewards applied to a subscription */
   plans?: { id: number; name: string; allow_promocodes: boolean }[];
 }
 
-export function PromocodeLimitsFields({ idPrefix, value, onChange, plans }: PromocodeLimitsFieldsProps) {
+export function PromocodeLimitsFields({ idPrefix, value, onChange, showMinPurchaseDuration, plans }: PromocodeLimitsFieldsProps) {
   const { t } = useTranslation();
   const set = (patch: Partial<PromocodeLimitsDraft>) => onChange({ ...value, ...patch });
 
   return (
     <div className={GLASS_DIALOG_CARD_CLASS}>
+      {showMinPurchaseDuration && (
+        <Field label={t("promocodes.limits.minPurchaseDurationLabel")} htmlFor={`${idPrefix}-min-duration`}>
+          <Input
+            id={`${idPrefix}-min-duration`}
+            type="number"
+            onKeyDown={blockNonIntegerKeys}
+            min={1}
+            max={MAX_PURCHASE_DURATION_DAYS}
+            step="1"
+            value={value.minPurchaseDurationDays}
+            onChange={(event) => set({ minPurchaseDurationDays: event.target.value })}
+            placeholder={t("promocodes.limits.anyPurchaseDuration")}
+          />
+        </Field>
+      )}
+
       <Field
         label={t("promocodes.limits.availabilityLabel")}
         htmlFor={`${idPrefix}-availability`}

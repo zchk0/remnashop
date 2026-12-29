@@ -17,6 +17,7 @@ from app.modules.promocodes.dto import PromocodeDto, UpdatePromocodeDto
 from app.modules.promocodes.events import PromocodeChangedEvent
 from app.modules.promocodes.plan_limits import check_allowed_plans
 from app.modules.promocodes.repository import PromocodeRepository
+from app.modules.promocodes.rules import check_min_purchase_duration
 
 _EDITABLE_FIELDS: Final[tuple[str, ...]] = (
     "is_active",
@@ -27,6 +28,7 @@ _EDITABLE_FIELDS: Final[tuple[str, ...]] = (
     "expires_at",
     "max_activations",
     "is_reusable",
+    "min_purchase_duration_days",
 )
 
 
@@ -51,6 +53,7 @@ class UpdatePromocodeUseCase(UseCase[UpdatePromocodeDto, PromocodeDto]):
         # ALLOWED promocode active but redeemable by nobody
         async with self._uow:
             current = await self._promocode_repository.get_by_id(data.promocode_id)
+            check_min_purchase_duration(current.reward_type, data.min_purchase_duration_days)
             availability = data.availability or current.availability
             allowed_user_ids = (
                 data.allowed_user_ids

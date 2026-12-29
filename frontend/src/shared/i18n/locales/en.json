@@ -4063,6 +4063,8 @@
       "expiresPlaceholder": "No expiry",
       "maxActivationsLabel": "Activation limit",
       "maxActivationsHint": "Unlimited",
+      "minPurchaseDurationLabel": "Minimum plan duration in days",
+      "anyPurchaseDuration": "Any duration",
       "reusableLabel": "Reusable",
       "reusableHint": "One user can redeem it more than once"
     },
@@ -5697,6 +5699,7 @@
     "PROMOCODE_REWARD_ADDON_REQUIRED": "Choose an add-on for this reward.",
     "PROMOCODE_REWARD_ADDON_TYPE_MISMATCH": "The add-on doesn’t match the reward type.",
     "PROMOCODE_REWARD_INVALID": "Invalid reward value.",
+    "PROMOCODE_MIN_PURCHASE_DURATION_INVALID": "A positive minimum duration can only be set for a purchase discount.",
     "PROMOCODE_REWARD_PLAN_REQUIRED": "Choose a plan and a duration for this reward.",
     "PROMOTE_LOGIN_REQUIRED": "Set a login for this user to make them an admin.",
     "PROMOTE_TARGET_CHANGED": "The user changed while being made an admin. Try again.",

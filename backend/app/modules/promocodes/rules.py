@@ -1,6 +1,7 @@
 from datetime import datetime
-from typing import Final, TypedDict
+from typing import Final, Optional, TypedDict
 
+from app.core.constants import INT32_MAX
 from app.core.enums import AddOnType, PromocodeRewardType
 from app.core.error_codes import ErrorCode
 from app.core.exceptions import NotFoundError, ValidationError
@@ -34,6 +35,16 @@ def _expired(promo: PromocodeDto, now: datetime) -> bool:
 def is_promocode_live(promo: PromocodeDto, now: datetime) -> bool:
     # a discount it granted lives exactly as long as the promocode does
     return promo.is_active and not _expired(promo, now)
+
+
+def check_min_purchase_duration(reward_type: PromocodeRewardType, days: Optional[int]) -> None:
+    if days is not None and (
+        reward_type is not PromocodeRewardType.PURCHASE_DISCOUNT or not 1 <= days <= INT32_MAX
+    ):
+        raise ValidationError(
+            "A minimum purchase duration must be positive and requires a purchase discount",
+            code=ErrorCode.PROMOCODE_MIN_PURCHASE_DURATION_INVALID,
+        )
 
 
 def assert_usable(promo: PromocodeDto, now: datetime) -> None:
