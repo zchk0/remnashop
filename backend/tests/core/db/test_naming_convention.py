@@ -20,6 +20,7 @@ _CHECK_NAMES: Final[frozenset[str]] = frozenset(
         "ck_plan_durations_base_price_non_negative",
         "ck_plans_discount_percent_range",
         "ck_plans_discount_purchase_limit_positive",
+        "ck_promocodes_min_purchase_duration_days",
         "ck_referrals_level_range",
         "ck_subscription_switch_offs_reason_only_admin",
         "ck_subscription_switch_offs_return_days_only_admin",
