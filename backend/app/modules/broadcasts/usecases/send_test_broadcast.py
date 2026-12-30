@@ -93,6 +93,7 @@ class SendTestBroadcastUseCase(UseCase[SendTestBroadcastDto, None, UserDto]):
                     message.text,
                     message.reply_markup,
                     media,
+                    broadcast.link_preview,
                 )
         except FileNotFoundError as error:
             raise ValidationError(

@@ -10,6 +10,7 @@ from app.core.ports import EventPublisher
 from app.modules.broadcasts.copying import BroadcastCopier
 from app.modules.broadcasts.dto import (
     BroadcastEmailContentDto,
+    BroadcastLinkPreviewDto,
     BroadcastMediaDto,
     ListBroadcastsDto,
 )
@@ -57,7 +58,10 @@ async def test_duplicate_of_sent_broadcast_is_a_fresh_draft(
     broadcast_repository: BroadcastRepository,
     admin: UserDto,
 ) -> None:
-    source = await _make(broadcast_repository, BroadcastStatus.COMPLETED, title="Promo")
+    preview = BroadcastLinkPreviewDto(enabled=True, above_text=True)
+    source = await _make(
+        broadcast_repository, BroadcastStatus.COMPLETED, title="Promo", link_preview=preview
+    )
     await set_broadcast(
         broadcast_repository.session,
         source.id,
@@ -72,6 +76,7 @@ async def test_duplicate_of_sent_broadcast_is_a_fresh_draft(
     assert copy.id != source.id
     assert copy.status is BroadcastStatus.DRAFT
     assert copy.title == "Promo"
+    assert copy.link_preview == preview
     assert copy.contents == source.contents
     assert copy.created_by == admin.id
     assert (copy.sent_count, copy.channel_message_id, copy.media_file_id) == (0, None, None)

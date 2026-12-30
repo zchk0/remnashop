@@ -34,6 +34,7 @@ class Broadcast(BaseSql, TimestampMixin):
         ForeignKey("promocodes.id", ondelete="SET NULL"), index=True
     )
     post_to_channel: Mapped[bool] = mapped_column(default=False, server_default="false")
+    link_preview: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
     channel_chat_id: Mapped[Optional[int]] = mapped_column(BigInteger)
     channel_message_id: Mapped[Optional[int]] = mapped_column(BigInteger)
     media_type: Mapped[Optional[BroadcastMediaType]]

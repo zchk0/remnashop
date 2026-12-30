@@ -67,6 +67,7 @@ export interface BroadcastInput {
   buttons: BroadcastButton[];
   promocode_id: number | null;
   post_to_channel: boolean;
+  link_preview: Broadcast["link_preview"];
 }
 
 export type BroadcastRecipient = ApiSchema<"BroadcastRecipientResponse">;

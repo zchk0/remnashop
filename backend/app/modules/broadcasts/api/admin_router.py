@@ -94,6 +94,7 @@ def _save_dto(body: BroadcastRequest) -> SaveBroadcastDto:
         buttons=body.buttons,
         promocode_id=body.promocode_id,
         post_to_channel=body.post_to_channel,
+        link_preview=body.link_preview,
         delivery=body.delivery,
         email_fallback=body.email_fallback,
         email_contents=body.email_contents,

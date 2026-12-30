@@ -108,6 +108,20 @@ class BroadcastButtonDto(BaseModel):
     icon_custom_emoji_id: Optional[str] = Field(default=None, pattern=r"^\d{1,32}$")
 
 
+class BroadcastPreviewSize(UpperStrEnum):
+    AUTO = auto()
+    SMALL = auto()
+    LARGE = auto()
+
+
+class BroadcastLinkPreviewDto(BaseModel):
+    model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
+
+    enabled: bool = False
+    above_text: bool = False
+    size: BroadcastPreviewSize = BroadcastPreviewSize.AUTO
+
+
 class BroadcastContentDto(BaseModel):
     model_config = ConfigDict(
         frozen=True, extra="forbid", json_schema_serialization_defaults_required=True
@@ -136,6 +150,7 @@ class BroadcastDto(BaseDto, TimestampMixin):
     buttons: list[BroadcastButtonDto]
     promocode_id: Optional[int] = None
     post_to_channel: bool = False
+    link_preview: BroadcastLinkPreviewDto = BroadcastLinkPreviewDto()
     delivery: BroadcastDelivery = BroadcastDelivery.TELEGRAM
     email_fallback: bool = False
     email_contents: dict[Locale, BroadcastEmailContentDto] = Field(default_factory=dict)
@@ -269,6 +284,7 @@ class SaveBroadcastDto:
     buttons: list[BroadcastButtonDto]
     promocode_id: Optional[int]
     post_to_channel: bool
+    link_preview: BroadcastLinkPreviewDto = field(default_factory=BroadcastLinkPreviewDto)
     title: Optional[str] = None
     delivery: BroadcastDelivery = BroadcastDelivery.TELEGRAM
     email_fallback: bool = False

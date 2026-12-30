@@ -35,6 +35,7 @@ from app.modules.broadcasts.dto import (
     BroadcastContentDto,
     BroadcastDto,
     BroadcastEmailContentDto,
+    BroadcastLinkPreviewDto,
     PreviewAudienceDto,
     SendBroadcastDto,
     SendTestBroadcastDto,
@@ -1019,11 +1020,20 @@ async def test_test_send_renders_for_actor(
         media_config,
         uow,
     )
-    draft = await _make(broadcast_repository)
+    draft = await _make(
+        broadcast_repository,
+        link_preview=BroadcastLinkPreviewDto(enabled=True, above_text=True),
+        contents={Locale.EN: BroadcastContentDto(text="Hi { $name } https://example.org/news")},
+    )
     await use_case(actor, _test_send(draft))
     assert len(telegram.requests) == 1
     [sent] = telegram.requests
     assert sent.params["chat_id"] == 9450
+    assert sent.params["link_preview_options"] == {
+        "is_disabled": False,
+        "show_above_text": True,
+        "url": "https://example.org/news",
+    }
     assert "Alice" in sent.params["text"]
 
 

@@ -18,6 +18,7 @@ from app.modules.broadcasts.dto import (
     BroadcastButtonDto,
     BroadcastContentDto,
     BroadcastEmailContentDto,
+    BroadcastLinkPreviewDto,
 )
 from app.modules.broadcasts.validation import MAX_TITLE_LENGTH
 
@@ -31,6 +32,7 @@ class BroadcastRequest(BaseModel):
     buttons: list[BroadcastButtonDto] = []
     promocode_id: Optional[int] = None
     post_to_channel: bool = False
+    link_preview: BroadcastLinkPreviewDto = Field(default_factory=BroadcastLinkPreviewDto)
     delivery: BroadcastDelivery = BroadcastDelivery.TELEGRAM
     email_fallback: bool = False
     email_contents: dict[Locale, BroadcastEmailContentDto] = {}
@@ -47,6 +49,7 @@ class BroadcastResponse(ResponseModel):
     buttons: list[BroadcastButtonDto]
     promocode_id: Optional[int] = None
     post_to_channel: bool
+    link_preview: BroadcastLinkPreviewDto
     delivery: BroadcastDelivery
     email_fallback: bool
     email_contents: dict[Locale, BroadcastEmailContentDto]

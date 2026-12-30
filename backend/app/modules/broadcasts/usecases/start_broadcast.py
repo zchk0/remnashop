@@ -196,6 +196,7 @@ class StartBroadcastUseCase(UseCase[int, None]):
                     message.text,
                     message.reply_markup,
                     outgoing_media(self._config.media_dir, broadcast),
+                    broadcast.link_preview,
                 )
         except FileNotFoundError:
             logger.warning(f"Broadcast '{broadcast_id}' channel post skipped: media file missing")

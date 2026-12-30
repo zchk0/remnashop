@@ -102,10 +102,15 @@ async def test_create_get_update_flow(
     assert "media_file_id" not in created.json()
     fetched = await client.get(f"/api/v1/broadcasts/{broadcast_id}", headers=admin_headers)
     assert fetched.json()["status"] == "DRAFT"
+    assert fetched.json()["link_preview"] == {"enabled": False, "above_text": False, "size": "AUTO"}
+    preview = {"enabled": True, "above_text": True, "size": "SMALL"}
     updated = await client.put(
-        f"/api/v1/broadcasts/{broadcast_id}", json=_body("Bye"), headers=admin_headers
+        f"/api/v1/broadcasts/{broadcast_id}",
+        json=_body("Bye") | {"link_preview": preview},
+        headers=admin_headers,
     )
     assert updated.status_code == 200
+    assert updated.json()["link_preview"] == preview
     assert updated.json()["contents"]["en"]["text"] == "Bye"
     assert created.json()["created_by_name"] == "bcowner"
     assert updated.json()["created_by_name"] == "bcowner"

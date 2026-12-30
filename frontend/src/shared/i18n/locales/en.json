@@ -6070,6 +6070,17 @@
         "hint": "A post in the default language, without personal variables",
         "missing": "Set the channel in the bot settings first"
       },
+      "linkPreview": {
+        "title": "Link preview",
+        "hint": "Telegram will preview the first link in the message text.",
+        "media": "Remove the attachment to enable link previews.",
+        "position": "Preview position",
+        "below": "Below text",
+        "above": "Above text",
+        "size": "Image size",
+        "sizeHint": "Telegram may keep the original image size for some links.",
+        "sizes": { "AUTO": "Auto", "SMALL": "Small", "LARGE": "Large" }
+      },
       "preview": {
         "title": "Telegram preview",
         "sampleName": "Anna",

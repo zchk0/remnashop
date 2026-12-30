@@ -1,6 +1,8 @@
+import re
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from enum import auto
+from html.parser import HTMLParser
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Final, Optional
@@ -16,9 +18,11 @@ from app.core.telegram_api import (
     bot_client,
 )
 from app.core.utils.mp4 import video_meta
+from app.modules.broadcasts.dto import BroadcastLinkPreviewDto, BroadcastPreviewSize
 
 _TIMEOUT_SECONDS: Final[float] = 30.0
 _HTML: Final[str] = "HTML"
+_DEFAULT_PREVIEW: Final = BroadcastLinkPreviewDto()
 # media type -> (Bot API method, its file field)
 _MEDIA_METHODS: Final[dict[BroadcastMediaType, tuple[str, str]]] = {
     BroadcastMediaType.PHOTO: ("sendPhoto", "photo"),
@@ -90,12 +94,61 @@ def _video_params(path: Path) -> dict[str, Any]:
     return {"width": meta.width, "height": meta.height, "duration": meta.duration}
 
 
+class _FirstWebLink(HTMLParser):
+    """Find a link in the recipient's rendered HTML, including a hidden href."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.url: Optional[str] = None
+        self._skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        if tag == "a" and not self._skip and not self.url:
+            href = dict(attrs).get("href") or ""
+            if href.startswith(("https://", "http://")):
+                self.url = href
+        if tag in ("code", "pre", "a"):
+            self._skip += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("code", "pre", "a"):
+            self._skip -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self.url or self._skip:
+            return
+        match = re.search(r"""https?://[^\s<>"']+""", data, re.IGNORECASE)
+        if match:
+            url = match.group().rstrip(".,!?:;…»")
+            if url.endswith(")") and url.count(")") > url.count("("):
+                url = url[:-1]
+            self.url = url
+
+
+def _preview_options(text: str, preview: BroadcastLinkPreviewDto) -> dict[str, object]:
+    if not preview.enabled:
+        return {"is_disabled": True}
+    options: dict[str, object] = {"is_disabled": False, "show_above_text": preview.above_text}
+    # Telegram ignores size preferences unless the preview URL is explicit.
+    links = _FirstWebLink()
+    links.feed(text)
+    links.close()
+    if links.url:
+        options["url"] = links.url
+        if preview.size is BroadcastPreviewSize.SMALL:
+            options["prefer_small_media"] = True
+        elif preview.size is BroadcastPreviewSize.LARGE:
+            options["prefer_large_media"] = True
+    return options
+
+
 async def send_broadcast_message(
     bot: BotApi,
     chat_id: int,
     text: str,
     reply_markup: Optional[dict[str, Any]],
     media: Optional[OutgoingMedia],
+    link_preview: BroadcastLinkPreviewDto = _DEFAULT_PREVIEW,
 ) -> SendResult:
     if media is not None and media.file_id is None and not (media.path and media.path.is_file()):
         # the caller skips the post; inside the send it would read as a network failure
@@ -108,7 +161,7 @@ async def send_broadcast_message(
                 text=text,
                 parse_mode=_HTML,
                 reply_markup=reply_markup,
-                link_preview_options={"is_disabled": True},
+                link_preview_options=_preview_options(text, link_preview),
             )
             return SendResult(outcome=SendOutcome.SENT, message_id=message["message_id"])
         method, field = _MEDIA_METHODS[media.media_type]

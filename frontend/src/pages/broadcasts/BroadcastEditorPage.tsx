@@ -347,6 +347,7 @@ function BroadcastEditor({ initial, botLocales, defaultLocale }: BroadcastEditor
           />
           <DeliveryPicker
             form={form}
+            hasMedia={Boolean(broadcast?.media_type)}
             onChange={(next) => {
               // installations can't leave anyone out; back on customers, a repeat skips its recipients again
               const isBack = form.audience.app_audience !== "CUSTOMERS" && next.audience.app_audience === "CUSTOMERS";

@@ -39,6 +39,8 @@ from app.modules.broadcasts.dto import (
     BroadcastContentDto,
     BroadcastDto,
     BroadcastEmailContentDto,
+    BroadcastLinkPreviewDto,
+    BroadcastPreviewSize,
 )
 from app.modules.broadcasts.events import (
     BroadcastCompletedEvent,
@@ -429,7 +431,14 @@ async def test_start_posts_to_channel(
         BroadcastStatus.SCHEDULED,
         ids,
         post_to_channel=True,
-        contents={save_dto().default_locale: BroadcastContentDto(text="News")},
+        link_preview=BroadcastLinkPreviewDto(
+            enabled=True, above_text=True, size=BroadcastPreviewSize.SMALL
+        ),
+        contents={
+            save_dto().default_locale: BroadcastContentDto(
+                text='<a href="https://t.me/news/112">News</a>'
+            )
+        },
     )
     telegram = MockTelegram(ok_response)
 
@@ -438,6 +447,12 @@ async def test_start_posts_to_channel(
     assert len(telegram.requests) == 1
     assert telegram.requests[0].method == "sendMessage"
     assert _chat_id(telegram.requests[0]) == -100500
+    assert telegram.requests[0].params["link_preview_options"] == {
+        "is_disabled": False,
+        "url": "https://t.me/news/112",
+        "show_above_text": True,
+        "prefer_small_media": True,
+    }
     after = await broadcast_repository.get_by_id(broadcast.id)
     assert (after.channel_chat_id, after.channel_message_id) == (-100500, 100)
 
@@ -452,7 +467,14 @@ async def test_deliver_marks_outcomes_and_completes(
     with_token: None,
 ) -> None:
     ids = await _customers(session, user_repository, 9650, 3)
-    broadcast = await _sending(broadcast_repository, ids)
+    broadcast = await _sending(
+        broadcast_repository,
+        ids,
+        link_preview=BroadcastLinkPreviewDto(enabled=True, size=BroadcastPreviewSize.LARGE),
+        contents={
+            save_dto().default_locale: BroadcastContentDto(text="News https://example.org/news.")
+        },
+    )
     telegram = MockTelegram(
         _by_chat(
             {
@@ -483,6 +505,12 @@ async def test_deliver_marks_outcomes_and_completes(
         _strip(BroadcastCompletedEvent(broadcast_id=broadcast.id, sent=1, failed=1, blocked=1)),
     ]
     assert len(telegram.requests) == 3
+    assert telegram.requests[0].params["link_preview_options"] == {
+        "is_disabled": False,
+        "url": "https://example.org/news",
+        "show_above_text": False,
+        "prefer_large_media": True,
+    }
     blocked = await user_repository.find_by_id(ids[1])
     assert blocked is not None and blocked.is_bot_blocked is True
 

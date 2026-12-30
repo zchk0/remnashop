@@ -60,6 +60,7 @@ _DUPLICATED_COLUMNS: Final[tuple[str, ...]] = (
     "buttons",
     "promocode_id",
     "post_to_channel",
+    "link_preview",
     "delivery",
     "email_fallback",
     "email_contents",
@@ -116,6 +117,7 @@ class BroadcastRepository:
             "buttons": [button.model_dump(mode="json") for button in data.buttons],
             "promocode_id": data.promocode_id,
             "post_to_channel": data.post_to_channel,
+            "link_preview": data.link_preview.model_dump(mode="json"),
             "delivery": data.delivery,
             "email_fallback": data.email_fallback,
             "email_contents": {

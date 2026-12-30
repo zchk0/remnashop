@@ -18,6 +18,7 @@ export interface EditorForm extends BroadcastInput {
 }
 
 const EMPTY_APP: EditorForm["app"] = { text: "", button: null };
+const DEFAULT_PREVIEW: EditorForm["link_preview"] = { enabled: false, above_text: false, size: "AUTO" };
 const isAppButton = (kind: BroadcastButtonKind): kind is AppButtonKind => kind.startsWith("APP_");
 const isBotButton = (button: BroadcastButton): button is BotButton => !isAppButton(button.kind);
 
@@ -38,6 +39,7 @@ export function toForm(b: Broadcast | null, defaultLocale: string): EditorForm {
       buttons: [],
       promocode_id: null,
       post_to_channel: false,
+      link_preview: DEFAULT_PREVIEW,
       app: EMPTY_APP,
     };
   }
@@ -59,6 +61,7 @@ export function toForm(b: Broadcast | null, defaultLocale: string): EditorForm {
     buttons: b.buttons.filter(isBotButton),
     promocode_id: b.promocode_id,
     post_to_channel: b.post_to_channel,
+    link_preview: b.link_preview ?? DEFAULT_PREVIEW,
     app: isApp ? { text: b.contents[b.default_locale]?.text ?? "", button: appButton } : EMPTY_APP,
   };
 }

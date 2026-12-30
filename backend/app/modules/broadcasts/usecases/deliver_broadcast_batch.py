@@ -23,6 +23,7 @@ from app.core.utils.time import datetime_now
 from app.modules.broadcasts.completion import complete_broadcast, fail_broadcast
 from app.modules.broadcasts.dispatch import DeliverBroadcastDispatch, RecallBroadcastDispatch
 from app.modules.broadcasts.dto import (
+    BroadcastLinkPreviewDto,
     BroadcastRecipientError,
     PendingRecipientDto,
     RecipientContextDto,
@@ -161,7 +162,9 @@ class DeliverBroadcastBatchUseCase(UseCase[int, None]):
         now = datetime_now()
         queue = list(pending)
         async with self._client_factory.open(token, bot.proxy) as client:
-            send = partial(self._send, client, renderer, contexts, now, data)
+            send = partial(
+                self._send, client, renderer, contexts, now, data, broadcast.link_preview
+            )
             if media is not None and media.file_id is None:
                 uploaded, media = await self._upload_media(data, queue, media, send)
                 if not uploaded:
@@ -258,6 +261,7 @@ class DeliverBroadcastBatchUseCase(UseCase[int, None]):
         contexts: dict[int, RecipientContextDto],
         now: datetime,
         broadcast_id: int,
+        link_preview: BroadcastLinkPreviewDto,
         recipient: PendingRecipientDto,
         media: Optional[OutgoingMedia],
     ) -> SendResult:
@@ -268,7 +272,12 @@ class DeliverBroadcastBatchUseCase(UseCase[int, None]):
         waited = 0.0
         while True:
             result = await send_broadcast_message(
-                client, recipient.telegram_id, message.text, message.reply_markup, media
+                client,
+                recipient.telegram_id,
+                message.text,
+                message.reply_markup,
+                media,
+                link_preview,
             )
             # a flood wait is not the recipient's fault: no attempt spent until the cap
             if result.outcome is not SendOutcome.RETRY or result.retry_after is None:

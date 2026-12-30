@@ -3870,6 +3870,51 @@
         "title": "BroadcastEmailPreviewResponse",
         "type": "object"
       },
+      "BroadcastLinkPreviewDto-Input": {
+        "properties": {
+          "above_text": {
+            "default": false,
+            "title": "Above Text",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "size": {
+            "$ref": "#/components/schemas/BroadcastPreviewSize",
+            "default": "AUTO"
+          }
+        },
+        "title": "BroadcastLinkPreviewDto",
+        "type": "object"
+      },
+      "BroadcastLinkPreviewDto-Output": {
+        "properties": {
+          "above_text": {
+            "default": false,
+            "title": "Above Text",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "size": {
+            "$ref": "#/components/schemas/BroadcastPreviewSize",
+            "default": "AUTO"
+          }
+        },
+        "required": [
+          "enabled",
+          "above_text",
+          "size"
+        ],
+        "title": "BroadcastLinkPreviewDto",
+        "type": "object"
+      },
       "BroadcastMediaType": {
         "enum": [
           "PHOTO",
@@ -3900,6 +3945,15 @@
         ],
         "title": "BroadcastPageResponse",
         "type": "object"
+      },
+      "BroadcastPreviewSize": {
+        "enum": [
+          "AUTO",
+          "SMALL",
+          "LARGE"
+        ],
+        "title": "BroadcastPreviewSize",
+        "type": "string"
       },
       "BroadcastRecipientPageResponse": {
         "properties": {
@@ -4085,6 +4139,9 @@
             "title": "Email Fallback",
             "type": "boolean"
           },
+          "link_preview": {
+            "$ref": "#/components/schemas/BroadcastLinkPreviewDto-Input"
+          },
           "post_to_channel": {
             "default": false,
             "title": "Post To Channel",
@@ -4240,6 +4297,9 @@
             "title": "Id",
             "type": "integer"
           },
+          "link_preview": {
+            "$ref": "#/components/schemas/BroadcastLinkPreviewDto-Output"
+          },
           "media_size_bytes": {
             "anyOf": [
               {
@@ -4377,6 +4437,7 @@
           "buttons",
           "promocode_id",
           "post_to_channel",
+          "link_preview",
           "delivery",
           "email_fallback",
           "email_contents",

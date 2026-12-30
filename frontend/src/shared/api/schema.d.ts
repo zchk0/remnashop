@@ -1234,6 +1234,36 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** BroadcastLinkPreviewDto */
+        "BroadcastLinkPreviewDto-Input": {
+            /**
+             * Above Text
+             * @default false
+             */
+            above_text?: boolean;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled?: boolean;
+            /** @default AUTO */
+            size?: components["schemas"]["BroadcastPreviewSize"];
+        };
+        /** BroadcastLinkPreviewDto */
+        "BroadcastLinkPreviewDto-Output": {
+            /**
+             * Above Text
+             * @default false
+             */
+            above_text: boolean;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /** @default AUTO */
+            size: components["schemas"]["BroadcastPreviewSize"];
+        };
         /**
          * BroadcastMediaType
          * @enum {string}
@@ -1246,6 +1276,11 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * BroadcastPreviewSize
+         * @enum {string}
+         */
+        BroadcastPreviewSize: "AUTO" | "SMALL" | "LARGE";
         /** BroadcastRecipientPageResponse */
         BroadcastRecipientPageResponse: {
             /** Items */
@@ -1313,6 +1348,7 @@ export interface components {
              * @default false
              */
             email_fallback?: boolean;
+            link_preview?: components["schemas"]["BroadcastLinkPreviewDto-Input"];
             /**
              * Post To Channel
              * @default false
@@ -1359,6 +1395,7 @@ export interface components {
             has_channel_post: boolean;
             /** Id */
             id: number;
+            link_preview: components["schemas"]["BroadcastLinkPreviewDto-Output"];
             /** Media Size Bytes */
             media_size_bytes: number | null;
             media_type: components["schemas"]["BroadcastMediaType"] | null;

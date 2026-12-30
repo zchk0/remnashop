@@ -6,6 +6,7 @@ import pytest
 
 from app.core.enums import BroadcastMediaType
 from app.core.telegram_api import BotApiError
+from app.modules.broadcasts.dto import BroadcastLinkPreviewDto
 from app.modules.broadcasts.telegram_api import (
     OutgoingMedia,
     SendOutcome,
@@ -60,6 +61,23 @@ async def test_send_text_outcomes(status: int, body: dict, outcome: SendOutcome)
         assert result.retry_after == 3
 
 
+async def test_auto_preview_uses_first_web_link_and_decodes_html() -> None:
+    telegram = MockTelegram(_reply(200, {"ok": True, "result": message_result(5)}))
+    text = (
+        '<code>https://skip.example</code> <a href="tg://user?id=42">User</a> '
+        '<a href="https://example.org/?a=1&amp;b=2">News</a> https://other.example'
+    )
+    async with telegram.open(_TOKEN, None) as bot:
+        await send_broadcast_message(
+            bot, 42, text, None, None, BroadcastLinkPreviewDto(enabled=True)
+        )
+    assert telegram.requests[0].params["link_preview_options"] == {
+        "is_disabled": False,
+        "show_above_text": False,
+        "url": "https://example.org/?a=1&b=2",
+    }
+
+
 async def test_network_error_is_retry() -> None:
     def _down(request: BotRequest) -> httpx.Response:
         raise BotApiError("sendMessage: ServerTimeoutError")
@@ -102,11 +120,14 @@ async def test_first_photo_upload_returns_file_id(tmp_path: Path) -> None:
     )
 
     async with telegram.open(_TOKEN, None) as bot:
-        result = await send_broadcast_message(bot, 1, "cap", {"inline_keyboard": []}, media)
+        result = await send_broadcast_message(
+            bot, 1, "cap", {"inline_keyboard": []}, media, BroadcastLinkPreviewDto(enabled=True)
+        )
 
     assert (result.outcome, result.message_id, result.file_id) == (SendOutcome.SENT, 9, "big")
     [sent] = telegram.requests
     assert sent.method == "sendPhoto" and sent.params["photo"] == file
+    assert "link_preview_options" not in sent.params
 
 
 async def test_first_video_upload_carries_its_size(tmp_path: Path) -> None:
