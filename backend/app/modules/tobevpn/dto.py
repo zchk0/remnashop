@@ -197,12 +197,6 @@ class AppliedPromocodesDto:
 
 
 @dataclass(frozen=True, kw_only=True)
-class PromocodeFlagsDto:
-    reset_traffic: bool
-    is_yearly: bool
-
-
-@dataclass(frozen=True, kw_only=True)
 class ActivateDevicePromocodeDto:
     telegram_id: int
     code: str

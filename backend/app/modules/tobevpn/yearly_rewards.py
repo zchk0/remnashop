@@ -64,14 +64,12 @@ def reward_key(registered_at: Optional[datetime], stats: YearlyStatsDto) -> Year
     return YearlyRewardKey.GIFT
 
 
-def is_rewardable(subscription: SubscriptionDto, now: datetime) -> bool:
-    """A running term the reward's days can be added to. Whether it was paid is the
-    orders' to tell."""
-    return (
-        not subscription.is_trial
-        and not subscription.is_unlimited
-        and subscription.expire_at > now
-        and subscription.status in (SubscriptionStatus.ACTIVE, SubscriptionStatus.LIMITED)
+def is_rewardable(subscription: SubscriptionDto) -> bool:
+    """Days can extend a finite term or restart one disabled only by expiry."""
+    return not subscription.is_unlimited and subscription.customer_status in (
+        SubscriptionStatus.ACTIVE,
+        SubscriptionStatus.LIMITED,
+        SubscriptionStatus.EXPIRED,
     )
 
 

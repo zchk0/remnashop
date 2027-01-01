@@ -31,7 +31,6 @@ from app.modules.tobevpn.dto import (
     ActivateDevicePromocodeDto,
     CreateDeviceActivationDto,
     DeviceActivationDto,
-    PromocodeFlagsDto,
 )
 from app.modules.tobevpn.exceptions import (
     ActivationRequestConflictError,
@@ -146,7 +145,7 @@ class ActivateDevicePromocodeUseCase:
         """The activation and whether it was reserved here, not by a parallel request."""
         async with self._uow:
             promo = await get_usable_promocode(self._promocode_repository, data.code)
-            flags = await self._activations.find_flags(promo.id)
+            reset_traffic = await self._promocode_repository.resets_traffic(promo.id)
             await assert_available_to(
                 promo,
                 user,
@@ -154,8 +153,8 @@ class ActivateDevicePromocodeUseCase:
                 self._referrer_lookup,
                 self._transaction_repository,
             )
-        target = await self._pick_target(user, promo, flags)
-        reservation = await self._describe(user, promo, flags, target, data)
+        target = await self._pick_target(user, promo, reset_traffic)
+        reservation = await self._describe(user, promo, reset_traffic, target, data)
 
         async with self._uow:
             await self._activations.lock_request(data.request_id)
@@ -189,7 +188,7 @@ class ActivateDevicePromocodeUseCase:
             raise _refused("The customer has used the trial", ErrorCode.TRIAL_NOT_AVAILABLE)
 
     async def _pick_target(
-        self, user: UserDto, promo: PromocodeDto, flags: PromocodeFlagsDto
+        self, user: UserDto, promo: PromocodeDto, reset_traffic: bool
     ) -> Optional[SubscriptionDto]:
         if promo.reward_type not in PLAN_LIMITED_REWARDS:
             return None
@@ -201,11 +200,11 @@ class ActivateDevicePromocodeUseCase:
                 )
             target = await self._subscription_repository.get_by_id(current.id)
         if target.is_trial:
-            is_taken = self._trial_takes(promo, flags, target)
+            is_taken = self._trial_takes(promo, reset_traffic, target)
         else:
             is_taken = await self._targets.takes_reward(promo, target)
         if not is_taken:
-            await self._assert_usage_known(target, flags)
+            await self._assert_usage_known(target, reset_traffic)
             raise _refused(
                 "The reward is of no use to this subscription",
                 ErrorCode.TARGET_SUBSCRIPTION_NOT_ACTIVE,
@@ -222,22 +221,22 @@ class ActivateDevicePromocodeUseCase:
         return target
 
     def _trial_takes(
-        self, promo: PromocodeDto, flags: PromocodeFlagsDto, trial: SubscriptionDto
+        self, promo: PromocodeDto, reset_traffic: bool, trial: SubscriptionDto
     ) -> bool:
-        """The apps always let a code prolong a trial, unlike the bot; never a yearly gift."""
-        if promo.reward_type is not PromocodeRewardType.DURATION or flags.is_yearly:
+        """The apps allow duration codes to renew trials, including expired ones."""
+        if promo.reward_type is not PromocodeRewardType.DURATION:
             return False
         status = trial.customer_status
         return status in (SubscriptionStatus.ACTIVE, SubscriptionStatus.EXPIRED) or (
-            status is SubscriptionStatus.LIMITED and flags.reset_traffic
+            status is SubscriptionStatus.LIMITED and reset_traffic
         )
 
-    async def _assert_usage_known(self, target: SubscriptionDto, flags: PromocodeFlagsDto) -> None:
+    async def _assert_usage_known(self, target: SubscriptionDto, reset_traffic: bool) -> None:
         """A silent panel makes a lapsed subscription look useless to the reward: that is
         no reason to call the code invalid."""
         if (
             not target.is_trial
-            and not flags.reset_traffic
+            and not reset_traffic
             and target.customer_status in (SubscriptionStatus.EXPIRED, SubscriptionStatus.LIMITED)
             and await self._usage.used_traffic(target) is None
         ):
@@ -254,7 +253,7 @@ class ActivateDevicePromocodeUseCase:
         self,
         user: UserDto,
         promo: PromocodeDto,
-        flags: PromocodeFlagsDto,
+        reset_traffic: bool,
         target: Optional[SubscriptionDto],
         data: ActivateDevicePromocodeDto,
     ) -> CreateDeviceActivationDto:
@@ -282,9 +281,7 @@ class ActivateDevicePromocodeUseCase:
             reward_type=promo.reward_type,
             reward=reward,
             plan_snapshot=plan_snapshot,
-            reset_traffic=(
-                flags.reset_traffic and promo.reward_type is PromocodeRewardType.DURATION
-            ),
+            reset_traffic=(reset_traffic and promo.reward_type is PromocodeRewardType.DURATION),
             target_subscription_id=target.id if target is not None else None,
         )
 

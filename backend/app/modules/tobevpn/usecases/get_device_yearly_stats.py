@@ -84,7 +84,7 @@ class GetDeviceYearlyStatsUseCase:
         self, user: UserDto, stats: YearlyStatsDto, now: datetime
     ) -> Optional[YearlyRewardDto]:
         promocode = await self._yearly_stats.find_granted(user.id, CAMPAIGN_YEAR)
-        if promocode is None and is_issuing(now) and await self._has_paid_term(user.id, now):
+        if promocode is None and is_issuing(now) and await self._has_rewardable_term(user.id):
             candidate = await self._yearly_stats.find_promocode(reward_key(user.created_at, stats))
             if candidate is None or shown_reward(candidate, is_claimed=False, now=now) is None:
                 return None
@@ -96,14 +96,12 @@ class GetDeviceYearlyStatsUseCase:
         is_claimed = await self._yearly_stats.is_applied(user.id, promocode.id)
         return shown_reward(promocode, is_claimed=is_claimed, now=now)
 
-    async def _has_paid_term(self, user_id: int, now: datetime) -> bool:
+    async def _has_rewardable_term(self, user_id: int) -> bool:
         current = await self._device_subscriptions.find_current(user_id)
         if current is None:
             return False
         subscription = await self._subscriptions.get_by_id(current.id)
-        return is_rewardable(subscription, now) and await self._yearly_stats.is_paid_subscription(
-            user_id, subscription.id
-        )
+        return is_rewardable(subscription)
 
     async def _traffic(self, telegram_id: int) -> tuple[Optional[int], Optional[int]]:
         lifetime_bytes: Optional[int] = None

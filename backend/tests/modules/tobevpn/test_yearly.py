@@ -509,21 +509,15 @@ async def test_first_grant_stays(ask, eligible, pay, grants, codes):
 
 @pytest.mark.parametrize(
     "problem",
-    ["none", "trial", "unlimited", "expired", "disabled", "unpaid", "refunded", "other plan"],
+    ["none", "unlimited", "disabled"],
 )
-async def test_no_paid_term(ask, customer, codes, subscribe, pay, grants, problem):
+async def test_no_rewardable_term(ask, customer, codes, subscribe, grants, problem):
     fields = {
-        "trial": {"is_trial": True},
         "unlimited": {"expire_at": datetime(2099, 1, 1, tzinfo=timezone.utc)},
-        "expired": {"expire_at": NOW},
         "disabled": {"status": SubscriptionStatus.DISABLED},
     }.get(problem, {})
     if problem != "none":
         await subscribe(customer, created_at=MID - MOMENT, **fields)
-    if problem == "refunded":
-        await pay(customer, status=TransactionStatus.REFUNDED, at=MID + MOMENT)
-    if problem != "unpaid":
-        await pay(customer, plan_id=8 if problem == "other plan" else PLAN_ID)
     assert (await ask())["reward"] is None
     assert await grants() == []
 
@@ -534,23 +528,26 @@ async def test_limited_term_counts(ask, customer, codes, subscribe, pay):
     assert (await ask())["reward"] is not None
 
 
-async def test_order_of_an_earlier_subscription(ask, customer, codes, subscribe, pay, session):
-    await subscribe(customer, created_at=MID)
-    order = await pay(customer, at=MID - MOMENT)
-    assert (await ask())["reward"] is None
-    # an old order without the date can't be told apart, so it counts
-    await session.execute(
-        text("UPDATE public.transactions SET fulfilled_at=NULL WHERE id=:id"), {"id": order}
-    )
-    assert (await ask())["reward"] is not None
+@pytest.mark.parametrize("trial", [False, True])
+@pytest.mark.parametrize(
+    ("status", "days"),
+    [
+        (SubscriptionStatus.ACTIVE, 10),
+        (SubscriptionStatus.ACTIVE, -5),
+        (SubscriptionStatus.EXPIRED, -5),
+    ],
+)
+async def test_reward_without_orders(ask, customer, codes, subscribe, grants, trial, status, days):
+    await subscribe(customer, is_trial=trial, status=status, expire_at=NOW + timedelta(days=days))
+    assert (await ask())["reward"]["code"] == "CODE-GIFT"
+    assert (await ask())["reward"]["code"] == "CODE-GIFT"
+    assert await grants() == [codes["GIFT"]]
 
 
 async def test_free_replacement(ask, customer, codes, subscribe, pay, session):
     await subscribe(customer, created_at=MID)
-    await pay(customer)
+    await pay(customer, at=MID - MOMENT)
     await activate(session, customer, codes["LOYAL"], at=MID, reward="SUBSCRIPTION")
-    assert (await ask())["reward"] is None
-    await pay(customer, "1.00", at=MID + MOMENT)
     assert (await ask())["reward"] is not None
 
 

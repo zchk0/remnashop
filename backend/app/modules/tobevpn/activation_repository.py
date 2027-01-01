@@ -10,7 +10,6 @@ from app.core.enums import PromocodeRewardType
 from app.modules.tobevpn.dto import (
     CreateDeviceActivationDto,
     DeviceActivationDto,
-    PromocodeFlagsDto,
 )
 
 _COLUMNS: Final[str] = """
@@ -46,19 +45,6 @@ class PromocodeActivationRepository:
         )
         row = result.mappings().one_or_none()
         return self._to_dto(row) if row is not None else None
-
-    async def find_flags(self, promocode_id: int) -> PromocodeFlagsDto:
-        result = await self._session.execute(
-            text("""
-                SELECT reset_traffic, yearly_reward_key IS NOT NULL AS is_yearly
-                  FROM tobevpn.promo_flags WHERE promocode_id = :id
-            """),
-            {"id": promocode_id},
-        )
-        row = result.mappings().one_or_none()
-        if row is None:
-            return PromocodeFlagsDto(reset_traffic=False, is_yearly=False)
-        return PromocodeFlagsDto(reset_traffic=row["reset_traffic"], is_yearly=row["is_yearly"])
 
     async def has_unresolved(self, user_id: int) -> bool:
         found = await self._session.scalar(

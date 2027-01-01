@@ -314,10 +314,27 @@ async def test_a_request_id_belongs_to_one_activation(
     }
 
 
+@pytest.mark.parametrize(
+    ("status", "days", "trial"),
+    [
+        (SubscriptionStatus.LIMITED, 10, False),
+        (SubscriptionStatus.EXPIRED, -90, False),
+        (SubscriptionStatus.EXPIRED, -90, True),
+    ],
+)
 async def test_a_gift_prolongs_and_zeroes_the_traffic(
-    session, activate, add_subscription, add_promo, owner, panel, subscription_repository
+    session,
+    activate,
+    add_subscription,
+    add_promo,
+    owner,
+    panel,
+    subscription_repository,
+    status,
+    days,
+    trial,
 ):
-    subscription = await add_subscription(SubscriptionStatus.LIMITED, used_gb=100)
+    subscription = await add_subscription(status, days=days, used_gb=100, is_trial=trial)
     gift = await add_promo("GIFT", reward=21, reset=True, yearly="big")
     assert_refused(await activate("GIFT"))
     await session.execute(
@@ -326,6 +343,7 @@ async def test_a_gift_prolongs_and_zeroes_the_traffic(
         {"user": owner.id, "promo": gift.id},
     )
 
+    started = datetime_now()
     response = await activate("GIFT")
 
     assert response.status_code == 200, response.text
@@ -334,7 +352,13 @@ async def test_a_gift_prolongs_and_zeroes_the_traffic(
     assert panel.count("reset-traffic") == 1
     after = await subscription_repository.get_by_id(subscription.id)
     assert after.status is SubscriptionStatus.ACTIVE
-    assert after.expire_at > subscription.expire_at + timedelta(days=20)
+    assert after.is_trial is trial
+    assert after.plan_snapshot.plan_id == subscription.plan_snapshot.plan_id
+    assert after.device_limit == subscription.device_limit
+    assert after.traffic_limit == subscription.traffic_limit
+    start = after.expire_at - timedelta(days=21)
+    assert max(subscription.expire_at, started) - timedelta(seconds=1) <= start
+    assert start <= max(subscription.expire_at, datetime_now()) + timedelta(seconds=1)
     assert_refused(
         await activate("GIFT"), "PROMOCODE_ALREADY_ACTIVATED", "Promocode already activated"
     )
@@ -630,7 +654,8 @@ async def test_discounts_need_no_panel(
     [
         (SubscriptionStatus.ACTIVE, 5, 0, False, None, True, True),
         (SubscriptionStatus.EXPIRED, -5, 0, False, None, True, True),
-        (SubscriptionStatus.ACTIVE, 5, 0, True, "gift", True, False),
+        (SubscriptionStatus.ACTIVE, 5, 0, True, "gift", True, True),
+        (SubscriptionStatus.LIMITED, 5, 100, True, "gift", True, True),
         (SubscriptionStatus.EXPIRED, -5, 10, False, None, False, True),
         (SubscriptionStatus.EXPIRED, -5, 100, False, None, False, False),
         (SubscriptionStatus.EXPIRED, -5, 100, True, None, False, True),

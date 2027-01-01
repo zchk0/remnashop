@@ -87,44 +87,6 @@ class YearlyStatsRepository:
             spent_by_currency={Currency(row["currency"]): row["spent"] for row in paid},
         )
 
-    async def is_paid_subscription(self, user_id: int, subscription_id: int) -> bool:
-        """Whether the plan's latest order brought money and nothing free replaced it since."""
-        # an order names the plan it was for, not the subscription it went to
-        return bool(
-            await self._session.scalar(
-                text(f"""
-                    SELECT (
-                        SELECT latest.is_paid
-                          FROM (
-                              SELECT coalesce(t.fulfilled_at, t.created_at) AS completed_at,
-                                     t.fulfilled_at, ({_RECEIVED} AND {_AMOUNT} > 0) AS is_paid
-                                FROM tobevpn.transactions AS t
-                               WHERE t.user_id = s.user_id AND NOT t.is_test
-                                 AND CAST(t.plan_snapshot ->> 'id' AS integer)
-                                     = CAST(s.plan_snapshot ->> 'id' AS integer)
-                                 AND t.plan_snapshot ->> 'panel_key'
-                                     IS NOT DISTINCT FROM s.plan_snapshot ->> 'panel_key'
-                                 AND t.status IN ('COMPLETED', 'REFUNDED')
-                               ORDER BY coalesce(t.fulfilled_at, t.created_at) DESC, t.id DESC
-                               LIMIT 1
-                          ) AS latest
-                         WHERE (latest.fulfilled_at IS NULL OR latest.fulfilled_at >= s.created_at)
-                           AND NOT EXISTS (
-                               SELECT FROM tobevpn.promocode_activations AS a
-                                WHERE a.user_id = s.user_id AND a.status = 'APPLIED'
-                                  AND a.reward_type_snapshot = 'SUBSCRIPTION'
-                                  AND (a.target_subscription_id = s.id
-                                       OR a.target_subscription_id IS NULL)
-                                  AND a.activated_at >= latest.completed_at
-                           )
-                    )
-                      FROM tobevpn.subscriptions AS s
-                     WHERE s.id = :subscription_id AND s.user_id = :user_id
-                """),
-                {"user_id": user_id, "subscription_id": subscription_id},
-            )
-        )
-
     async def find_promocode(self, key: str) -> Optional[YearlyPromocodeDto]:
         result = await self._session.execute(
             text(f"""
